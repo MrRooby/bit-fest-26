@@ -20,7 +20,7 @@ Plan narzędzia, które zasila bazę komponentów **Elektroświadomości** danym
 | Kwestia | Decyzja |
 |---|---|
 | Informacja o źródle | wariant A: kolumny `source` i `source_url` w `components` |
-| Weryfikacja | zaimportowane rekordy mają `is_verified = TRUE` |
+| Zaufanie | model z brancha `FARTEK-API`: bez `is_verified`, jest `trust_points` (suma wag głosów). Zaimportowane rekordy dostają domyślne `trust_points = 0` (ranga „Nowe”), jak ręczne seedy. Seed nie podaje tej kolumny, więc działa z obydwoma schematami. |
 | Język opisów | angielski; tłumaczenie do rozważenia później |
 | iFixit | nie (licencja NC) |
 | Biblioteki KiCad (CC-BY-SA 4.0) | tak; baza komponentów udostępniana na CC-BY-SA 4.0 (sekcja 3) |
@@ -88,7 +88,7 @@ source_url  VARCHAR(2048) NULL,
 - Typ to `VARCHAR`, a nie `ENUM`, żeby nowe źródło nie wymagało zmiany schematu.
 - Do zrobienia:
   - opisać nowe kolumny w `DB.md`,
-  - dopisać `source = 'manual'` w listach kolumn `INSERT INTO components` w `seed.sql` i `seed2.sql`,
+  - oznaczyć ręczne seedy jako `manual` (`UPDATE … SET source = 'manual'` na końcu `seed.sql` i `seed2.sql`),
   - postawić bazę od nowa (`docker compose down -v && docker compose up`), zgodnie z zasadą „bez migracji”.
 - Kod backendu (`mariadb_catalog.py`) czyta wybrane kolumny, więc nowe kolumny go nie psują. Ewentualne pokazanie źródła w API to osobne zadanie.
 
@@ -139,16 +139,15 @@ flowchart LR
 | `manufacturer_doc_url` | P856 (oficjalna strona) | pole `Datasheet`, tylko z domen producentów |
 | `alldatasheet_url` | `NULL` | `NULL` |
 | `source` / `source_url` | `wikidata` / URL elementu | `kicad` / URL pliku pod tagiem |
-| `is_verified` | `TRUE` | `TRUE` |
+| `trust_points` | domyślne 0 (kolumna pomijana w `INSERT`) | jw. |
 | `created_by` | użytkownik `system` | jw. |
 
 ### Zasady szczegółowe
 
 - **Kategorie** zostają **po polsku**. Kategoria jest wartością ze słownika, a nie opisem, więc nie łamie decyzji o angielskich opisach.
-  - Na start importer używa słownika z obecnych seedów: `zasilanie`, `wzmacniacz`, `układ scalony`, `mikrokontroler`, `interfejs`, `procesor`, `moduł radiowy`, `czujnik`, `pamięć`, `tranzystor`, `audio`, `dioda`.
-  - Ten słownik **nie pokrywa się** z `CATEGORY_HINTS` w `backend/app/modules/identification/ai/prompts.py`. W VLM są m.in. `regulator napięcia`, `moduł`, `kondensator`, `rezystor`, `złącze`, `wyświetlacz`, a nie ma np. `zasilanie`, `interfejs`, `procesor`.
-  - **Do decyzji zespołu:** jedna wspólna lista kategorii dla seedów, importera, promptu VLM i filtrów LLM. Importer trzyma mapowanie w jednym pliku (`normalize.py`), więc zmiana listy oznacza tylko ponowne wygenerowanie seeda. Promptu VLM importer nie zmienia; to zadanie osoby odpowiedzialnej za moduł identyfikacji.
-  - Część niezmapowana dostaje `układ scalony` albo `NULL`.
+  - Wspólny słownik (zapisany w `DB.md`): `mikrokontroler`, `procesor`, `pamięć`, `wzmacniacz`, `zasilanie`, `interfejs`, `audio`, `moduł radiowy`, `układ scalony`, `tranzystor`, `dioda`, `kondensator`, `rezystor`, `cewka`, `transformator`, `przekaźnik`, `czujnik`, `wyświetlacz`, `złącze`, `silnik`, `moduł`. Dawny `regulator napięcia` wchodzi do `zasilanie`.
+  - Obecne seedy już mieszczą się w słowniku. `CATEGORY_HINTS` w `backend/app/modules/identification/ai/prompts.py` trzeba podmienić na tę listę; to zadanie osoby odpowiedzialnej za moduł identyfikacji, importer promptu nie zmienia.
+  - Importer trzyma mapowanie w jednym pliku (`normalize.py`). Część niezmapowana dostaje `układ scalony` (układy) albo jest pomijana.
 - **Producenci:** tabela aliasów (`TI` / `Texas Instruments`, `ST` / `STMicroelectronics`, `Microchip` / `Atmel`…), zgodna z pisownią z istniejących seedów.
 - **Filtr KiCad.** Pomijamy symbole ogólne:
   - biblioteki `Device`, `power`, `Connector*`, `Mechanical`, `Switch`, `Jumper`, `Graphic`, `Simulation_SPICE` i podobne,
@@ -193,38 +192,43 @@ flowchart LR
 ## 6. Etapy
 
 ### Etap 0: decyzje
-- [x] Wariant A dla źródła, `is_verified = TRUE`, opisy po angielsku, bez iFixit.
+- [x] Wariant A dla źródła, `trust_points = 0` (model z `FARTEK-API`), opisy po angielsku, bez iFixit.
 - [x] Zgoda na CC-BY-SA 4.0 dla bazy komponentów (KiCad).
 - [x] Wspólny słownik kategorii.
 
 ### Etap 1: schemat
-- [ ] `source` i `source_url` w `db/schema.sql` oraz opis w `DB.md`.
-- [ ] `source = 'manual'` w `seed.sql` i `seed2.sql`.
-- [ ] Postawienie bazy od nowa i wgranie wszystkich seedów bez błędów.
-- [ ] Testy backendu (`cd backend && uv run pytest`) dalej przechodzą.
+- [x] `source` i `source_url` w `db/schema.sql` oraz opis w `DB.md`.
+- [x] `source = 'manual'` w `seed.sql` i `seed2.sql`.
+- [x] Działająca baza zespołu (schemat z `FARTEK-API`): na decyzję zespołu dodane kolumny przez `ALTER TABLE` zamiast stawiania bazy od nowa, ręczne rekordy oznaczone jako `manual`. Kopia bazy sprzed zmiany została zrobiona.
+- [ ] Postawienie bazy od nowa z `db/schema.sql` i wgranie wszystkich seedów (po scaleniu z `FARTEK-API`).
+- [ ] Testy backendu (`cd backend && uv run pytest`) po scaleniu.
 
 ### Etap 2: szkielet importera
-- [ ] Projekt `tools/component_importer/` (uv), `ComponentRecord`, interfejs `Source`.
-- [ ] `normalize.py` ze słownikiem kategorii, aliasami producentów i białą listą domen producentów.
-- [ ] `dedup.py`, `export_sql.py`, `attribution.py`.
-- [ ] Testy jednostkowe na syntetycznych rekordach (escapowanie, przycinanie, deduplikacja).
+- [x] Projekt `tools/component_importer/` (uv, bez zależności poza biblioteką standardową), `ComponentRecord`, interfejs `Source`.
+- [x] `normalize.py`, `categories.py`, `manufacturers.py`: słownik kategorii, aliasy producentów, biała lista domen producentów.
+- [x] `dedup.py`, `export_sql.py`, `attribution.py`.
+- [x] Testy jednostkowe na syntetycznych danych (72 testy, bez sieci).
 
 ### Etap 3: Wikidata
-- [ ] Ustalenie klas i właściwości do zapytania (klasy układów i komponentów, P176, P856; skąd brać oznaczenie katalogowe). Sprawdzić ręcznie na kilku elementach (NE555, ATmega328P, LM317).
-- [ ] `sources/wikidata.py` z cache'em i limitem tempa.
-- [ ] Pierwszy seed, wgranie na lokalną bazę, ręczny przegląd próbki ok. 50 rekordów.
+- [x] Klasy i właściwości: instancje (P31) wybranych klas modeli układów, procesorów i mikrokontrolerów; P176 (producent), P856 (strona); oznaczenie z etykiety angielskiej bez nazwy producenta, tylko bez spacji. Ogólna klasa „electronic component” odrzucona, bo zawiera m.in. wieże i anteny.
+- [x] `sources/wikidata.py` z cache'em i ponowieniem przy 429.
+- [x] Przegląd próbki. Wynik: 417 rekordów, po deduplikacji 385; głównie historyczne procesory i układy, często bez producenta.
 
 ### Etap 4: KiCad
-- [ ] Wybór i przypięcie taga release'u `kicad-symbols`.
-- [ ] Parser `.kicad_sym` (S-wyrażenia), filtr bibliotek i symboli ogólnych, mapowanie biblioteka → producent / kategoria.
-- [ ] Oczyszczanie `Value` (sufiksy obudów, znaki wieloznaczne) z testami.
-- [ ] Pole `Datasheet`: `~` → `NULL`, biała lista domen producentów.
-- [ ] Seed, przegląd próbki, `ATTRIBUTION.md` z treścią z sekcji 3.
+- [x] Tag `10.0.8` (najnowszy stabilny; format KiCad 10: katalogi `.kicad_symdir`, plik na symbol).
+- [x] Parser `.kicad_sym`, filtr bibliotek i symboli ogólnych, mapowanie biblioteka → producent / kategoria, producent także z domeny datasheetu.
+- [x] Oczyszczanie `Value`: sufiksy obudów, rozbijanie symboli wielowariantowych, litery obudów AVR (`ATmega328P-P` → `ATmega328P`); znaki wieloznaczne (`STM32F103C8Tx`) zostają.
+- [x] Pole `Datasheet`: `~` → `NULL`, biała lista domen producentów.
+- [x] Nazwa z opisu: człon ze słowem określającym rodzaj części, potem słowa kluczowe.
+- [x] Seed, przegląd próbki, `ATTRIBUTION.md`.
 
 ### Etap 5: wdrożenie
-- [ ] Commit wygenerowanego seeda i `ATTRIBUTION.md`, aktualizacja kolejności seedów w `DB.md`.
-- [ ] Instrukcja uruchomienia importera w `tools/component_importer/README.md`.
+- [x] Wygenerowany seed (18 753 rekordy, ok. 7 MB) i `db/ATTRIBUTION.md`; kolejność seedów w `DB.md`.
+- [x] Próba na kopii działającej bazy: wgranie bez błędów, drugie wgranie bez duplikatów, brak dubli z ręcznymi seedami.
+- [x] Wgranie do działającej bazy zespołu: 217 ręcznych + 18 299 z KiCad + 384 z Wikidata = 18 900 komponentów.
+- [x] Instrukcja w `tools/component_importer/README.md`.
 - [ ] Przekazanie zespołom backendu i frontendu: paczki offline muszą zawierać `ATTRIBUTION.md`, a aplikacja potrzebuje ekranu „Źródła danych” (przy KiCad obowiązkowo).
+- [ ] Podmiana `CATEGORY_HINTS` w prompcie VLM na słownik z `DB.md` (osoba od modułu identyfikacji).
 
 ---
 
@@ -246,7 +250,7 @@ flowchart LR
 |---|---|
 | Wikidata ma mało elementarnych części | traktujemy ją jako uzupełnienie; główny wolumen daje KiCad |
 | Błędne przypisanie producenta z nazwy biblioteki KiCad | przy braku pewności `manufacturer = NULL`; przegląd próbki przed commitem |
-| Rekordy z `is_verified = TRUE` zawierają błędy | przegląd próbki w etapach 3 i 4; błędne rekordy poprawiamy w źródle importera i generujemy seed od nowa |
+| Zaimportowane rekordy zawierają błędy | przegląd próbki w etapach 3 i 4; błędne rekordy poprawiamy w źródle importera i generujemy seed od nowa; społeczność głosuje przez `trust_points` |
 | Duży plik seeda | podział na kilka plików, gdy przekroczy kilka MB |
 | Część z obudowy nie trafia w rekord, bo oznaczenie w bazie zawiera znak wieloznaczny KiCad | rekomendacja dla modułu identyfikacji: dopasowanie znormalizowane lub prefiksowe |
 | Słownik kategorii rozjeżdża się między seedami, VLM i LLM | wspólna lista do ustalenia przez zespół; mapowanie importera w jednym pliku |

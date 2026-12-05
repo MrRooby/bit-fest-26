@@ -66,7 +66,7 @@ Schemat i wszystkie tabele: `DB.md`.
 - Tylko źródła, których licencja pozwala na redystrybucję (paczki offline, serwery community): Wikidata (CC0) i biblioteki KiCad (CC-BY-SA 4.0). Baza komponentów jest przez to udostępniana na CC-BY-SA 4.0.
 - Bez scrapowania serwisów bez otwartej licencji (AllDatasheet, sklepy, katalogi producentów) i bez API, których warunki zabraniają przechowywania danych. Linki do dokumentacji producenta są dozwolone.
 - Bez iFixit (licencja NC).
-- Wynik importu to plik seeda SQL. Zaimportowane rekordy są zweryfikowane (`is_verified` = TRUE), opisy po angielsku.
+- Wynik importu to plik seeda SQL. Zaimportowane rekordy startują z `trust_points` = 0 (ranga „Nowe”), jak ręczne seedy; opisy po angielsku.
 - Każdy komponent ma zapisane źródło (`source`, `source_url`). Licencja wynika ze źródła, a pełne uznanie autorstwa jest w `ATTRIBUTION.md` dołączanym do paczek.
 - Szczegóły: `docs/importer/plan.md`.
 
