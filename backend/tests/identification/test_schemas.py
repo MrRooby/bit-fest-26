@@ -82,3 +82,24 @@ def test_scan_result_normalizes_device_fields() -> None:
     assert result.device_manufacturer == "TP-Link"
     assert result.device_model is None
     assert result.detections == []
+
+
+def test_optional_string_placeholders_normalize_to_none() -> None:
+    det = _detection(
+        part_number="null",
+        manufacturer="None",
+        package_type="N/A",
+        ocr_marking="brak",
+        reusability_note="unknown",
+    )
+    assert det.part_number is None
+    assert det.manufacturer is None
+    assert det.package_type is None
+    assert det.ocr_marking is None
+    assert det.reusability_note is None
+
+    result = VLMScanResult.model_validate(
+        {"summary": "Płytka.", "device_manufacturer": "nieznany", "device_model": "NULL"}
+    )
+    assert result.device_manufacturer is None
+    assert result.device_model is None

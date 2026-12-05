@@ -1,4 +1,4 @@
-"""Schematy Pydantic v2 dla warstwy AI modułu identyfikacji."""
+"""Schematy Pydantic v2 dla warstwy AI i kontraktu HTTP modułu identyfikacji."""
 
 import math
 from collections.abc import Sequence
@@ -6,19 +6,26 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from app.modules.identification.catalog import KnownDeviceComponent
+
 ScanType = Literal["pcb", "device"]
+DocSource = Literal["manufacturer", "alldatasheet", "alldatasheet_search"]
+ProviderType = Literal["local", "cloud"]
 
 # Tolerancja na minimalne wyjście poza zakres przy krawędziach zdjęcia.
 _BBOX_TOLERANCE = 0.05
 # Część modeli (np. rodzina Qwen3-VL, Gemini) natywnie podaje współrzędne w skali 0..1000.
 _BBOX_ALT_SCALE = 1000.0
+_NULL_PLACEHOLDERS = frozenset({"null", "none", "n/a", "brak", "nieznany", "unknown"})
 
 
 def _clean_optional_str(value: Any) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
-    return text or None
+    if not text or text.casefold() in _NULL_PLACEHOLDERS:
+        return None
+    return text
 
 
 def _to_finite_float(value: Any) -> float:
@@ -156,3 +163,62 @@ class VLMScanResult(BaseModel):
     @classmethod
     def _normalize_device_fields(cls, value: Any) -> str | None:
         return _clean_optional_str(value)
+
+
+class IdentificationStatusResponse(BaseModel):
+    """Status modułu identyfikacji VLM zwracany przez `GET /api/identification/status`."""
+
+    enabled: bool
+    scan_types: list[ScanType] = Field(default_factory=lambda: ["pcb", "device"])
+    max_image_mb: int = Field(ge=1)
+    provider_type: ProviderType = "local"
+
+
+class IdentifiedDevice(BaseModel):
+    """Rozpoznane urządzenie wraz z opcjonalnym dopasowaniem w tabeli `devices`."""
+
+    manufacturer: str | None = None
+    model: str | None = None
+    matched_device_id: int | None = None
+    manufacturer_doc_url: str | None = None
+    is_verified: bool | None = None
+    known_components: list[KnownDeviceComponent] = Field(default_factory=list)
+
+
+class IdentifiedDetection(BaseModel):
+    """Wykryty komponent wzbogacony o dopasowanie w katalogu i priorytetową dokumentację."""
+
+    category: str
+    name: str
+    manufacturer: str | None = None
+    part_number: str | None = None
+    package_type: str | None = None
+    ocr_marking: str | None = None
+    function_description: str
+    reusability_note: str | None = None
+    confidence: float = Field(ge=0.0, le=1.0)
+    bbox: BBox | None = None
+
+    matched_component_id: int | None = None
+    is_verified: bool | None = None
+    doc_url: str | None = None
+    doc_source: DocSource | None = None
+    smd_lookup_url: str | None = None
+
+
+class IdentificationResponse(BaseModel):
+    """Odpowiedź `POST /api/identification/identify`."""
+
+    summary: str
+    scan_type: ScanType
+    prompt_version: str
+    model: str
+    device: IdentifiedDevice
+    detections: list[IdentifiedDetection] = Field(default_factory=list)
+
+
+class IdentificationErrorResponse(BaseModel):
+    """Ujednolicony format błędu JSON modułu identyfikacji."""
+
+    error: str
+    message: str
