@@ -775,3 +775,41 @@ a.mini { text-decoration: none; }
 .map-card { position: absolute; left: 20px; bottom: 20px; width: 460px; padding: 14px; background: var(--bg2); border: 1px solid var(--violet-line); box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 3; }
 .map-card .mini-listing { margin-bottom: 10px; }
 .big-map .osm { position: absolute; right: 0; bottom: 0; padding: 3px 8px; font-size: 12px; color: var(--muted); background: rgba(20,20,20,0.85); text-decoration: none; }
+
+/* ---------- formularze ---------- */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field > .label { color: var(--violet); font-size: 13px; }
+.field input:not([type=file]), .field select, .field textarea, .loc-row select {
+  width: 100%; background: var(--bg2); border: 1px solid var(--line2); padding: 13px 15px; font-size: 16px; color: var(--text); outline: none; font-family: inherit;
+}
+.field textarea { resize: vertical; line-height: 1.55; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--violet); }
+.field select option, .field select optgroup { background: var(--bg2); }
+.field .hint { font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.field .hint b { color: var(--green-hi); }
+.sell-form, .edit-form { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 30px; align-items: start; }
+.form-main { display: flex; flex-direction: column; gap: 22px; padding: 26px 28px; border: 1px solid var(--line); background: var(--panel); }
+.form-side { display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; }
+.type-picks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.type-pick { padding: 14px 10px; border: 1px solid var(--line2); background: transparent; font-size: 15px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.type-pick.sell { color: #e0702a; } .type-pick.give { color: #27a88f; } .type-pick.seek { color: #4a90e2; } .type-pick.trade { color: #c75fc0; }
+.type-pick.on { color: var(--crust); }
+.type-pick.sell.on { background: #e0702a; border-color: #e0702a; } .type-pick.give.on { background: #27a88f; border-color: #27a88f; }
+.type-pick.seek.on { background: #4a90e2; border-color: #4a90e2; } .type-pick.trade.on { background: #c75fc0; border-color: #c75fc0; }
+.price-in { display: flex; align-items: stretch; max-width: 280px; }
+.price-in input { font-size: 26px !important; font-weight: 700; }
+.price-in span { display: grid; place-items: center; padding: 0 16px; border: 1px solid var(--line2); border-left: 0; color: var(--muted); font-size: 18px; }
+.drop { display: flex; align-items: center; gap: 18px; padding: 26px; border: 1px dashed var(--violet-line); background: var(--violet-soft); cursor: pointer; font-size: 16px; color: var(--muted); }
+.drop .i { font-size: 38px; color: var(--violet); }
+.drop b { color: var(--text); }
+.drop:hover { border-color: var(--violet); }
+.loc-row { display: flex; gap: 8px; }
+.loc-row select { flex: 1; }
+.btn.big { padding: 18px; font-size: 16px; }
+.sell-form.invalid .form-main { border-color: var(--red); }
+.closed { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border: 1px solid var(--green); background: rgba(87,174,58,0.12); color: var(--green-hi); font-size: 18px; font-weight: 700; }
+.modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(10,10,10,0.72); }
+.modal { width: 560px; display: flex; flex-direction: column; gap: 18px; padding: 30px 32px; border: 1px solid var(--accent-line); background: var(--bg2); box-shadow: 0 20px 60px rgba(0,0,0,0.7); }
+.modal h2 { margin: 0; font-size: 28px; }
+.modal .actions.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal .actions .btn { justify-content: center; padding: 14px; }

@@ -53,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false };
 
   // ---------- pomocnicze ----------
 
@@ -135,7 +135,7 @@
 
   function market() {
     const items = D.listings
-      .filter((l) => (state.type === 'all' || l.type === state.type) && match(l.title, l.item, l.user))
+      .filter((l) => !l.closed && (state.type === 'all' || l.type === state.type) && match(l.title, l.item, l.user))
       .sort((a, b) => km(D.cities[state.where], a.at) - km(D.cities[state.where], b.at));
     const body = viewOf() === 'map' ? marketMap(items) :
       viewOf() === 'list'
@@ -315,12 +315,12 @@
       .map((h) => `<li><a href="${h.user === D.me.nick ? '#/profil' : `#/profil/${encodeURIComponent(h.user)}`}"><span class="ava">${esc(h.user[0].toUpperCase())}</span><b>${esc(h.user)}</b><span class="q">${h.qty} szt.</span></a></li>`)
       .join('')}</ul>`;
   }
-  function sideBlocks(listingIds, holders) {
+  function sideBlocks(listingIds, holders, sellKey) {
     const listings = D.listings.filter((l) => listingIds.includes(l.id));
     return `<aside class="d-side">
       <div class="section-title"><h3>Na markecie</h3><span class="line"></span></div>
       ${listings.length ? listings.map(listingMini).join('') : '<p class="muted small">Brak ogłoszeń.</p>'}
-      <button class="btn ghost wide">${icon('tag')} Wystaw swój egzemplarz</button>
+      <a class="btn ghost wide" href="#/wystaw/${sellKey}">${icon('tag')} Wystaw swój egzemplarz</a>
       <div class="section-title" style="margin-top:28px"><h3>Kto ma</h3><span class="line"></span></div>
       ${holdersHtml(holders)}</aside>`;
   }
@@ -349,7 +349,7 @@
           ${trustHtml(d.trust)}
           <p class="desc">${esc(d.description || 'Opis czeka na uzupełnienie.')}</p>
           ${d.tradeNames.length || d.eans.length ? `<dl class="meta">${d.tradeNames.length ? `<dt>Nazwy handlowe</dt><dd>${d.tradeNames.map(esc).join(', ')}</dd>` : ''}${d.eans.length ? `<dt>EAN</dt><dd>${d.eans.map(esc).join(', ')}</dd>` : ''}</dl>` : ''}
-          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><button class="btn ghost">${icon('tag')} Wystaw</button><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
+          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><a class="btn ghost" href="#/wystaw/urzadzenie-${d.id}">${icon('tag')} Wystaw</a><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
           ${docLinks(d.doc)}
         </div>
       </section>
@@ -363,7 +363,7 @@
       <div class="d-cols">
         <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span></div>
           ${parts || '<p class="muted">Lista części jest pusta. Dodaj, co znalazłeś w środku.</p>'}</section>
-        ${sideBlocks(d.listings, d.holders)}
+        ${sideBlocks(d.listings, d.holders, `urzadzenie-${d.id}`)}
       </div></div>`;
   }
 
@@ -389,7 +389,7 @@
           <div class="maker">${icon('tag')} ${esc(c.maker || 'producent nieznany')}</div>
           ${trustHtml(c.trust)}
           <p class="desc">${esc(c.description || 'Opis czeka na uzupełnienie.')}</p>
-          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><button class="btn ghost">${icon('tag')} Wystaw</button><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
+          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><a class="btn ghost" href="#/wystaw/komponent-${encodeURIComponent(c.pn)}">${icon('tag')} Wystaw</a><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
           ${docLinks(c.doc, c.ads)}
         </div>
       </section>
@@ -407,7 +407,7 @@
           <div class="section-title" style="margin-top:30px"><h3>Do czego się przyda</h3><span class="line"></span></div>
           ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze jej nie używa.</p>'}
         </section>
-        ${sideBlocks(c.listings, c.holders)}
+        ${sideBlocks(c.listings, c.holders, `komponent-${encodeURIComponent(c.pn)}`)}
       </div></div>`;
   }
 
@@ -502,7 +502,7 @@
     const credit = l.photo ? D.photos[l.photo] : null;
     const bigPrice = { sell: `${l.price} zł`, give: 'za darmo', trade: 'wymiana', seek: 'szuka' }[l.type];
     const actions = mine
-      ? `<button class="btn">${icon('check')} ${l.type === 'give' ? 'Oddane' : 'Sprzedane'}</button><button class="btn ghost">Edytuj</button><button class="btn ghost">${icon('close')} Zamknij</button>`
+      ? `<button class="btn" data-modal-open="1">${icon('check')} ${l.type === 'give' ? 'Oddane' : 'Sprzedane'}</button><button class="btn ghost">Edytuj</button><button class="btn ghost">${icon('close')} Zamknij</button>`
       : `<button class="btn" data-focus="chat-input">${icon('message')} Napisz</button><button class="btn ghost">${icon('check')} Potwierdzam</button>${href ? `<a class="btn ghost" href="${href}">${icon(l.device ? 'device' : 'chip')} W katalogu</a>` : ''}`;
     const faults = x.faults.length
       ? `<div class="faults"><span class="label">Usterki egzemplarza</span><ul>${x.faults.map((f) => `<li>${icon('close')} ${esc(f.text)}${f.pn ? ` <a href="${compHref(f.pn)}">${esc(f.pn)}</a>` : ''}</li>`).join('')}</ul></div>`
@@ -520,9 +520,10 @@
           ${trustHtml(x.trust)}
           <p class="desc">${esc(x.description || 'Wystawiający nie dodał opisu.')}</p>
           ${faults}
-          <div class="actions">${actions}</div>
+          ${l.closed ? `<div class="closed">${icon('check')} ${l.type === 'give' ? 'Oddane' : `Sprzedane za ${l.closed.price} zł`} · ${esc(l.closed.buyer)}</div>` : `<div class="actions">${actions}</div>`}
         </div>
       </section>
+      ${state.modal && mine && !l.closed ? soldModal(l) : ''}
       <div class="d-cols">
         <section>
           <div class="section-title"><h3>${mine ? 'Rozmowy z zainteresowanymi' : `Rozmowa z ${esc(l.user)}`}</h3><span class="line"></span></div>
@@ -825,6 +826,84 @@
       <div class="convs"><nav class="conv-list">${list}</nav><section class="conv-pane">${pane}</section></div></div>`;
   }
 
+  // ---------- wystawianie ogłoszenia ----------
+
+  // Przedmiot ogłoszenia: urządzenie albo komponent z katalogu, też z mojego zapasu.
+  function itemOfKey(key) {
+    const [kind, ref] = key.split(':');
+    if (kind === 'd') { const d = DT.devices[ref]; return d && { device: Number(ref), name: d.name, photo: d.photo, medians: d.medians }; }
+    if (kind === 'c') { const c = DT.components[ref]; return c && { pn: ref, name: c.pn, photo: null, medians: c.medians }; }
+    return null;
+  }
+  function newDraft(param) {
+    const d = { type: 'sell', item: '', title: '', desc: '', price: '', city: state.where, faults: [], from: param };
+    if (param.startsWith('zapas-')) {
+      const it = myItems().find((x) => x.id === Number(param.slice(6)));
+      if (it) { d.item = it.device ? `d:${it.device}` : `c:${it.pn}`; d.faults = it.faults.map((f) => f.text); }
+    } else if (param.startsWith('urzadzenie-')) d.item = `d:${param.slice(11)}`;
+    else if (param.startsWith('komponent-')) d.item = `c:${param.slice(10)}`;
+    const it = d.item && itemOfKey(d.item);
+    if (it) d.title = it.name;
+    return d;
+  }
+  function sellView(param) {
+    param = param || '';
+    if (!state.draft || state.draft.from !== param) state.draft = newDraft(param);
+    const d = state.draft;
+    const it = d.item && itemOfKey(d.item);
+    const mine = myItems();
+    const opt = (v, label) => `<option value="${esc(v)}" ${d.item === v ? 'selected' : ''}>${esc(label)}</option>`;
+    const devs = Object.values(DT.devices).sort((a, b) => a.name.localeCompare(b.name));
+    const comps = Object.values(DT.components).sort((a, b) => a.pn.localeCompare(b.pn));
+    const med = it && it.medians && it.medians.all && it.medians.all[0] != null ? it.medians.all : null;
+    const types = Object.entries(TYPE_LABEL)
+      .map(([k, v]) => `<button type="button" class="type-pick ${k} ${d.type === k ? 'on' : ''}" data-dtype="${k}">${v}</button>`).join('');
+    const preview = { id: 0, type: d.type, title: d.title || 'Tytuł ogłoszenia', price: Number(d.price) || 0, user: D.me.nick, at: D.cities[d.city], photo: it ? it.photo : null };
+    return `<div class="page detail">
+      ${crumbs([['Market', '#/market'], ['Nowe ogłoszenie', null]])}
+      <div class="page-head"><h1>Wystaw</h1></div>
+      <form class="sell-form">
+        <div class="form-main">
+          <div class="field"><span class="label">Typ</span><div class="type-picks">${types}</div></div>
+          <div class="field"><span class="label">Przedmiot</span>
+            <select data-draft="item" aria-label="Przedmiot"><option value="">wybierz z zapasu albo z katalogu…</option>
+              <optgroup label="Mój zapas">${mine.map((x) => opt(x.device ? `d:${x.device}` : `c:${x.pn}`, `${x.name} · ${x.qty} szt.`)).join('')}</optgroup>
+              <optgroup label="Urządzenia">${devs.map((x) => opt(`d:${x.id}`, x.name)).join('')}</optgroup>
+              <optgroup label="Komponenty">${comps.map((x) => opt(`c:${x.pn}`, `${x.pn} · ${x.name}`)).join('')}</optgroup>
+            </select></div>
+          <div class="field"><span class="label">Tytuł</span><input data-draft="title" value="${esc(d.title)}" placeholder="np. Oddam routery TP-Link" autocomplete="off"></div>
+          <div class="field"><span class="label">Opis</span><textarea data-draft="desc" rows="4" placeholder="stan, co działa, odbiór lub wysyłka">${esc(d.desc)}</textarea></div>
+          ${d.type === 'sell' ? `<div class="field"><span class="label">Cena</span>
+            <div class="price-in"><input data-draft="price" type="number" min="0" step="1" value="${esc(d.price)}" placeholder="0"><span>zł</span></div>
+            <span class="hint">${med ? `mediana sprzedaży: <b>${med[0].toLocaleString('pl-PL')} zł</b> z ${med[1]} sprzedaży <button type="button" class="mini" data-use-median="${med[0]}">użyj</button>` : 'brak sprzedaży tego przedmiotu, cenę ustalasz sam'}</span></div>` : ''}
+          <div class="field"><span class="label">Usterki egzemplarza</span>
+            ${d.faults.length ? `<ul class="fault-list">${d.faults.map((f, k) => `<li>${icon('close')}<span>${esc(f)}</span><button type="button" class="mini" data-dfault-del="${k}">usuń</button></li>`).join('')}</ul>` : ''}
+            <div class="fault-form"><input id="dfault" placeholder="np. zbity wyświetlacz" autocomplete="off"><button type="button" class="btn ghost" data-dfault-add="1">${icon('plus')} Dodaj</button></div></div>
+          <div class="field"><span class="label">Zdjęcia</span>
+            <label class="drop">${icon('image')}<span><b>Przeciągnij zdjęcia</b> albo kliknij, żeby wybrać</span><input type="file" accept="image/*" multiple hidden></label></div>
+        </div>
+        <aside class="form-side">
+          <div class="field"><span class="label">Lokalizacja</span>
+            <div class="loc-row"><select data-draft="city" aria-label="Miasto">${Object.keys(D.cities).map((c) => `<option ${c === d.city ? 'selected' : ''}>${c}</option>`).join('')}</select>
+              <button type="button" class="btn ghost" data-draft-gps="1">${icon('gps')} GPS</button></div>
+            ${mapFrame(D.cities[d.city], d.type)}</div>
+          <div class="field"><span class="label">Podgląd</span>${listingMini(preview)}</div>
+          <button class="btn wide big" type="submit">${icon('check')} Opublikuj ogłoszenie</button>
+        </aside>
+      </form></div>`;
+  }
+  function soldModal(l) {
+    const people = [...new Set([...(CT.messages[l.id] || []).flatMap((m) => [m.from, m.to]), ...Object.keys(CT.users)])].filter((u) => u !== D.me.nick);
+    return `<div class="modal-back"><form class="modal sold-form" data-listing="${l.id}">
+      <span class="kicker">${l.type === 'give' ? 'Oddane' : 'Sprzedane'}</span><h2>${esc(l.title)}</h2>
+      ${l.type === 'give' ? '' : `<div class="field"><span class="label">Cena sprzedaży</span><div class="price-in"><input id="sold-price" type="number" min="0" step="1" value="${l.price || ''}" required><span>zł</span></div></div>`}
+      <div class="field"><span class="label">${l.type === 'give' ? 'Komu' : 'Kupujący'}</span>
+        <select id="sold-buyer">${people.map((u) => `<option>${esc(u)}</option>`).join('')}</select></div>
+      <p class="muted small">Ogłoszenie się zamknie, obie strony dostaną punkty.</p>
+      <div class="actions two"><button class="btn" type="submit">${icon('check')} Zatwierdź</button><button class="btn ghost" type="button" data-modal-close="1">Anuluj</button></div>
+    </form></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -838,9 +917,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market' };
 
   // ---------- render ----------
 
@@ -902,6 +981,13 @@
       keepScroll();
       return;
     }
+    if (t.dataset.dtype) { state.draft.type = t.dataset.dtype; keepScroll(); return; }
+    if (t.dataset.useMedian) { state.draft.price = t.dataset.useMedian; keepScroll(); return; }
+    if (t.dataset.dfaultDel) { state.draft.faults.splice(Number(t.dataset.dfaultDel), 1); keepScroll(); return; }
+    if (t.dataset.dfaultAdd) { const v = $('#dfault').value.trim(); if (v) { state.draft.faults.push(v); keepScroll(); } return; }
+    if (t.dataset.draftGps) { state.draft.city = state.where; keepScroll(); return; }
+    if (t.dataset.modalOpen) { state.modal = true; keepScroll(); return; }
+    if (t.dataset.modalClose) { state.modal = false; keepScroll(); return; }
     if (t.dataset.type) { state.type = t.dataset.type; state.pin = null; render(); return; }
     if (t.dataset.pin) { state.pin = Number(t.dataset.pin); keepScroll(); return; }
     if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
@@ -912,6 +998,7 @@
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
+    if (e.target.dataset.draft && ['title', 'desc', 'price'].includes(e.target.dataset.draft)) state.draft[e.target.dataset.draft] = e.target.value;
   });
   // Zmiana w panelu wykresu nie przewija okna na górę.
   function keepScroll() {
@@ -920,11 +1007,19 @@
     $('#main').scrollTop = top;
   }
   document.addEventListener('change', (e) => {
+    if (e.target.dataset.draft === 'item') {
+      state.draft.item = e.target.value;
+      const it = itemOfKey(e.target.value);
+      if (it && !state.draft.title) state.draft.title = it.name;
+      keepScroll();
+      return;
+    }
+    if (e.target.dataset.draft === 'city') { state.draft.city = e.target.value; keepScroll(); return; }
     if (e.target.matches('[data-where]')) { state.where = e.target.value; keepScroll(); return; }
     if (e.target.matches('[data-radius-range]')) { state.radius = [10, 25, 50, 100, 250, 600][Number(e.target.value)]; keepScroll(); return; }
     if (e.target.id === 'where') { state.where = e.target.value; render(); }
   });
-  window.addEventListener('hashchange', () => { state.q = ''; state.chatWith = null; render(); $('#main').scrollTop = 0; });
+  window.addEventListener('hashchange', () => { state.q = ''; state.chatWith = null; state.modal = false; render(); $('#main').scrollTop = 0; });
 
   // Szkic nie ma API: wiadomości i odpowiedzi dopisują się tylko w pamięci strony.
   const nowLabel = () => new Date().toISOString().slice(0, 16).replace('T', ' ');
@@ -937,6 +1032,28 @@
       (CT.messages[f.dataset.listing] ||= []).push({ from: D.me.nick, to: f.dataset.to, body: text, at: nowLabel() });
       keepScroll();
       $('#chat-input').focus({ preventScroll: true });
+    } else if (f.matches('.sell-form')) {
+      e.preventDefault();
+      const d = state.draft;
+      const it = itemOfKey(d.item);
+      if (!it || !d.title.trim() || (d.type === 'sell' && !(Number(d.price) > 0))) {
+        f.classList.add('invalid');
+        return;
+      }
+      const id = Math.max(...D.listings.map((l) => l.id)) + 1;
+      D.listings.unshift({ id, device: it.device, pn: it.pn, type: d.type, title: d.title.trim(), price: d.type === 'sell' ? Number(d.price) : null, user: D.me.nick, at: D.cities[d.city], photo: it.photo, item: it.name });
+      CT.listings[id] = { description: d.desc.trim() || null, trust: 0, created: new Date().toISOString().slice(0, 10), faults: d.faults.map((text) => ({ text, pn: null })) };
+      CT.users[D.me.nick] += 5;
+      state.draft = null;
+      location.hash = listingHref(id);
+    } else if (f.matches('.sold-form')) {
+      e.preventDefault();
+      const l = D.listings.find((x) => x.id === Number(f.dataset.listing));
+      l.closed = { price: l.type === 'give' ? 0 : Number($('#sold-price').value), buyer: $('#sold-buyer').value };
+      CT.users[D.me.nick] += 10;
+      CT.users[l.closed.buyer] = (CT.users[l.closed.buyer] || 0) + 5;
+      state.modal = false;
+      keepScroll();
     } else if (f.matches('.fault-form')) {
       e.preventDefault();
       const text = $('#fault-text').value.trim();
