@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.core.knowledge_index.indexer import KnowledgeIndexStatus
+
 # Twarde górne limity chroniące przed ogromnymi żądaniami jeszcze przed walidacją
 # względem ustawień (ASSISTANT_MAX_QUESTION_CHARS, ASSISTANT_MAX_HISTORY_*).
 HARD_MAX_MESSAGE_CHARS = 8000
@@ -32,6 +34,15 @@ class ChatTurn(BaseModel):
         return _strip_required(value)
 
 
+class ScanContext(BaseModel):
+    """Opcjonalny kontekst ostatniego skanu VLM przekazywany z ekranu skanera do czatu."""
+
+    device_id: int | None = Field(default=None, ge=1)
+    device_name: str | None = Field(default=None, max_length=200)
+    part_numbers: list[str] = Field(default_factory=list, max_length=20)
+    summary: str | None = Field(default=None, max_length=500)
+
+
 class AskRequest(BaseModel):
     """Pytanie użytkownika z opcjonalnym kontekstem bieżącego ekranu i historią."""
 
@@ -39,6 +50,7 @@ class AskRequest(BaseModel):
     component_id: int | None = Field(default=None, ge=1)
     device_id: int | None = Field(default=None, ge=1)
     include_inventory: bool = False
+    scan_context: ScanContext | None = None
     history: list[ChatTurn] = Field(default_factory=list, max_length=HARD_MAX_HISTORY_TURNS)
 
     @field_validator("question")
@@ -86,6 +98,8 @@ class StatusResponse(BaseModel):
     enabled: bool
     provider_type: Literal["cloud", "local"]
     max_question_chars: int
+    # Stan wspólnego indeksu wiedzy; pomijany w odpowiedzi, gdy indeks nie działa.
+    knowledge_index: KnowledgeIndexStatus | None = None
 
 
 class LLMUsage(BaseModel):

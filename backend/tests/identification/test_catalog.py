@@ -94,3 +94,58 @@ async def test_in_memory_find_device_matches_direct_and_trade_names() -> None:
 
     assert await catalog.find_device("TP-Link", "Archer C7") is None
     assert await catalog.find_device(None, None) is None
+
+
+async def test_in_memory_matches_package_suffix_whitelist_and_avoids_core_confusion() -> None:
+    catalog = InMemoryCatalogLookup(
+        components=[
+            ComponentMatch(id=1, part_number="ATmega328P", name="MCU AVR"),
+            ComponentMatch(id=2, part_number="LM7812", name="Stabilizator 12V"),
+            ComponentMatch(id=3, part_number="LM385", name="Źródło napięcia odniesienia"),
+        ]
+    )
+
+    matched = await catalog.find_component("ATMEGA328P-PU")
+    assert matched is not None
+    assert matched.id == 1
+
+    # Różna cyfra w rdzeniu nigdy nie daje potwierdzenia (LM7805 != LM7812, LM358 != LM385).
+    assert await catalog.find_component("LM7805") is None
+    assert await catalog.find_component("LM358") is None
+
+    # Ale LM358 vs LM385 może pojawić się wyłącznie jako kandydat.
+    candidates = await catalog.find_component_candidates("LM358")
+    assert [c.part_number for c in candidates] == ["LM385"]
+
+
+async def test_in_memory_fuzzy_device_and_reverse_bom() -> None:
+    uno = DeviceMatch(
+        id=1,
+        manufacturer="Arduino",
+        model="UNO R3",
+        known_components=[
+            KnownDeviceComponent(component_id=10, part_number="ATmega328P", name="MCU"),
+            KnownDeviceComponent(component_id=11, part_number="ATmega16U2", name="USB-UART"),
+        ],
+    )
+    rpi = DeviceMatch(
+        id=2,
+        manufacturer="Raspberry Pi",
+        model="4 Model B",
+        known_components=[
+            KnownDeviceComponent(component_id=20, part_number="BCM2711", name="SoC"),
+        ],
+    )
+    catalog = InMemoryCatalogLookup(devices=[uno, rpi])
+
+    dev_uno = await catalog.find_device("Arduino", "Uno")
+    assert dev_uno is not None
+    assert dev_uno.id == 1
+
+    dev_rpi = await catalog.find_device("Raspberry Pi Foundation", "Raspberry Pi 4")
+    assert dev_rpi is not None
+    assert dev_rpi.id == 2
+
+    rev = await catalog.find_devices_by_components([10, 11])
+    assert [d.id for d in rev] == [1]
+    assert await catalog.find_devices_by_components([10]) == []

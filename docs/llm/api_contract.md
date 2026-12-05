@@ -31,6 +31,25 @@ Czy pokazywać czat z asystentem i jakie są limity. Nie woła modelu, zawsze od
 | `enabled` | bool | `false` = ukryj albo wyszarz czat |
 | `provider_type` | `"cloud"` \| `"local"` | `local` dla LLM na tym samym serwerze (np. Ollama) |
 | `max_question_chars` | int | limit długości `question` (po obcięciu białych znaków) |
+| `knowledge_index` | obiekt, opcjonalny | stan wspólnego indeksu wiedzy; pole pominięte, gdy indeks nie działa (brak `DATABASE_URL`, testy z atrapą wiedzy) |
+
+Pole `knowledge_index` (tylko diagnostyka, aplikacja nie musi go czytać):
+
+```json
+"knowledge_index": {
+  "symbolic_ready": true,
+  "semantic_enabled": true,
+  "semantic_ready": true,
+  "components": 18900,
+  "devices": 50,
+  "instructions": 11,
+  "vectors": 18970,
+  "embedding_model": "bge-m3",
+  "last_refresh_at": "2026-12-05T12:05:00Z"
+}
+```
+
+`symbolic_ready` = Warstwa A (numery części, urządzenia, BOM) załadowana; `semantic_ready` = Warstwa B (embeddingi, `RAG_ENABLED=true`) gotowa. Gdy Warstwa B nie działa, asystent szuka jak dawniej: numery części przez Warstwę A, słowa ogólne w SQL.
 
 ## `POST /api/assistant/ask`
 
@@ -58,6 +77,7 @@ Opcjonalny nagłówek HTTP:
 | `component_id` | int \| null | nie | `components.id` z bieżącego ekranu aplikacji, `>= 1` |
 | `device_id` | int \| null | nie | `devices.id` z bieżącego ekranu aplikacji, `>= 1` |
 | `include_inventory` | bool | nie | domyślnie `false`; `true` dołącza zapas użytkownika (`X-User`) i projekty DIY wykonalne / z brakiem 1–2 części |
+| `scan_context` | ScanContext \| null | nie | opcjonalny kontekst ostatniego skanu VLM (`device_id`, `device_name`, `part_numbers`, `summary`) |
 | `history` | lista | nie | domyślnie `[]`, szczegóły niżej |
 
 Nieistniejące `component_id` / `device_id` nie są błędem: asystent odpowiada bez tego kontekstu. Przy błędzie bazy danych podczas sprawdzania `X-User` lub zapasu asystent loguje ostrzeżenie i odpowiada bez kontekstu zapasu.
@@ -85,7 +105,7 @@ Nieistniejące `component_id` / `device_id` nie są błędem: asystent odpowiada
 
 | Pole | Typ | Opis |
 |---|---|---|
-| `answer` | string | odpowiedź po polsku w **Markdown** (pogrubienia, listy). Bez bloków `<think>` |
+| `answer` | string | odpowiedź po polsku jako zwykły tekst, bez Markdown (listy jako linie zaczynające się od „- ”). Bez bloków `<think>` |
 | `sources` | lista | rekordy z bazy przekazane modelowi jako kontekst (w tym instrukcje DIY z trybu `include_inventory`). Może być pusta |
 | `sources[].type` | `"component"` \| `"device"` \| `"instruction"` \| `"inventory_item"` | dla projektów DIY z zapasu zwracane są rekordy `"instruction"`; `"inventory_item"` jest typem zarezerwowanym |
 | `sources[].id` | int | id rekordu w tabeli odpowiadającej `type` |
@@ -117,7 +137,7 @@ Wszystkie błędy mają format `{"error": "<kod>", "message": "<komunikat po pol
 - **Ostrzeżenia:** `warnings` pokazuj wyraźnie, osobno od `answer`, np. jako banner nad odpowiedzią.
 - **Źródła:** `sources` jako lista pod odpowiedzią. Dotknięcie otwiera ekran komponentu, urządzenia lub instrukcji po `id`, a `url` otwiera dokumentację w podglądzie (AllDatasheet tylko podgląd, zgodnie z `PLAN.md`).
 - **Historia:** aplikacja sama trzyma rozmowę i wysyła ostatnie wymiany w `history`. Po `422` z powodu kolejności sprawdź, czy ostatni element to `assistant`.
-- **Kontekst ekranu:** z ekranu komponentu lub urządzenia wysyłaj jego id w `component_id` / `device_id`. Po identyfikacji VLM (`/api/identification/identify`) możesz przekazać `matched_component_id` / `matched_device_id` z wyniku.
+- **Kontekst ekranu i skanu VLM:** z ekranu komponentu lub urządzenia wysyłaj jego id w `component_id` / `device_id`. Po identyfikacji VLM (`/api/identification/identify`) przekaż `scan_context` (`device_id`, `device_name`, `part_numbers`, `summary`), aby asystent automatycznie wciągnął wykryte układy i powiązane instrukcje DIY.
 - **Offline:** asystent wymaga połączenia z serwerem (`PLAN.md`, tryb offline).
 
 ## Uwaga: nazwy kodów błędów

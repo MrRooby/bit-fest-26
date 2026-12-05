@@ -279,3 +279,75 @@ async def test_provider_caches_unsupported_params_and_omits_empty_auth_header() 
     assert "response_format" not in calls[3]
     assert "chat_template_kwargs" not in calls[3]
     assert all("authorization" not in {k.lower() for k in h.keys()} for h in captured_headers)
+
+
+async def test_analyze_image_repairs_truncated_json_without_second_request() -> None:
+    calls = 0
+    truncated = (
+        '{"device_manufacturer": "Arduino", "device_model": "UNO R3", '
+        '"detections": ['
+        '{"bbox": [100, 100, 300, 300], "package_type": "DIP-28", '
+        '"ocr_marking": "ATMEGA328P", "part_number": "ATMEGA328P", '
+        '"manufacturer": "Microchip", "category": "mikrokontroler", '
+        '"name": "Mikrokontroler AVR", "function_description": "Steruje płytką.", '
+        '"confidence": 0.95}, '
+        '{"bbox": [400, 100, 500, 200], "name": "Ucięta detekcja'
+    )
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _completion(truncated)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert calls == 1
+    assert len(result.detections) == 1
+    assert result.detections[0].part_number == "ATMEGA328P"
+    assert "ucięta" in result.summary.casefold()
+
+    # Przypadek z uciętym `summary` na końcu (układ v6).
+    calls_summary = 0
+    truncated_summary = (
+        '{"device_manufacturer": null, "device_model": null, "detections": ['
+        '{"bbox": [10, 10, 50, 50], "category": "zasilanie", "name": "LM7805", '
+        '"part_number": "LM7805", "function_description": "Stabilizator.", "confidence": 0.9}], '
+        '"summary": "Płytka z uciętym opis'
+    )
+
+    def handler_summary(_: httpx.Request) -> httpx.Response:
+        nonlocal calls_summary
+        calls_summary += 1
+        return _completion(truncated_summary)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_summary)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        res2 = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert calls_summary == 1
+    assert len(res2.detections) == 1
+    assert res2.detections[0].part_number == "LM7805"
+
+
+async def test_analyze_image_retries_once_on_repeat_limit_500() -> None:
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content.decode("utf-8")))
+        if len(calls) == 1:
+            return httpx.Response(
+                500,
+                text='{"error":{"message":"prediction aborted, token repeat limit reached"}}',
+            )
+        return _completion(_VALID_CONTENT)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert len(calls) == 2
+    assert calls[1]["temperature"] == 0.0
+    assert calls[1]["frequency_penalty"] == 0.3
+    assert result.summary == "Płytka testowa"

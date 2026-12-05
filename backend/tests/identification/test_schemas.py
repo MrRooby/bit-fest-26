@@ -103,3 +103,35 @@ def test_optional_string_placeholders_normalize_to_none() -> None:
     )
     assert result.device_manufacturer is None
     assert result.device_model is None
+
+
+@pytest.mark.parametrize(
+    ("raw_category", "expected"),
+    [
+        ("regulator napięcia", "zasilanie"),
+        ("Regulator Napięcia", "zasilanie"),
+        ("przycisk", "złącze"),
+        ("kwarc", "układ scalony"),
+        ("nieznana kategoria XYZ", "moduł"),
+    ],
+)
+def test_detection_maps_categories_to_closed_dictionary(
+    raw_category: str, expected: str
+) -> None:
+    det = _detection(category=raw_category)
+    assert det.category == expected
+
+
+@pytest.mark.parametrize(
+    "garbage",
+    ["C101", "R101", "32.768", "100µF", "100uF 35V", "Intel", "NXP", "USB", "HDMI", "RX0"],
+)
+def test_detection_filters_garbage_part_numbers(garbage: str) -> None:
+    det = _detection(part_number=garbage)
+    assert det.part_number is None
+
+
+@pytest.mark.parametrize("valid", ["LM7805", "ATMEGA328P-PU", "2068BD", "M7"])
+def test_detection_keeps_valid_part_numbers(valid: str) -> None:
+    det = _detection(part_number=valid)
+    assert det.part_number == valid

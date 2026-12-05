@@ -1,23 +1,187 @@
 """Schematy Pydantic v2 dla warstwy AI i kontraktu HTTP modułu identyfikacji."""
 
 import math
+import re
 from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.core.trust import TrustRank
+from app.modules.identification.ai.prompts import CATEGORY_HINTS
 from app.modules.identification.catalog import KnownDeviceComponent
 
 ScanType = Literal["pcb", "device"]
 DocSource = Literal["manufacturer", "alldatasheet", "alldatasheet_search"]
 ProviderType = Literal["local", "cloud"]
+VerificationStatus = Literal["confirmed", "candidate", "visual_only", "generic"]
 
 # Tolerancja na minimalne wyjście poza zakres przy krawędziach zdjęcia.
 _BBOX_TOLERANCE = 0.05
 # Część modeli (np. rodzina Qwen3-VL, Gemini) natywnie podaje współrzędne w skali 0..1000.
 _BBOX_ALT_SCALE = 1000.0
 _NULL_PLACEHOLDERS = frozenset({"null", "none", "n/a", "brak", "nieznany", "unknown"})
+
+_CATEGORY_SET = frozenset(CATEGORY_HINTS)
+_CATEGORY_SYNONYMS: dict[str, str] = {
+    "regulator napięcia": "zasilanie",
+    "regulator": "zasilanie",
+    "stabilizator": "zasilanie",
+    "stabilizator napięcia": "zasilanie",
+    "przetwornica": "zasilanie",
+    "zasilacz": "zasilanie",
+    "zasilacz impulsowy": "zasilanie",
+    "ldo": "zasilanie",
+    "przycisk": "złącze",
+    "przełącznik": "złącze",
+    "switch": "złącze",
+    "gniazdo": "złącze",
+    "port": "złącze",
+    "listwa pinowa": "złącze",
+    "wtyk": "złącze",
+    "kwarc": "układ scalony",
+    "rezonator": "układ scalony",
+    "rezonator kwarcowy": "układ scalony",
+    "oscylator": "układ scalony",
+    "generator zegarowy": "układ scalony",
+    "układ": "układ scalony",
+    "konwerter": "interfejs",
+    "konwerter usb-uart": "interfejs",
+    "transceiver": "interfejs",
+    "dysk": "moduł",
+    "akumulator": "moduł",
+    "bateria": "moduł",
+    "wentylator": "moduł",
+    "radiator": "moduł",
+    "moduł zasilania": "moduł",
+    "ekran": "wyświetlacz",
+    "wyświetlacz lcd": "wyświetlacz",
+    "silnik krokowy": "silnik",
+    "silnik dc": "silnik",
+    "tranzystor mocy": "tranzystor",
+    "mosfet": "tranzystor",
+    "dioda led": "dioda",
+    "led": "dioda",
+}
+_CATEGORY_SUBSTRINGS: tuple[tuple[str, str], ...] = (
+    ("mikrokontroler", "mikrokontroler"),
+    ("procesor", "procesor"),
+    ("pamię", "pamięć"),
+    ("wzmacniacz", "wzmacniacz"),
+    ("regulator", "zasilanie"),
+    ("stabilizator", "zasilanie"),
+    ("przetwornic", "zasilanie"),
+    ("zasilacz", "zasilanie"),
+    ("zasilan", "zasilanie"),
+    ("interfejs", "interfejs"),
+    ("konwerter", "interfejs"),
+    ("audio", "audio"),
+    ("radiow", "moduł radiowy"),
+    ("tranzystor", "tranzystor"),
+    ("diod", "dioda"),
+    ("kondensator", "kondensator"),
+    ("rezystor", "rezystor"),
+    ("cewk", "cewka"),
+    ("transformator", "transformator"),
+    ("przekaźnik", "przekaźnik"),
+    ("czujnik", "czujnik"),
+    ("wyświetlacz", "wyświetlacz"),
+    ("złącz", "złącze"),
+    ("przycisk", "złącze"),
+    ("gniazd", "złącze"),
+    ("silnik", "silnik"),
+    ("kwarc", "układ scalony"),
+    ("rezonator", "układ scalony"),
+    ("układ scalon", "układ scalony"),
+)
+
+_PCB_DESIGNATOR_RE = re.compile(
+    r"^(?:[RCUDQJL]\d{1,4}|(?:FB|TP|SW|LED|CON|PIN|JP)\d{1,3})$",
+    re.IGNORECASE,
+)
+_PORT_BUS_LABELS = frozenset(
+    {
+        "USB",
+        "HDMI",
+        "UART",
+        "SPI",
+        "I2C",
+        "GND",
+        "VCC",
+        "VDD",
+        "3V3",
+        "5V",
+        "12V",
+        "110V",
+        "220V",
+        "DISPLAY",
+        "ETHERNET",
+    }
+)
+_RX_TX_RE = re.compile(r"^(?:RX|TX)[0-9]$", re.IGNORECASE)
+_PASSIVE_VALUE_RE = re.compile(
+    r"^\d+(?:[.,]\d+)?\s*(?:[uµnpkmg]?[fhvωr]|ohm|mhz|khz|hz)(?:\s+\d+(?:[.,]\d+)?v)?$",
+    re.IGNORECASE,
+)
+_NUMERIC_ONLY_RE = re.compile(r"^\d+(?:\.\d+)?$")
+_BRAND_ONLY_NAMES = frozenset(
+    {
+        "intel",
+        "nxp",
+        "ite",
+        "jrc",
+        "atmel",
+        "ti",
+        "st",
+        "broadcom",
+        "espressif",
+        "samsung",
+        "toshiba",
+        "sony",
+        "arduino",
+        "vishay",
+        "panasonic",
+        "kemet",
+        "microchip",
+        "texas instruments",
+        "stmicroelectronics",
+    }
+)
+
+
+def _normalize_category(value: Any) -> Any:
+    if value is None:
+        return value
+    cleaned = str(value).strip().casefold()
+    if not cleaned:
+        return ""
+    if cleaned in _CATEGORY_SET:
+        return cleaned
+    if cleaned in _CATEGORY_SYNONYMS:
+        return _CATEGORY_SYNONYMS[cleaned]
+    for needle, mapped in _CATEGORY_SUBSTRINGS:
+        if needle in cleaned:
+            return mapped
+    return "moduł"
+
+
+def _sanitize_part_number(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    upper = cleaned.upper()
+    if (
+        _PCB_DESIGNATOR_RE.match(cleaned)
+        or upper in _PORT_BUS_LABELS
+        or _RX_TX_RE.match(cleaned)
+        or _PASSIVE_VALUE_RE.match(cleaned)
+        or _NUMERIC_ONLY_RE.match(cleaned)
+        or cleaned.casefold() in _BRAND_ONLY_NAMES
+    ):
+        return None
+    return cleaned
 
 
 def _clean_optional_str(value: Any) -> str | None:
@@ -115,6 +279,11 @@ class VLMDetectionItem(BaseModel):
     alldatasheet_search_url: str | None = None
     smd_lookup_url: str | None = None
 
+    @field_validator("category", mode="before")
+    @classmethod
+    def _normalize_category_field(cls, value: Any) -> Any:
+        return _normalize_category(value)
+
     @field_validator(
         "manufacturer",
         "part_number",
@@ -126,6 +295,11 @@ class VLMDetectionItem(BaseModel):
     @classmethod
     def _normalize_optional_strings(cls, value: Any) -> str | None:
         return _clean_optional_str(value)
+
+    @field_validator("part_number", mode="after")
+    @classmethod
+    def _filter_garbage_part_number(cls, value: str | None) -> str | None:
+        return _sanitize_part_number(value)
 
     @field_validator("confidence", mode="before")
     @classmethod
@@ -176,6 +350,18 @@ class IdentificationStatusResponse(BaseModel):
     provider_type: ProviderType = "local"
 
 
+class ComponentCandidate(BaseModel):
+    """Kandydat komponentu z bazy danych dla dopasowań niejednoznacznych."""
+
+    id: int
+    part_number: str
+    name: str
+    manufacturer: str | None = None
+    category: str | None = None
+    trust_points: int = 0
+    match_reason: str
+
+
 class IdentifiedDevice(BaseModel):
     """Rozpoznane urządzenie wraz z opcjonalnym dopasowaniem w tabeli `devices`."""
 
@@ -186,6 +372,7 @@ class IdentifiedDevice(BaseModel):
     trust_points: int | None = None
     trust_rank: TrustRank | None = None
     known_components: list[KnownDeviceComponent] = Field(default_factory=list)
+    expected_components: list[KnownDeviceComponent] = Field(default_factory=list)
 
 
 class IdentifiedDetection(BaseModel):
@@ -208,6 +395,8 @@ class IdentifiedDetection(BaseModel):
     doc_url: str | None = None
     doc_source: DocSource | None = None
     smd_lookup_url: str | None = None
+    verification: VerificationStatus = "visual_only"
+    candidates: list[ComponentCandidate] = Field(default_factory=list)
 
 
 class IdentificationResponse(BaseModel):

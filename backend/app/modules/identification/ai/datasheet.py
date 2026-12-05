@@ -9,6 +9,13 @@ _URL_LIKE_RE = re.compile(r"https?://|://", re.IGNORECASE)
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _ALNUM_RE = re.compile(r"[A-Za-z0-9]")
 _SMD_CLEAN_RE = re.compile(r"^[A-Za-z0-9]{2,4}$")
+_SMD_NOISE_RE = re.compile(
+    r"^(?:[RCDUJ]\d{1,3}|(?:RX|TX)[0-9]|\d{2,4})$",
+    re.IGNORECASE,
+)
+_SMD_PORT_LABELS = frozenset(
+    {"USB", "HDMI", "GND", "VCC", "VDD", "3V3", "5V", "12V"}
+)
 
 
 def _sanitize_token(raw: str | None) -> str | None:
@@ -37,6 +44,8 @@ def build_smd_lookup_url(ocr_marking: str | None, part_number: str | None = None
         return None
     compact_ocr = cleaned_ocr.replace(" ", "")
     if not _SMD_CLEAN_RE.match(compact_ocr):
+        return None
+    if compact_ocr.upper() in _SMD_PORT_LABELS or _SMD_NOISE_RE.match(compact_ocr):
         return None
 
     cleaned_part = _sanitize_token(part_number)

@@ -203,6 +203,11 @@ FROM (
     SELECT 'TP-Link', 'TL-WR841N v9', '300Mbps Wireless N Router' UNION ALL
     SELECT 'Linksys', 'WRT54GL v1.1', 'Wireless-G Broadband Router' UNION ALL
     SELECT 'Raspberry Pi', '4 Model B', 'Raspberry Pi 4' UNION ALL
+    SELECT 'Raspberry Pi', '4 Model B', 'RPi 4B' UNION ALL
+    SELECT 'Arduino', 'UNO R3', 'Arduino Uno' UNION ALL
+    SELECT 'TP-Link', 'Archer C7 v2', 'Archer C7' UNION ALL
+    SELECT 'TP-Link', 'TL-WR841N v9', 'TL-WR841N' UNION ALL
+    SELECT 'PINE64', 'Pinecil V1', 'Pinecil' UNION ALL
     SELECT 'Korg', 'monotron', 'Analogue Ribbon Synthesizer'
 ) x
 JOIN devices d ON d.manufacturer = x.mf AND d.model = x.model;

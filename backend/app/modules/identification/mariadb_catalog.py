@@ -62,6 +62,22 @@ _SELECT_DEVICE_COMPONENTS_SQL = (
     "ORDER BY c.trust_points DESC, c.id ASC"
 )
 
+_SELECT_COMPONENT_BY_ID_SQL = (
+    "SELECT id, part_number, name, manufacturer, category, "
+    "manufacturer_doc_url, alldatasheet_url, trust_points "
+    "FROM components "
+    "WHERE deleted_at IS NULL AND id = %s "
+    "LIMIT 1"
+)
+
+_SELECT_DEVICE_BY_ID_SQL = (
+    "SELECT id, manufacturer, model, category, "
+    "manufacturer_doc_url, trust_points "
+    "FROM devices "
+    "WHERE deleted_at IS NULL AND id = %s "
+    "LIMIT 1"
+)
+
 
 def parse_mariadb_url(url: str) -> dict[str, Any]:
     """Parsuje URL połączenia MariaDB/MySQL do parametrów dla `aiomysql.create_pool`."""
@@ -183,6 +199,10 @@ class MariaDBCatalogLookup:
                 self._owns_pool = True
         return self._pool
 
+    async def get_pool(self) -> aiomysql.Pool:
+        """Zwraca współdzieloną pulę połączeń MariaDB (spójne z `MariaDBKnowledgeLookup`)."""
+        return await self._get_pool()
+
     async def aclose(self) -> None:
         """Zamyka pulę połączeń, jeśli została utworzona przez tę instancję."""
         async with self._lock:
@@ -261,6 +281,38 @@ class MariaDBCatalogLookup:
         known_components = [_row_to_known_component(row) for row in component_rows]
         return DeviceMatch(
             id=device_id,
+            manufacturer=device_row["manufacturer"],
+            model=device_row["model"],
+            category=device_row["category"],
+            manufacturer_doc_url=device_row["manufacturer_doc_url"],
+            trust_points=int(device_row["trust_points"]),
+            known_components=known_components,
+        )
+
+    async def get_component_by_id(self, component_id: int) -> ComponentMatch | None:
+        """Pobiera pojedynczy rekord komponentu po kluczu głównym."""
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(_SELECT_COMPONENT_BY_ID_SQL, (component_id,))
+                row = await cur.fetchone()
+        return _row_to_component_match(row) if row is not None else None
+
+    async def get_device_by_id(self, device_id: int) -> DeviceMatch | None:
+        """Pobiera urządzenie po ID wraz z powiązanymi komponentami z `device_components`."""
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(_SELECT_DEVICE_BY_ID_SQL, (device_id,))
+                device_row = await cur.fetchone()
+                if device_row is None:
+                    return None
+                await cur.execute(_SELECT_DEVICE_COMPONENTS_SQL, (device_id,))
+                component_rows = await cur.fetchall()
+
+        known_components = [_row_to_known_component(row) for row in component_rows]
+        return DeviceMatch(
+            id=int(device_row["id"]),
             manufacturer=device_row["manufacturer"],
             model=device_row["model"],
             category=device_row["category"],

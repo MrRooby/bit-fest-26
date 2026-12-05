@@ -64,6 +64,8 @@ class IdentificationSettings(BaseSettings):
     identification_max_image_px: int = Field(default=1280, ge=256)
     identification_temp_dir: str | None = None
     identification_rate_limit_per_minute: int = Field(default=30, ge=0)
+    vlm_enable_crop_ocr: bool = False
+    vlm_crop_ocr_max_regions: int = Field(default=3, ge=0, le=8)
 
     @property
     def provider_type(self) -> Literal["local", "cloud"]:

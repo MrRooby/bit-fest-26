@@ -19,6 +19,8 @@ from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import (
     AssistantKnowledgeLookup,
     BuildableProjectInfo,
+    HybridKnowledgeLookup,
+    HybridSearchResult,
     ComponentInfo,
     DeviceInfo,
     InstructionInfo,
@@ -26,10 +28,16 @@ from app.modules.assistant.knowledge import (
     UserInventorySummary,
     normalize_term,
 )
+from app.modules.assistant.search_terms import (
+    GeneralTerms,
+    extract_general_terms,
+    question_mentions_inventory,
+)
 from app.modules.assistant.schemas import (
     AskRequest,
     AskResponse,
     ChatTurn,
+    ScanContext,
     SourceRef,
     StatusResponse,
 )
@@ -477,7 +485,45 @@ def _unique_by_id[T: (ComponentInfo, DeviceInfo, InstructionInfo)](items: Sequen
     return result
 
 
+async def _gather_buckets(tasks: Sequence[tuple[str, Awaitable[Any]]]) -> dict[str, Any]:
+    """Uruchamia zapytania równolegle; błąd jednego zapytania nie blokuje pozostałych."""
+    results = await asyncio.gather(*(coro for _, coro in tasks), return_exceptions=True)
+    buckets: dict[str, Any] = {}
+    for (label, _), result in zip(tasks, results, strict=True):
+        if isinstance(result, BaseException):
+            logger.warning(
+                "Zapytanie pre-lookup (%s) nie powiodło się: %s",
+                label,
+                result,
+                exc_info=result,
+            )
+            continue
+        buckets[label] = result
+    return buckets
+
+
 # --- Serwis ----------------------------------------------------------------------------------
+
+
+def _scan_part_numbers(scan_context: ScanContext | None) -> list[str]:
+    if scan_context is None:
+        return []
+    return list(dict.fromkeys(p.strip() for p in scan_context.part_numbers if p and p.strip()))
+
+
+def _format_scan_context(scan_context: ScanContext | None) -> str:
+    if scan_context is None:
+        return ""
+    lines: list[str] = []
+    if scan_context.device_name and scan_context.device_name.strip():
+        lines.append(f"- Rozpoznane urządzenie: {scan_context.device_name.strip()}")
+    if parts := _scan_part_numbers(scan_context):
+        lines.append(f"- Odczytane oznaczenia części: {', '.join(parts)}")
+    if scan_context.summary and scan_context.summary.strip():
+        lines.append(f"- Opis ze skanu: {scan_context.summary.strip()}")
+    if not lines:
+        return ""
+    return "[Kontekst ostatniego skanu VLM]\n" + "\n".join(lines)
 
 
 class AssistantService:
@@ -511,10 +557,13 @@ class AssistantService:
             await self._provider.aclose()
 
     def status(self) -> StatusResponse:
+        index = getattr(self._knowledge, "knowledge_index", None)
+        index_status = index.status() if hasattr(index, "status") else None
         return StatusResponse(
             enabled=self.is_ready,
             provider_type=self._settings.provider_type,
             max_question_chars=self._settings.assistant_max_question_chars,
+            knowledge_index=index_status,
         )
 
     async def lookup(
@@ -543,22 +592,51 @@ class AssistantService:
         assert self._knowledge is not None
         kb = self._knowledge
 
-        # Priorytet dla bieżącego pytania; ostatnie pytanie z historii tylko w uzupełnieniu.
-        question_terms = extract_search_terms(request.question)
+        if isinstance(kb, HybridKnowledgeLookup):
+            hybrid_context = await self._lookup_hybrid(request, history, user_id=user_id)
+            if hybrid_context is not None:
+                return hybrid_context
+
+        # Ścieżka klasyczna (także gdy Warstwa B jest wyłączona albo niedostępna).
+        # Priorytet dla bieżącego pytania; numery części z ostatniego pytania z historii
+        # w uzupełnieniu, a słowa ogólne z historii tylko gdy bieżące pytanie nic nie znajdzie.
+        question_terms = list(
+            dict.fromkeys([*extract_search_terms(request.question), *_scan_part_numbers(request.scan_context)])
+        )
+        question_words = extract_general_terms(request.question)
         last_user = next((t.content for t in reversed(history) if t.role == "user"), "")
         history_terms = extract_search_terms(last_user) if last_user else []
+        effective_device_id = request.device_id or (
+            request.scan_context.device_id if request.scan_context else None
+        )
 
         tasks: list[tuple[str, Awaitable[Any]]] = []
         if request.component_id is not None:
             tasks.append(("explicit_component", kb.get_component(request.component_id)))
-        if request.device_id is not None:
-            tasks.append(("explicit_device", kb.get_device(request.device_id)))
-        if question_terms:
+        if effective_device_id is not None:
+            tasks.append(("explicit_device", kb.get_device(effective_device_id)))
+        if question_terms or question_words:
             tasks.append(
-                ("question_components", kb.search_components(question_terms, MAX_COMPONENTS))
+                (
+                    "question_components",
+                    kb.search_components(
+                        question_terms,
+                        MAX_COMPONENTS,
+                        stems=question_words.stems,
+                        categories=question_words.categories,
+                    ),
+                )
             )
         tasks.append(
-            ("question_devices", kb.search_devices(question_terms, MAX_DEVICES, text=request.question))
+            (
+                "question_devices",
+                kb.search_devices(
+                    question_terms,
+                    MAX_DEVICES,
+                    text=request.question,
+                    stems=question_words.stems,
+                ),
+            )
         )
         if last_user:
             if history_terms:
@@ -568,26 +646,10 @@ class AssistantService:
             tasks.append(
                 ("history_devices", kb.search_devices(history_terms, MAX_DEVICES, text=last_user))
             )
-        if (
-            request.include_inventory
-            and user_id is not None
-            and isinstance(kb, InventoryKnowledgeLookup)
-        ):
-            tasks.append(("user_inventory", kb.get_user_inventory_summary(user_id)))
+        if inventory_task := self._inventory_task(request, user_id):
+            tasks.append(inventory_task)
 
-        results = await asyncio.gather(*(coro for _, coro in tasks), return_exceptions=True)
-
-        buckets: dict[str, Any] = {}
-        for (label, _), result in zip(tasks, results, strict=True):
-            if isinstance(result, BaseException):
-                logger.warning(
-                    "Zapytanie pre-lookup (%s) nie powiodło się: %s",
-                    label,
-                    result,
-                    exc_info=result,
-                )
-                continue
-            buckets[label] = result
+        buckets = await _gather_buckets(tasks)
 
         raw_components: list[ComponentInfo] = []
         if explicit_c := buckets.get("explicit_component"):
@@ -603,28 +665,142 @@ class AssistantService:
         raw_devices.extend(buckets.get("history_devices") or ())
         devices = _unique_by_id(raw_devices)[:MAX_DEVICES]
 
-        component_ids = [c.id for c in components]
-        for d in devices:
-            component_ids.extend(dc.component.id for dc in d.components)
+        instructions = await self._find_instructions(components, devices, question_words.stems)
 
-        instructions: list[InstructionInfo] = []
-        if component_ids:
-            unique_ids = list(dict.fromkeys(component_ids))
-            try:
-                instructions = await kb.find_instructions(unique_ids, MAX_INSTRUCTIONS)
-            except Exception as exc:
-                logger.warning(
-                    "Zapytanie pre-lookup (find_instructions) nie powiodło się: %s",
-                    exc,
-                    exc_info=exc,
+        if not (components or devices or instructions) and last_user:
+            history_words = extract_general_terms(last_user)
+            if history_words:
+                components, devices, instructions = await self._lookup_by_words(
+                    history_terms, history_words, last_user
                 )
 
         return KnowledgeContext(
             components=components,
             devices=devices,
-            instructions=_unique_by_id(instructions)[:MAX_INSTRUCTIONS],
+            instructions=instructions,
             inventory=buckets.get("user_inventory"),
         )
+
+    def _inventory_task(
+        self, request: AskRequest, user_id: int | None
+    ) -> tuple[str, Awaitable[Any]] | None:
+        kb = self._knowledge
+        if (
+            request.include_inventory
+            and user_id is not None
+            and isinstance(kb, InventoryKnowledgeLookup)
+            and question_mentions_inventory(request.question)
+        ):
+            return ("user_inventory", kb.get_user_inventory_summary(user_id))
+        return None
+
+    async def _lookup_hybrid(
+        self,
+        request: AskRequest,
+        history: Sequence[ChatTurn],
+        *,
+        user_id: int | None = None,
+    ) -> KnowledgeContext | None:
+        """Warstwa A + B. `None` = Warstwa B niedostępna, serwis użyje ścieżki klasycznej."""
+        kb = self._knowledge
+        assert isinstance(kb, HybridKnowledgeLookup)
+        last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
+
+        async def run_hybrid() -> HybridSearchResult | None:
+            return await kb.hybrid_search(
+                request.question,
+                history_question=last_user,
+                max_components=MAX_COMPONENTS,
+                max_devices=MAX_DEVICES,
+                max_instructions=MAX_INSTRUCTIONS,
+            )
+
+        effective_device_id = request.device_id or (
+            request.scan_context.device_id if request.scan_context else None
+        )
+        scan_parts = _scan_part_numbers(request.scan_context)
+
+        tasks: list[tuple[str, Awaitable[Any]]] = [("hybrid", run_hybrid())]
+        if request.component_id is not None:
+            tasks.append(("explicit_component", kb.get_component(request.component_id)))  # type: ignore[attr-defined]
+        if effective_device_id is not None:
+            tasks.append(("explicit_device", kb.get_device(effective_device_id)))  # type: ignore[attr-defined]
+        if scan_parts:
+            tasks.append(("scan_components", kb.search_components(scan_parts, MAX_COMPONENTS)))  # type: ignore[attr-defined]
+        if inventory_task := self._inventory_task(request, user_id):
+            tasks.append(inventory_task)
+        buckets = await _gather_buckets(tasks)
+
+        result: HybridSearchResult | None = buckets.get("hybrid")
+        if result is None:
+            return None
+        components = [c for c in (buckets.get("explicit_component"),) if c]
+        components = _unique_by_id(
+            [*components, *(buckets.get("scan_components") or ()), *result.components]
+        )[:MAX_COMPONENTS]
+        devices = [d for d in (buckets.get("explicit_device"),) if d]
+        devices = _unique_by_id([*devices, *result.devices])[:MAX_DEVICES]
+        extra_instructions: list[InstructionInfo] = []
+        if scan_parts or effective_device_id is not None:
+            extra_instructions = await self._find_instructions(components, devices, [])
+        return KnowledgeContext(
+            components=components,
+            devices=devices,
+            instructions=_unique_by_id([*result.instructions, *extra_instructions])[:MAX_INSTRUCTIONS],
+            inventory=buckets.get("user_inventory"),
+        )
+
+    async def _lookup_by_words(
+        self, terms: list[str], words: GeneralTerms, text: str
+    ) -> tuple[list[ComponentInfo], list[DeviceInfo], list[InstructionInfo]]:
+        """Wyszukiwanie po numerach części i słowach ogólnych jednego tekstu (np. z historii)."""
+        assert self._knowledge is not None
+        kb = self._knowledge
+        buckets = await _gather_buckets(
+            [
+                (
+                    "history_word_components",
+                    kb.search_components(
+                        terms, MAX_COMPONENTS, stems=words.stems, categories=words.categories
+                    ),
+                ),
+                (
+                    "history_word_devices",
+                    kb.search_devices(terms, MAX_DEVICES, text=text, stems=words.stems),
+                ),
+            ]
+        )
+        components = _unique_by_id(buckets.get("history_word_components") or ())[:MAX_COMPONENTS]
+        devices = _unique_by_id(buckets.get("history_word_devices") or ())[:MAX_DEVICES]
+        instructions = await self._find_instructions(components, devices, words.stems)
+        return components, devices, instructions
+
+    async def _find_instructions(
+        self,
+        components: Sequence[ComponentInfo],
+        devices: Sequence[DeviceInfo],
+        stems: Sequence[str],
+    ) -> list[InstructionInfo]:
+        """Instrukcje po ID znalezionych komponentów (także z urządzeń) i po rdzeniach słów."""
+        assert self._knowledge is not None
+        component_ids = [c.id for c in components]
+        for d in devices:
+            component_ids.extend(dc.component.id for dc in d.components)
+        unique_ids = list(dict.fromkeys(component_ids))
+        if not unique_ids and not stems:
+            return []
+        try:
+            found = await self._knowledge.find_instructions(
+                unique_ids, MAX_INSTRUCTIONS, stems=stems
+            )
+        except Exception as exc:
+            logger.warning(
+                "Zapytanie pre-lookup (find_instructions) nie powiodło się: %s",
+                exc,
+                exc_info=exc,
+            )
+            return []
+        return _unique_by_id(found)[:MAX_INSTRUCTIONS]
 
     async def ask(self, request: AskRequest, *, user_id: int | None = None) -> AskResponse:
         """Odpowiada na pytanie. Wyjątki LLM (ai/base.py) przechodzą wyżej do routera."""
@@ -643,6 +819,8 @@ class AssistantService:
         last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
         context = await self.lookup(request, history, user_id=user_id)
         reference_text, sources = context.build_prompt_and_sources()
+        if scan_header := _format_scan_context(request.scan_context):
+            reference_text = f"{scan_header}\n\n{reference_text}".strip()
 
         messages = build_messages(
             request.question, history=history, reference_context=reference_text

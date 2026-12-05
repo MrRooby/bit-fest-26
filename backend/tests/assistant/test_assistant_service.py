@@ -71,7 +71,7 @@ class FakeProvider:
 
 
 class BrokenKnowledge(InMemoryKnowledgeLookup):
-    async def search_components(self, terms, limit):
+    async def search_components(self, terms, limit, *, stems=(), categories=()):
         raise RuntimeError("baza leży")
 
 
@@ -458,3 +458,53 @@ async def test_create_assistant_service_local_provider_works_without_api_key() -
         assert service.status().provider_type == "local"
         response = await service.ask(AskRequest(question="Do czego NE555?"))
         assert response.answer == "Lokalna odp."
+
+
+async def test_ask_with_scan_context_pulls_detected_components_and_scan_summary() -> None:
+    from app.modules.assistant.schemas import ScanContext
+
+    captured_messages: list[list[dict[str, str]]] = []
+
+    class _CaptureProvider:
+        async def complete(self, messages: list[dict[str, str]]) -> LLMResult:
+            captured_messages.append(messages)
+            return LLMResult(answer="Użyj ATmega328P do sterowania LED.", model="fake-llm")
+
+        async def aclose(self) -> None:
+            return None
+
+    kb = InMemoryKnowledgeLookup(
+        components=[
+            ComponentInfo(
+                id=1,
+                part_number="ATmega328P",
+                name="Mikrokontroler AVR",
+                description="8-bitowy mikrokontroler.",
+            )
+        ],
+        instructions=[
+            InstructionInfo(
+                id=10,
+                title="Sterownik LED na ATmega328P",
+                content="Podłącz diody do portu B.",
+                component_ids=[1],
+            )
+        ],
+    )
+    service = AssistantService(_settings(), _CaptureProvider(), kb)
+    req = AskRequest(
+        question="Co z tego zbuduję?",
+        scan_context=ScanContext(
+            device_name="Arduino UNO R3",
+            part_numbers=["ATmega328P"],
+            summary="Płytka rozwojowa z mikrokontrolerem AVR.",
+        ),
+    )
+
+    resp = await service.ask(req)
+    assert resp.answer == "Użyj ATmega328P do sterowania LED."
+    assert any(s.type == "component" and s.id == 1 for s in resp.sources)
+    assert any(s.type == "instruction" and s.id == 10 for s in resp.sources)
+    prompt_text = "\n".join(m["content"] for m in captured_messages[0])
+    assert "Kontekst ostatniego skanu VLM" in prompt_text
+    assert "Arduino UNO R3" in prompt_text

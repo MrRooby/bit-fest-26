@@ -11,7 +11,7 @@ from app.modules.identification.ai.base import (
     VLMTimeoutError,
 )
 from app.modules.identification.ai.fallback_provider import FallbackVLMProvider
-from app.modules.identification.schemas import ScanType, VLMScanResult
+from app.modules.identification.schemas import ScanType, VLMDetectionItem, VLMScanResult
 
 IMAGE_BYTES = b"\xff\xd8\xff\xe0dummy-jpeg-bytes"
 
@@ -176,3 +176,74 @@ async def test_aclose_closes_both_and_propagates_when_fallback_or_both_raise() -
 
     assert primary_err.closed is True
     assert fallback_err_2.closed is True
+
+
+async def test_retry_on_empty_pcb_uses_fallback_when_non_empty() -> None:
+    empty_primary = _StubProvider(
+        result=VLMScanResult(summary="Płytka z układem scalonym i złączami.", detections=[])
+    )
+    rich_fallback = _StubProvider(
+        result=VLMScanResult(
+            summary="Płytka Arduino.",
+            detections=[
+                VLMDetectionItem(
+                    category="mikrokontroler",
+                    name="ATmega328P",
+                    part_number="ATmega328P",
+                    function_description="MCU.",
+                    confidence=0.9,
+                )
+            ],
+        )
+    )
+    provider = FallbackVLMProvider(
+        empty_primary,
+        rich_fallback,
+        primary_model="local-vlm",
+        fallback_model="cloud-vlm",
+        retry_on_empty_pcb=True,
+    )
+
+    result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+    assert len(empty_primary.calls) == 1
+    assert len(rich_fallback.calls) == 1
+    assert result.model_used == "cloud-vlm"
+    assert len(result.detections) == 1
+
+
+async def test_retry_on_empty_pcb_skips_fallback_when_explicitly_empty_laminate() -> None:
+    explicit_empty = _StubProvider(
+        result=VLMScanResult(summary="Goły laminat bez elementów do odzysku.", detections=[])
+    )
+    fallback = _StubProvider(result=VLMScanResult(summary="Nie powinien działać"))
+    provider = FallbackVLMProvider(
+        explicit_empty,
+        fallback,
+        primary_model="local-vlm",
+        fallback_model="cloud-vlm",
+        retry_on_empty_pcb=True,
+    )
+
+    result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+    assert len(fallback.calls) == 0
+    assert result.model_used == "local-vlm"
+    assert result.detections == []
+
+
+async def test_retry_on_empty_pcb_returns_primary_when_fallback_errors() -> None:
+    empty_primary = _StubProvider(
+        result=VLMScanResult(summary="Płytka PCB.", detections=[])
+    )
+    failing_fallback = _StubProvider(error=VLMProviderError("cloud down"))
+    provider = FallbackVLMProvider(
+        empty_primary,
+        failing_fallback,
+        primary_model="local-vlm",
+        fallback_model="cloud-vlm",
+        retry_on_empty_pcb=True,
+    )
+
+    result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+    assert len(failing_fallback.calls) == 1
+    assert result.model_used == "local-vlm"
+    assert result.detections == []

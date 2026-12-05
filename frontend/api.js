@@ -173,7 +173,11 @@
           const msg = data?.message || data?.detail || `HTTP ${res.status}`;
           const err = new Error(msg);
           err.status = res.status;
+          err.code = data?.error || null;
           err.data = data;
+          // Retry-After w sekundach (cross-origin widoczny tylko, gdy backend go wystawia w CORS expose_headers)
+          const ra = parseInt(res.headers.get('Retry-After') || '', 10);
+          err.retryAfter = Number.isFinite(ra) && ra >= 0 ? ra : null;
           throw err;
         }
         return data;
@@ -291,17 +295,35 @@
       });
     },
 
-    /** Prawdziwy asystent LLM: POST /api/assistant/ask */
-    async askAssistant(question, history, username, includeInventory = true) {
-      if (!this.live || !this.assistantStatus.enabled) return null;
+    /**
+     * Prawdziwy asystent LLM: POST /api/assistant/ask.
+     * Nie zwraca null: gdy asystent jest niedostępny albo serwer zwróci błąd, rzuca Error
+     * z polami code / status / retryAfter (obsługę robi czat w app.js).
+     * Opcjonalny kontekst: { componentId, deviceId } → component_id / device_id.
+     */
+    async askAssistant(question, history, username, includeInventory = true, { componentId = null, deviceId = null } = {}) {
+      if (!this.live) {
+        const err = new Error('Brak połączenia z serwerem.');
+        err.code = 'offline';
+        throw err;
+      }
+      if (!this.assistantStatus.enabled) {
+        const err = new Error('Asystent AI jest wyłączony na tym serwerze.');
+        err.code = 'assistant_disabled';
+        throw err;
+      }
+      const json = {
+        question,
+        include_inventory: Boolean(username && includeInventory),
+        history: history.slice(-8),
+      };
+      if (componentId != null && componentId !== '') json.component_id = Number(componentId);
+      if (deviceId != null && deviceId !== '') json.device_id = Number(deviceId);
       return await this.req('/api/assistant/ask', {
         method: 'POST',
-        json: {
-          question,
-          include_inventory: Boolean(username && includeInventory),
-          history: history.slice(-8),
-        },
-        timeoutMs: 45000,
+        json,
+        // Kontrakt: serwer czeka do 15 s na slot i do 45 s na model, więc klient min. 75 s
+        timeoutMs: 75000,
       }, username);
     },
 

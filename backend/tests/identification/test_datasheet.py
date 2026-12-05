@@ -32,6 +32,8 @@ def test_build_smd_lookup_url_works_only_for_short_codes_without_full_part_numbe
     assert build_smd_lookup_url("J3Y", part_number="S8050") is None
     assert build_smd_lookup_url("STM32F103C8T6") is None
     assert build_smd_lookup_url("X") is None
+    for noise in ("USB", "HDMI", "102", "221", "R101", "C10", "RX0"):
+        assert build_smd_lookup_url(noise) is None
 
 
 def test_enrich_scan_result_links_overwrites_untrusted_links() -> None:
