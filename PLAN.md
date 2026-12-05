@@ -6,6 +6,9 @@
 - **Market elektrośmieci**: kupno i wymiana elektrośmieci do własnego wykorzystania
 - **Baza komponentów**: wpisujemy model urządzenia i co w nim nie działa
 - **Mapa oddających**: mapa ludzi, którzy mają coś do oddania/czegoś szukają
+- **Własny zapas**: użytkownik dodaje swoje elektrośmieci i elementy do swojej listy
+  - przegląda, co może z nich zrobić (dopasowanie do instrukcji)
+  - jeśli czegoś brakuje, widzi ludzi, którzy mogą mieć potrzebne rzeczy
 - **Dokumentacja komponentów**
 - **Automatyczna wycena**
 - **Asystent AI (opcjonalny)** *: pomaga zidentyfikować urządzenie i wartościowe komponenty w nim
@@ -64,6 +67,12 @@ Dane przechowywane w bazie:
 - AllDatasheet jako zapasowe źródło, gdy producent nic nie udostępnia.
 - AllDatasheet nie ma API i blokuje automatyczne pobieranie, więc jego linki tylko się otwiera (podgląd w aplikacji), bez pobierania PDF-ów.
 
+### Własny zapas
+
+- Każdy użytkownik ma swoją listę elektrośmieci i elementów.
+- Aplikacja pokazuje instrukcje, które da się wykonać z tego, co użytkownik ma.
+- Przy brakujących elementach pokazuje ludzi, którzy mogą je mieć.
+
 ### Asystent AI (opcjonalny)
 
 - Pomaga zidentyfikować urządzenie i obecne w nim wartościowe komponenty.
@@ -85,4 +94,5 @@ Dane przechowywane w bazie:
 - Jak trzymać pobrane dane na telefonie (np. SQLite)?
 - Asystent AI a VLM: czy asystent korzysta z VLM (zdjęcie urządzenia/płytki), czy to osobne modele?
 - VLM: który model i gdzie działa (na serwerze, zewnętrzne API)? Czy działa też przy self-hostingu?
-- Jakie tabele potrzebują market, forum, asystent AI i wycena? Na schemacie ich nie ma.
+- Własny zapas: skąd wiadomo, kto ma brakujący element (zapasy innych użytkowników, mapa, oba)? Czy zapasy są publiczne?
+- Jakie tabele potrzebują market, forum, asystent AI, wycena i własny zapas? Na schemacie ich nie ma.
