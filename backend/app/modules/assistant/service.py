@@ -304,10 +304,11 @@ class AssistantService:
         # Terminy z pytania, a w drugiej kolejności z ostatniego pytania w historii
         # (pytania typu "a do czego go użyć?" odnoszą się do poprzedniej wymiany).
         last_user = next((t.content for t in reversed(history) if t.role == "user"), "")
-        terms = extract_search_terms(f"{request.question}\n{last_user}")
+        search_text = f"{request.question}\n{last_user}"
+        terms = extract_search_terms(search_text)
         if terms:
             components += await kb.search_components(terms, MAX_COMPONENTS)
-            devices += await kb.search_devices(terms, MAX_DEVICES)
+        devices += await kb.search_devices(terms, MAX_DEVICES, text=search_text)
 
         components = _unique_by_id(components)[:MAX_COMPONENTS]
         devices = _unique_by_id(devices)[:MAX_DEVICES]

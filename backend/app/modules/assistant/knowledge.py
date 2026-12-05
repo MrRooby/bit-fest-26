@@ -5,6 +5,9 @@ Moduł nie ma własnych tabel i nie wykonuje zapisu. Implementacja MariaDB (Etap
   `instructions`, `instruction_components`,
 - zawsze filtrować `deleted_at IS NULL`,
 - używać zapytań parametryzowanych; model nigdy nie generuje SQL.
+
+Porównania nazw są po normalizacji `normalize_term` (małe litery, bez spacji, `-_./`).
+Odpowiednik w MariaDB: `REGEXP_REPLACE(LOWER(kolumna), '[[:space:]_./-]+', '')`.
 """
 
 import re
@@ -69,8 +72,15 @@ class AssistantKnowledgeLookup(Protocol):
         """Komponenty, których `part_number` lub `name` pasuje do któregoś z terminów."""
         ...
 
-    async def search_devices(self, terms: Sequence[str], limit: int) -> list[DeviceInfo]:
-        """Urządzenia, których `model` lub nazwa handlowa pasuje do któregoś z terminów."""
+    async def search_devices(
+        self, terms: Sequence[str], limit: int, *, text: str = ""
+    ) -> list[DeviceInfo]:
+        """Urządzenia pasujące do pytania. Pasuje urządzenie, gdy:
+        - jego `model` lub nazwa handlowa zawiera któryś z terminów, albo
+        - `model`, `manufacturer + model` lub nazwa handlowa (min. MIN_NAME_MATCH_CHARS znaków
+          po normalizacji) występuje w znormalizowanym `text` (np. "PineTime", "Turris Omnia").
+        Dłuższe dopasowanie nazwy pierwsze.
+        """
         ...
 
     async def find_instructions(
@@ -81,6 +91,8 @@ class AssistantKnowledgeLookup(Protocol):
 
 
 _NORMALIZE_RE = re.compile(r"[\s\-_./]+")
+# Krótsze nazwy dawałyby przypadkowe trafienia w środku zwykłych słów.
+MIN_NAME_MATCH_CHARS = 4
 
 
 def normalize_term(value: str) -> str:
@@ -121,14 +133,22 @@ class InMemoryKnowledgeLookup:
         ]
         return found[:limit]
 
-    async def search_devices(self, terms: Sequence[str], limit: int) -> list[DeviceInfo]:
+    async def search_devices(
+        self, terms: Sequence[str], limit: int, *, text: str = ""
+    ) -> list[DeviceInfo]:
         keys = [normalize_term(t) for t in terms if normalize_term(t)]
-        found = [
-            d
-            for d in self._devices.values()
-            if any(_matches(k, (d.model, *d.trade_names)) for k in keys)
-        ]
-        return found[:limit]
+        haystack = normalize_term(text)
+        scored: list[tuple[int, DeviceInfo]] = []
+        for d in self._devices.values():
+            names = (normalize_term(n) for n in (d.model, d.manufacturer + d.model, *d.trade_names))
+            name_hit = max(
+                (len(n) for n in names if len(n) >= MIN_NAME_MATCH_CHARS and n in haystack),
+                default=0,
+            )
+            if name_hit or any(_matches(k, (d.model, *d.trade_names)) for k in keys):
+                scored.append((name_hit, d))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [d for _, d in scored[:limit]]
 
     async def find_instructions(
         self, component_ids: Sequence[int], limit: int

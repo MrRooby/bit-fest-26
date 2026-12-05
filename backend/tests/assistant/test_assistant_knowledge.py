@@ -52,3 +52,40 @@ async def test_find_instructions_by_component() -> None:
     kb = _kb()
     assert await kb.find_instructions([1], limit=3) == [BLINKER]
     assert await kb.find_instructions([2], limit=3) == []
+
+
+# --- Dopasowanie nazw bez cyfr (dane jak w seedzie bazy: PineTime, monotron) -----------
+
+PINETIME = DeviceInfo(id=12, manufacturer="PINE64", model="PineTime")
+MONOTRON = DeviceInfo(id=41, manufacturer="Korg", model="monotron")
+MONOTRON_DELAY = DeviceInfo(id=42, manufacturer="Korg", model="monotron DELAY")
+RPI = DeviceInfo(id=10, manufacturer="Raspberry Pi", model="4 Model B", trade_names=["Raspberry Pi 4"])
+CMOY = DeviceInfo(id=7, manufacturer="DIY", model="CMoy")
+SHORT = DeviceInfo(id=8, manufacturer="X", model="Go")
+
+
+def _devices_kb() -> InMemoryKnowledgeLookup:
+    return InMemoryKnowledgeLookup(devices=[MONOTRON, PINETIME, MONOTRON_DELAY, RPI, CMOY, SHORT])
+
+
+async def test_device_name_without_digits_is_found_in_text() -> None:
+    kb = _devices_kb()
+    assert await kb.search_devices([], limit=3, text="Co odzyskam z PineTime?") == [PINETIME]
+
+
+async def test_device_found_by_trade_name_in_text() -> None:
+    kb = _devices_kb()
+    found = await kb.search_devices([], limit=3, text="Rozbieram Raspberry Pi 4, co dalej?")
+    assert found == [RPI]
+
+
+async def test_longer_name_match_goes_first() -> None:
+    kb = _devices_kb()
+    found = await kb.search_devices([], limit=3, text="Mam monotron DELAY")
+    assert found == [MONOTRON_DELAY, MONOTRON]
+
+
+async def test_short_names_do_not_match_inside_words() -> None:
+    kb = _devices_kb()
+    assert await kb.search_devices([], limit=3, text="Gotowy projekt na Go?") == []
+    assert await kb.search_devices([], limit=3, text="wzmacniacz cmoy") == [CMOY]
