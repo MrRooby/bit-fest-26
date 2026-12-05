@@ -96,9 +96,10 @@ _CATEGORY_SUBSTRINGS: tuple[tuple[str, str], ...] = (
 )
 
 _PCB_DESIGNATOR_RE = re.compile(
-    r"^(?:[RCUDQJL]\d{1,4}|(?:FB|TP|SW|LED|CON|PIN|JP)\d{1,3})$",
+    r"^(?:[RCUDQJLXPK]\d{1,4}|(?:FB|TP|SW|LED|CON|PIN|JP|CN|IC|TR|VR|ZD)\d{1,3})$",
     re.IGNORECASE,
 )
+_SMD_RL_VALUE_RE = re.compile(r"^\d+[RK]\d+$", re.IGNORECASE)
 _PORT_BUS_LABELS = frozenset(
     {
         "USB",
@@ -177,6 +178,7 @@ def _sanitize_part_number(value: str | None) -> str | None:
         or upper in _PORT_BUS_LABELS
         or _RX_TX_RE.match(cleaned)
         or _PASSIVE_VALUE_RE.match(cleaned)
+        or _SMD_RL_VALUE_RE.match(cleaned)
         or _NUMERIC_ONLY_RE.match(cleaned)
         or cleaned.casefold() in _BRAND_ONLY_NAMES
     ):

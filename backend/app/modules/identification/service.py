@@ -170,6 +170,54 @@ def _deduplicate_detections(
     return kept
 
 
+def _drop_degenerate_bbox_runs(
+    detections: list[VLMDetectionItem],
+) -> list[VLMDetectionItem]:
+    """Ucina widmowy ogon serii >= 3 detekcji o tym samym rozmiarze i stałym kroku przesunięcia."""
+    if len(detections) < 3:
+        return detections
+
+    kept: list[VLMDetectionItem] = []
+    run: list[VLMDetectionItem] = []
+
+    def _same_group(a: VLMDetectionItem, b: VLMDetectionItem) -> bool:
+        if a.bbox is None or b.bbox is None:
+            return False
+        if a.category.strip().casefold() != b.category.strip().casefold():
+            return False
+        if a.part_number and b.part_number and normalize_part_number(a.part_number) != normalize_part_number(b.part_number):
+            return False
+        return (
+            abs(a.bbox.w - b.bbox.w) <= 0.015
+            and abs(a.bbox.h - b.bbox.h) <= 0.015
+        )
+
+    for det in detections:
+        if not run:
+            run = [det]
+            kept.append(det)
+            continue
+
+        if _same_group(run[-1], det):
+            if len(run) >= 2:
+                b0 = run[-2].bbox
+                b1 = run[-1].bbox
+                b2 = det.bbox
+                assert b0 is not None and b1 is not None and b2 is not None
+                dx1, dy1 = b1.x - b0.x, b1.y - b0.y
+                dx2, dy2 = b2.x - b1.x, b2.y - b1.y
+                if abs(dx2 - dx1) <= 0.02 and abs(dy2 - dy1) <= 0.02:
+                    run.append(det)
+                    continue
+            run.append(det)
+            kept.append(det)
+        else:
+            run = [det]
+            kept.append(det)
+
+    return kept
+
+
 def _match_ocr_against_bom(
     det: VLMDetectionItem, known_components: list[KnownDeviceComponent]
 ) -> KnownDeviceComponent | None:
@@ -385,7 +433,9 @@ class IdentificationService:
                 "Przekroczono łączny limit czasu analizy VLM."
             ) from exc
 
-        clean_detections = _deduplicate_detections(list(vlm_result.detections))
+        clean_detections = _drop_degenerate_bbox_runs(
+            _deduplicate_detections(list(vlm_result.detections))
+        )
 
         if (
             self._settings.vlm_enable_crop_ocr

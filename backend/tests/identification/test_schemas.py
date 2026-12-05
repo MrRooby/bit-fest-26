@@ -124,7 +124,24 @@ def test_detection_maps_categories_to_closed_dictionary(
 
 @pytest.mark.parametrize(
     "garbage",
-    ["C101", "R101", "32.768", "100µF", "100uF 35V", "Intel", "NXP", "USB", "HDMI", "RX0"],
+    [
+        "C101",
+        "R101",
+        "32.768",
+        "100µF",
+        "100uF 35V",
+        "Intel",
+        "NXP",
+        "USB",
+        "HDMI",
+        "RX0",
+        "X1",
+        "X5",
+        "CN1",
+        "IC3",
+        "3R3",
+        "4R7",
+    ],
 )
 def test_detection_filters_garbage_part_numbers(garbage: str) -> None:
     det = _detection(part_number=garbage)

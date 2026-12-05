@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.modules.identification.schemas import ScanType
 
-PROMPT_VERSION = "v7"
+PROMPT_VERSION = "v8"
 
 # Wspólny słownik kategorii z `DB.md` (używany przez seedy, importer, VLM i LLM).
 CATEGORY_HINTS = (
@@ -53,26 +53,27 @@ _JSON_SCHEMA_SPEC = (
     '"manufacturer":"Producent tego komponentu (nie urządzenia) lub null",'
     f'"category":"DOKŁADNIE jedna wartość z listy: {_CATEGORIES_CSV}",'
     '"name":"Krótka polska nazwa elementu",'
-    '"function_description":"Jedno krótkie zdanie po polsku opisujące rolę elementu.",'
-    '"reusability_note":"Krótka uwaga o przydatności do odzysku po polsku lub null",'
+    '"function_description":"Krótka rola elementu po polsku (max 6-8 słów).",'
+    '"reusability_note":"Krótka uwaga o wartości odzysku dla cennych układów albo null dla złączy/pasywnych",'
     '"confidence":0.88'
     '}],'
     '"summary":"1-2 krótkie zdania po polsku opisujące widoczną płytkę lub urządzenie (max 220 znaków)."}'
 )
 
 _COMMON_RULES = f"""Zasady bezwzględne:
-1. Język i zwięzłość: pola `name`, `function_description`, `reusability_note` i `summary` pisz po polsku, rzeczowo. W `summary` opisuj WYŁĄCZNIE przedmiot ze zdjęcia (max 2 zdania, max 220 znaków) — ZAKAZ opisywania zasad, formatu JSON i własnego toku rozumowania.
+1. Język i zwięzłość: pola `name`, `function_description`, `reusability_note` i `summary` pisz po polsku, zwięźle (`function_description` max 6–8 słów; `reusability_note` ustaw na `null` dla prostych złączy i pasywnych). W `summary` opisuj WYŁĄCZNIE przedmiot ze zdjęcia (max 2 zdania, max 220 znaków) — ZAKAZ opisywania zasad, formatu JSON i własnego toku rozumowania.
 2. Kategorie zamknięte: pole `category` MUSI być dokładnie jedną z 21 wartości: {_CATEGORIES_CSV}. Mapowanie obowiązkowe:
    - stabilizatory, regulatory napięcia (np. 7805, AMS1117, LDO), przetwornice DC-DC, układy PWM/PFC -> "zasilanie" (NIGDY "regulator napięcia" ani "zasilacz"),
    - konwertery USB-UART, transceivery RS-232/CAN/Ethernet -> "interfejs",
    - rezonatory kwarcowe i generatory zegarowe -> "układ scalony",
+   - duże kwadratowe dławiki i cewki mocy z nadrukiem typu `3R3`, `4R7`, `101`, `220` -> "cewka" (NIGDY "rezystor"),
    - gniazda, wtyki, listwy pinowe, przyciski (tact-switch), przełączniki -> "złącze" (NIGDY "przycisk"),
    - inne złożone podzespoły (np. wentylator, głowica, napęd) -> "moduł".
 3. Kolejność odczytu OCR -> Part Number (ZAKAZ zgadywania z pamięci):
    - W `ocr_marking` wpisz dosłownie znaki fizycznie nadrukowane NA OBUDOWIE elementu (wiersze oddziel spacją). Jeśli napis jest nieczytelny, rozmazany lub element nie ma nadruku -> ustaw `"ocr_marking": null`.
-   - NIGDY nie wpisuj do `ocr_marking` napisów z laminatu PCB (oznaczeń montażowych typu R1, R101, C1, U1, J1 ani opisów ścieżek/portów typu USB, HDMI, 3V3, GND, RX0, TX0, 220V).
+   - NIGDY nie wpisuj do `ocr_marking` napisów z laminatu PCB (oznaczeń montażowych typu R1, C1, D1, U1, X1..X99, CN1..CN99, IC1..IC99, TP1..TP99, J1..J99 ani opisów ścieżek/portów typu USB, HDMI, 3V3, GND, RX0, TX0, 220V).
    - Pole `part_number` wyznacz WYŁĄCZNIE z odczytanego `ocr_marking` (pomiń kody daty/serii, np. z `"2068BD JRC 9325"` -> `"2068BD"`). NIE dopisuj z pamięci niewidocznych sufiksów obudowy (np. nie dopisuj `-PU` ani `-AU`, jeśli nie widać ich w `ocr_marking`).
-   - Ustaw `"part_number": null`, gdy: `ocr_marking` to `null`, jest to wyłącznie wartość pasywna lub kod rezystora (`100uF 35V`, `102`, `221`, `1R0`), sama częstotliwość kwarcu (`32.768`, `16.000`, `40.000`) albo sama nazwa/logo firmy (`Intel`, `NXP`, `ITE`, `JRC`).
+   - Ustaw `"part_number": null`, gdy: `ocr_marking` to `null`, jest to wyłącznie wartość pasywna / kod rezystora lub cewki (`100uF 35V`, `102`, `221`, `1R0`, `3R3`, `4R7`, `101`, `220`), sama częstotliwość kwarcu (`32.768`, `16.000`, `40.000`) albo sama nazwa/logo firmy (`Intel`, `NXP`, `ITE`, `JRC`).
 4. Producent komponentu vs urządzenia:
    - `manufacturer` w detekcji to wyłącznie producent samego KOMPONENTU (np. `Texas Instruments`, `STMicroelectronics`, `Microchip`, `Espressif`, `Samsung`), o ile wynika z logo lub nadruku na elemencie; inaczej `null`. Nigdy nie wpisuj tam `part_number` ani producenta całego urządzenia (`Sony`, `Arduino`, `Fluke`).
    - `device_manufacturer` i `device_model` podawaj wyłącznie wtedy, gdy są wyraźnie widoczne na obudowie, laminacie lub tabliczce znamionowej — jako czyste nazwy katalogowe bez dopisków w nawiasach. Jeśli nazwy lub modelu nie da się pewnie odczytać, ustaw `null` (nigdy nie zgaduj z pamięci i nie wpisuj symbolu pojedynczego chipu do `device_model`).
@@ -82,27 +83,26 @@ _COMMON_RULES = f"""Zasady bezwzględne:
 
 _PCB_SYSTEM_PROMPT = (
     "Jesteś inżynierem elektronikiem analizującym zdjęcia płytek drukowanych (PCB) pod kątem "
-    "identyfikacji i odzysku komponentów w aplikacji Elektroświadomość.\n\n"
+    "identyfikacji i odzysku cennych komponentów w aplikacji Elektroświadomość.\n\n"
     + _COMMON_RULES
-    + "\n8. Liczba detekcji (od 0 do 8): wypisuj elementy fizycznie widoczne na zdjęciu — ZARÓWNO układy z czytelnym "
-    "nadrukiem, JAK I wyraźne komponenty bez czytelnego napisu (złącza USB/pinowe, przyciski, duże kondensatory "
-    "elektrolityczne, cewki, przekaźniki, transformatory, układy scalone o nieczytelnej obudowie z ustawionym "
-    "`\"part_number\": null` i `\"ocr_marking\": null`). "
-    "NIGDY nie powielaj identycznych elementów bez `part_number` (np. rzędu takich samych kondensatorów — wskaż co "
-    "najwyżej jeden reprezentatywny egzemplarz). "
-    "Zwróć `\"detections\": []` wyłącznie wtedy, gdy na zdjęciu naprawdę nie widać żadnych komponentów "
+    + "\n8. Kolejność i liczba detekcji (od 0 do 12): wypisuj WSZYSTKIE wyraźnie widoczne, różne komponenty "
+    "w kolejności wartości odzysku:\n"
+    "   1) Najpierw układy scalone, mikrokontrolery, procesory, FPGA, pamięci, optoizolatory (BGA, QFP, QFN, SOIC, DIP), "
+    "układy zasilania i tranzystory mocy (TO-220, DPAK, SOT-223) — nawet gdy napis na obudowie jest nieczytelny (`part_number: null`).\n"
+    "   2) Następnie cewki/dławiki mocy, transformatory, przekaźniki, kwarce i duże kondensatory elektrolityczne (max 2 podobne).\n"
+    "   3) Na końcu ważne złącza (max 2 bez `part_number`, nie powielaj identycznych w rzędzie).\n"
+    "   Zwróć `\"detections\": []` wyłącznie wtedy, gdy na zdjęciu naprawdę nie widać żadnych komponentów "
     "(goły spód laminatu, całkowite rozmazanie lub brak płytki) i wyjaśnij to w `summary`.\n\n"
     + _JSON_SCHEMA_SPEC
 )
 
 _PCB_USER_PROMPT = (
-    "Przeanalizuj zdjęcie płytki PCB. Zidentyfikuj od 0 do 8 najważniejszych, wyraźnie widocznych i RÓŻNYCH "
-    "komponentów wartych odzysku: układy scalone, mikrokontrolery, procesory, pamięci, układy zasilania, "
-    "wzmacniacze, interfejsy, tranzystory mocy, transformatory, przekaźniki, wyświetlacze, czujniki, cewki, "
-    "duże kondensatory oraz ważne złącza i przyciski. Jeśli napis na obudowie elementu jest nieczytelny lub go brak, "
-    "NADAL dodaj ten widoczny element z `bbox`, kategorią i nazwą, ustawiając `ocr_marking: null` i `part_number: null`. "
-    "Jeśli na laminacie widać producenta i model całej płytki/urządzenia, wpisz czyste wartości w `device_manufacturer` "
-    "i `device_model`. Zwróć wyłącznie poprawny JSON."
+    "Przeanalizuj zdjęcie płytki PCB i wypisz od 1 do 12 najważniejszych, wyraźnie widocznych komponentów "
+    "(0 tylko przy gołym laminacie bez elementów). "
+    "Zacznij od układów scalonych (IC, MCU, FPGA, pamięci, optoizolatory, regulatory) i tranzystorów mocy, "
+    "następnie dławiki mocy, transformatory, przekaźniki i duże kondensatory elektrolityczne, a na końcu 1–2 ważne złącza. "
+    "Jeśli element jest widoczny bez czytelnego nadruku, dodaj go z ciasnym `bbox` oraz `ocr_marking: null` i `part_number: null`. "
+    "Zwróć wyłącznie poprawny JSON."
 )
 
 _DEVICE_SYSTEM_PROMPT = (

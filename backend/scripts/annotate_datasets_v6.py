@@ -214,7 +214,7 @@ img{{max-width:100%;border-radius:6px;border:1px solid #475569}}
 
 
 async def _run() -> None:
-    out_dir = _REPO_ROOT / "results" / "v6_datasets_eval"
+    out_dir = _REPO_ROOT / "results" / "v8_datasets_eval"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     dsn = os.environ.get("DATABASE_URL", "").strip()

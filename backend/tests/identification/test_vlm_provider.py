@@ -351,3 +351,23 @@ async def test_analyze_image_retries_once_on_repeat_limit_500() -> None:
     assert calls[1]["temperature"] == 0.0
     assert calls[1]["frequency_penalty"] == 0.3
     assert result.summary == "Płytka testowa"
+
+async def test_analyze_image_retries_without_frequency_penalty_when_unsupported() -> None:
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content.decode("utf-8")))
+        if len(calls) == 1:
+            return httpx.Response(400, text="Unsupported parameter: frequency_penalty")
+        return _completion(_VALID_CONTENT)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(
+            _settings(vlm_frequency_penalty=0.25), http_client=client
+        )
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert len(calls) == 2
+    assert "frequency_penalty" in calls[0]
+    assert "frequency_penalty" not in calls[1]
+    assert result.summary == "Płytka testowa"

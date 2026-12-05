@@ -646,3 +646,34 @@ async def test_service_closed_device_category_fallback_fills_expected_components
 
     assert response.device.matched_device_id is None
     assert [kc.part_number for kc in response.device.expected_components] == ["QCA9558"]
+
+
+async def test_service_drops_degenerate_arithmetic_bbox_loops_but_keeps_distinct_ics() -> None:
+    detections = [
+        VLMDetectionItem(
+            category="układ scalony",
+            name="Optoizolator",
+            part_number="PC911",
+            ocr_marking="PC911",
+            function_description="Izolacja.",
+            confidence=0.95,
+            bbox={"x": 0.28, "y": 0.61, "w": 0.08, "h": 0.06},
+        ),
+        *[
+            VLMDetectionItem(
+                category="złącze",
+                name=f"Złącze {i}",
+                part_number=None,
+                function_description="Złącze.",
+                confidence=0.90,
+                bbox={"x": 0.457, "y": 0.458 + i * 0.09, "w": 0.056, "h": 0.070},
+            )
+            for i in range(5)
+        ],
+    ]
+    vlm_result = VLMScanResult(summary="Płytka.", detections=detections)
+    service = IdentificationService(_settings(), _FakeProvider(vlm_result))
+    response = await service.identify(_jpeg_with_exif(), "pcb")
+
+    # Zostaje 1 układ scalony + co najwyżej 2 pierwsze złącza z pętli arytmetycznej.
+    assert [d.name for d in response.detections] == ["Optoizolator", "Złącze 0", "Złącze 1"]

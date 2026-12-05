@@ -74,7 +74,7 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 |---|---|---|---|
 | `summary` | `string` | nie | Krótki opis płytki lub urządzenia po polsku (1–2 zdania). |
 | `scan_type` | `"pcb" \| "device"` | nie | Tryb użyty podczas analizy. |
-| `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v7"`). |
+| `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v8"`). |
 | `model` | `string` | nie | Identyfikator modelu VLM użytego do analizy (głównego lub zapasowego). |
 | `device` | `IdentifiedDevice` | nie | Rozpoznane urządzenie i jego znane podzespoły z bazy. |
 | `detections` | `IdentifiedDetection[]` | nie | Lista wykrytych lub spodziewanych komponentów (może być `[]`). |
@@ -162,7 +162,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 {
   "summary": "Płytka Arduino Uno R3 z mikrokontrolerem ATmega328P, konwerterem USB-UART i złączami I/O.",
   "scan_type": "pcb",
-  "prompt_version": "v7",
+  "prompt_version": "v8",
   "model": "qwen3-vl:4b-instruct",
   "device": {
     "manufacturer": "Arduino",
@@ -224,7 +224,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 {
   "summary": "Router bezprzewodowy TP-Link TL-WR740N z jedną anteną zewnętrzną.",
   "scan_type": "device",
-  "prompt_version": "v7",
+  "prompt_version": "v8",
   "model": "qwen3-vl:4b-instruct",
   "device": {
     "manufacturer": "TP-Link",

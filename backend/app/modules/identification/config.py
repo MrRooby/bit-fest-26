@@ -49,7 +49,8 @@ class IdentificationSettings(BaseSettings):
     # Ile żądanie czeka na wolny slot modelu, zanim backend odpowie "zajęte".
     vlm_queue_timeout_seconds: float = Field(default=30.0, gt=0.0)
     vlm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
-    vlm_max_tokens: int = Field(default=1500, ge=64)
+    vlm_max_tokens: int = Field(default=3000, ge=64)
+    vlm_frequency_penalty: float = Field(default=0.0, ge=0.0, le=2.0)
     # Wyłącza tryb thinking tam, gdzie endpoint OpenAI-compatible go wspiera (np. NVIDIA NIM).
     vlm_disable_thinking: bool = True
 

@@ -3,7 +3,9 @@
  * z pełnym, automatycznym fallbackiem na realne seedy z db/seed_users.sql i db/seed_content.sql.
  */
 (function (global) {
-  const DEFAULT_API_URL = localStorage.getItem('elektro_api_url') || 'http://127.0.0.1:8000';
+  const DEFAULT_API_URL =
+    localStorage.getItem('elektro_api_url') ||
+    `http://${(typeof window !== 'undefined' && window.location && window.location.hostname) || '127.0.0.1'}:8000`;
 
   const FALLBACK_PHOTOS = {
     chip: 'https://images.pexels.com/photos/2582937/pexels-photo-2582937.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop',

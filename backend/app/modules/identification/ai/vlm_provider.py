@@ -153,6 +153,7 @@ class OpenAICompatibleVLMProvider:
         self._semaphore = asyncio.Semaphore(settings.vlm_max_concurrency)
         self._supports_response_format = True
         self._supports_disable_thinking = settings.vlm_disable_thinking
+        self._supports_frequency_penalty = settings.vlm_frequency_penalty > 0.0
 
     def _get_http_client(self) -> httpx.AsyncClient:
         if self._http_client is None:
@@ -172,6 +173,7 @@ class OpenAICompatibleVLMProvider:
         scan_type: ScanType,
         include_response_format: bool,
         include_disable_thinking: bool = False,
+        include_frequency_penalty: bool = False,
         extra_params: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         system_prompt, user_prompt = build_prompts(scan_type)
@@ -197,6 +199,8 @@ class OpenAICompatibleVLMProvider:
             payload["response_format"] = {"type": "json_object"}
         if include_disable_thinking:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if include_frequency_penalty:
+            payload["frequency_penalty"] = self._settings.vlm_frequency_penalty
         if extra_params:
             payload.update(extra_params)
         return payload
@@ -216,17 +220,19 @@ class OpenAICompatibleVLMProvider:
 
         include_response_format = self._supports_response_format
         include_disable_thinking = self._supports_disable_thinking
+        include_frequency_penalty = self._supports_frequency_penalty
         retried_repeat_limit = False
         extra_params: dict[str, Any] | None = None
         timeout = self._settings.vlm_timeout_seconds
 
         response: httpx.Response | None = None
-        for _ in range(4):
+        for _ in range(5):
             payload = self._build_payload(
                 image_b64=image_b64,
                 scan_type=scan_type,
                 include_response_format=include_response_format,
                 include_disable_thinking=include_disable_thinking,
+                include_frequency_penalty=include_frequency_penalty,
                 extra_params=extra_params,
             )
             response = await client.post(url, headers=headers, json=payload, timeout=timeout)
@@ -242,6 +248,10 @@ class OpenAICompatibleVLMProvider:
             if include_response_format and "response_format" in lowered:
                 include_response_format = False
                 self._supports_response_format = False
+                continue
+            if include_frequency_penalty and "frequency_penalty" in lowered:
+                include_frequency_penalty = False
+                self._supports_frequency_penalty = False
                 continue
             if include_disable_thinking and any(
                 kw in lowered
