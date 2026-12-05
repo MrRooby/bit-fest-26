@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from app.core.trust import TrustRank
 from app.modules.identification.catalog import KnownDeviceComponent
 
 ScanType = Literal["pcb", "device"]
@@ -182,7 +183,8 @@ class IdentifiedDevice(BaseModel):
     model: str | None = None
     matched_device_id: int | None = None
     manufacturer_doc_url: str | None = None
-    is_verified: bool | None = None
+    trust_points: int | None = None
+    trust_rank: TrustRank | None = None
     known_components: list[KnownDeviceComponent] = Field(default_factory=list)
 
 
@@ -201,7 +203,8 @@ class IdentifiedDetection(BaseModel):
     bbox: BBox | None = None
 
     matched_component_id: int | None = None
-    is_verified: bool | None = None
+    trust_points: int | None = None
+    trust_rank: TrustRank | None = None
     doc_url: str | None = None
     doc_source: DocSource | None = None
     smd_lookup_url: str | None = None

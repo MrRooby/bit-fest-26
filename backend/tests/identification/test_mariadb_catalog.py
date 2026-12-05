@@ -176,8 +176,7 @@ async def test_find_component_with_manufacturer_hit_and_sql_contract() -> None:
                 "category": "układ scalony",
                 "manufacturer_doc_url": "https://ti.example/lm7805.pdf",
                 "alldatasheet_url": "https://alldatasheet.example/lm7805",
-                "is_verified": 1,
-                "vote_count": 12,
+                "trust_points": 120,
             }
         ]
     )
@@ -187,13 +186,12 @@ async def test_find_component_with_manufacturer_hit_and_sql_contract() -> None:
 
     assert match is not None
     assert match.id == 7
-    assert match.is_verified is True
-    assert match.vote_count == 12
+    assert match.trust_points == 120
     assert pool.cursor_classes == [aiomysql.DictCursor]
     assert len(pool.executed) == 1
     sql, params = pool.executed[0]
     assert "deleted_at IS NULL" in sql
-    assert "ORDER BY is_verified DESC, vote_count DESC, id ASC" in sql
+    assert "ORDER BY trust_points DESC, id ASC" in sql
     assert "part_number = %s AND manufacturer = %s" in sql
     assert params == ("LM7805", "Texas Instruments")
 
@@ -210,8 +208,7 @@ async def test_find_component_manufacturer_miss_falls_back_to_part_only() -> Non
                 "category": "układ scalony",
                 "manufacturer_doc_url": None,
                 "alldatasheet_url": None,
-                "is_verified": 0,
-                "vote_count": 5,
+                "trust_points": 5,
             },
         ]
     )
@@ -221,12 +218,12 @@ async def test_find_component_manufacturer_miss_falls_back_to_part_only() -> Non
 
     assert match is not None
     assert match.id == 3
-    assert match.is_verified is False
+    assert match.trust_points == 5
     assert len(pool.executed) == 2
     assert pool.executed[0][1] == ("NE555", "OnSemi")
     sql_fallback, params_fallback = pool.executed[1]
     assert "deleted_at IS NULL" in sql_fallback
-    assert "ORDER BY is_verified DESC, vote_count DESC, id ASC" in sql_fallback
+    assert "ORDER BY trust_points DESC, id ASC" in sql_fallback
     assert "manufacturer = %s" not in sql_fallback
     assert params_fallback == ("NE555",)
 
@@ -249,8 +246,7 @@ async def test_find_device_direct_match_loads_known_components() -> None:
                 "model": "TL-WR740N",
                 "category": "router",
                 "manufacturer_doc_url": "https://tplink.example/wr740n.pdf",
-                "is_verified": 1,
-                "vote_count": 9,
+                "trust_points": 110,
             },
             [
                 {
@@ -260,7 +256,7 @@ async def test_find_device_direct_match_loads_known_components() -> None:
                     "manufacturer": "Qualcomm Atheros",
                     "category": "układ scalony",
                     "quantity": 1,
-                    "is_verified": 1,
+                    "trust_points": 100,
                 }
             ],
         ]
@@ -271,20 +267,20 @@ async def test_find_device_direct_match_loads_known_components() -> None:
 
     assert device is not None
     assert device.id == 42
-    assert device.is_verified is True
+    assert device.trust_points == 110
     assert len(device.known_components) == 1
     assert device.known_components[0].component_id == 10
-    assert device.known_components[0].is_verified is True
+    assert device.known_components[0].trust_points == 100
 
     assert pool.cursor_classes == [aiomysql.DictCursor]
     assert len(pool.executed) == 2
     dev_sql, dev_params = pool.executed[0]
     comp_sql, comp_params = pool.executed[1]
     assert "deleted_at IS NULL" in dev_sql
-    assert "ORDER BY is_verified DESC, vote_count DESC, id ASC" in dev_sql
+    assert "ORDER BY trust_points DESC, id ASC" in dev_sql
     assert dev_params == ("TP-Link", "TL-WR740N")
     assert "dc.deleted_at IS NULL AND c.deleted_at IS NULL" in comp_sql
-    assert "ORDER BY c.is_verified DESC, c.vote_count DESC, c.id ASC" in comp_sql
+    assert "ORDER BY c.trust_points DESC, c.id ASC" in comp_sql
     assert comp_params == (42,)
 
 
@@ -298,8 +294,7 @@ async def test_find_device_falls_back_to_trade_names_with_both_candidates() -> N
                 "model": "Archer C7",
                 "category": "router",
                 "manufacturer_doc_url": None,
-                "is_verified": 0,
-                "vote_count": 4,
+                "trust_points": 4,
             },
             [],
         ]
@@ -316,7 +311,7 @@ async def test_find_device_falls_back_to_trade_names_with_both_candidates() -> N
     tn_sql, tn_params = pool.executed[1]
     assert "tn.deleted_at IS NULL AND d.deleted_at IS NULL" in tn_sql
     assert "tn.trade_name IN (%s, %s)" in tn_sql
-    assert "ORDER BY d.is_verified DESC, d.vote_count DESC, d.id ASC" in tn_sql
+    assert "ORDER BY d.trust_points DESC, d.id ASC" in tn_sql
     assert tn_params == ("Archer C7 v2", "TP-Link Archer C7 v2")
 
 
@@ -429,35 +424,35 @@ async def test_integration_mariadb_catalog_lookup() -> None:
                 )
 
                 # Komponenty:
-                # 1: miękko usunięty, choć zweryfikowany i z dużą liczbą głosów
-                # 2: aktywny, niezweryfikowany, dużo głosów
-                # 3: aktywny, zweryfikowany, mniej głosów -> wygrywa dla ST / ogólnego zapytania
-                # 4: aktywny, zweryfikowany, producent TI -> wygrywa przy dopasowaniu TI
+                # 1: miękko usunięty, choć z wysokimi punktami zaufania
+                # 2: aktywny, mniej punktów zaufania
+                # 3: aktywny, najwięcej punktów -> wygrywa dla ST / ogólnego zapytania
+                # 4: aktywny, producent TI -> wygrywa przy dopasowaniu TI
                 # 5: aktywny komponent używany w urządzeniu
                 # 6: miękko usunięty komponent powiązany z urządzeniem
                 await cur.execute(
                     "INSERT INTO components "
                     "(id, part_number, name, manufacturer, category, manufacturer_doc_url, "
-                    "alldatasheet_url, vote_count, is_verified, created_by, deleted_at) VALUES "
-                    "(1, 'LM7805', 'Usunięty', 'ST', 'układ scalony', NULL, NULL, 999, TRUE, 1, NOW()), "
-                    "(2, 'LM7805', 'Niezweryfikowany', 'ST', 'układ scalony', NULL, NULL, 50, FALSE, 1, NULL), "
-                    "(3, 'LM7805', 'Stabilizator 5V ST', 'ST', 'układ scalony', 'https://st.example/7805.pdf', NULL, 5, TRUE, 1, NULL), "
-                    "(4, 'LM7805', 'Stabilizator 5V TI', 'Texas Instruments', 'układ scalony', NULL, 'https://all.example/7805', 2, TRUE, 1, NULL), "
-                    "(5, 'AR9331', 'SoC Wi-Fi', 'Qualcomm Atheros', 'układ scalony', NULL, NULL, 10, TRUE, 1, NULL), "
-                    "(6, 'OLD-CHIP', 'Usunięty układ', 'Unknown', 'układ scalony', NULL, NULL, 1, TRUE, 1, NOW())"
+                    "alldatasheet_url, trust_points, created_by, deleted_at) VALUES "
+                    "(1, 'LM7805', 'Usunięty', 'ST', 'układ scalony', NULL, NULL, 999, 1, NOW()), "
+                    "(2, 'LM7805', 'Nowy', 'ST', 'układ scalony', NULL, NULL, 20, 1, NULL), "
+                    "(3, 'LM7805', 'Stabilizator 5V ST', 'ST', 'układ scalony', 'https://st.example/7805.pdf', NULL, 120, 1, NULL), "
+                    "(4, 'LM7805', 'Stabilizator 5V TI', 'Texas Instruments', 'układ scalony', NULL, 'https://all.example/7805', 105, 1, NULL), "
+                    "(5, 'AR9331', 'SoC Wi-Fi', 'Qualcomm Atheros', 'układ scalony', NULL, NULL, 110, 1, NULL), "
+                    "(6, 'OLD-CHIP', 'Usunięty układ', 'Unknown', 'układ scalony', NULL, NULL, 100, 1, NOW())"
                 )
 
                 # Urządzenia:
                 # 10: miękko usunięte
-                # 11: aktywne niezweryfikowane
-                # 12: aktywne zweryfikowane
+                # 11: aktywne o niższych punktach zaufania
+                # 12: aktywne z wysokimi punktami zaufania
                 await cur.execute(
                     "INSERT INTO devices "
                     "(id, manufacturer, model, category, manufacturer_doc_url, "
-                    "vote_count, is_verified, created_by, deleted_at) VALUES "
-                    "(10, 'TP-Link', 'TL-WR740N-DEL', 'router', NULL, 100, TRUE, 1, NOW()), "
-                    "(11, 'VendorX', 'Box-1', 'inne', NULL, 20, FALSE, 1, NULL), "
-                    "(12, 'TP-Link', 'TL-WR740N', 'router', 'https://tplink.example/wr740n.pdf', 7, TRUE, 1, NULL)"
+                    "trust_points, created_by, deleted_at) VALUES "
+                    "(10, 'TP-Link', 'TL-WR740N-DEL', 'router', NULL, 100, 1, NOW()), "
+                    "(11, 'VendorX', 'Box-1', 'inne', NULL, 20, 1, NULL), "
+                    "(12, 'TP-Link', 'TL-WR740N', 'router', 'https://tplink.example/wr740n.pdf', 115, 1, NULL)"
                 )
 
                 # Nazwy handlowe: aktywna i miękko usunięta
@@ -484,7 +479,7 @@ async def test_integration_mariadb_catalog_lookup() -> None:
         comp_ti = await lookup.find_component(" lm7805 ", " Texas Instruments ")
         assert comp_ti is not None
         assert comp_ti.id == 4
-        assert comp_ti.is_verified is True
+        assert comp_ti.trust_points == 105
 
         comp_fallback = await lookup.find_component("LM7805", "OnSemi")
         assert comp_fallback is not None
@@ -502,7 +497,7 @@ async def test_integration_mariadb_catalog_lookup() -> None:
         direct_dev = await lookup.find_device("TP-Link", "TL-WR740N")
         assert direct_dev is not None
         assert direct_dev.id == 12
-        assert direct_dev.is_verified is True
+        assert direct_dev.trust_points == 115
         assert [c.component_id for c in direct_dev.known_components] == [5]
 
         tn_dev = await lookup.find_device(None, "WR740N")

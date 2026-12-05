@@ -68,7 +68,7 @@ async def test_service_strips_exif_and_enriches_docs_and_catalog_matches() -> No
         device_model="WR740N",
         detections=[
             VLMDetectionItem(
-                category="regulator napięcia",
+                category="zasilanie",
                 name="Stabilizator 5V",
                 manufacturer="TI",
                 part_number="LM7805",
@@ -111,8 +111,7 @@ async def test_service_strips_exif_and_enriches_docs_and_catalog_matches() -> No
                 name="LM7805",
                 manufacturer_doc_url="https://www.ti.com/lit/ds/symlink/lm7805.pdf",
                 alldatasheet_url="https://www.alldatasheet.com/datasheet-pdf/pdf/101/TI/LM7805.html",
-                is_verified=True,
-                vote_count=5,
+                trust_points=120,
             ),
             ComponentMatch(
                 id=102,
@@ -120,8 +119,7 @@ async def test_service_strips_exif_and_enriches_docs_and_catalog_matches() -> No
                 name="LM358",
                 manufacturer_doc_url=None,
                 alldatasheet_url="https://www.alldatasheet.com/datasheet-pdf/pdf/102/ST/LM358.html",
-                is_verified=False,
-                vote_count=1,
+                trust_points=5,
             ),
         ],
         devices=[
@@ -130,14 +128,14 @@ async def test_service_strips_exif_and_enriches_docs_and_catalog_matches() -> No
                 manufacturer="TP-Link",
                 model="TL-WR740N",
                 manufacturer_doc_url="https://www.tp-link.com/support/tl-wr740n",
-                is_verified=True,
+                trust_points=110,
                 known_components=[
                     KnownDeviceComponent(
                         component_id=101,
                         part_number="LM7805",
                         name="Stabilizator 5V",
                         quantity=1,
-                        is_verified=True,
+                        trust_points=120,
                     )
                 ],
             )
@@ -165,17 +163,21 @@ async def test_service_strips_exif_and_enriches_docs_and_catalog_matches() -> No
     assert response.device.matched_device_id == 7
     assert response.device.manufacturer == "TP-Link"
     assert response.device.model == "TL-WR740N"
+    assert response.device.trust_points == 110
+    assert response.device.trust_rank == "verified"
     assert len(response.device.known_components) == 1
 
     # Priorytet dokumentacji: manufacturer > alldatasheet > alldatasheet_search > None.
     d0, d1, d2, d3 = response.detections
     assert d0.matched_component_id == 101
-    assert d0.is_verified is True
+    assert d0.trust_points == 120
+    assert d0.trust_rank == "verified"
     assert d0.doc_source == "manufacturer"
     assert d0.doc_url == "https://www.ti.com/lit/ds/symlink/lm7805.pdf"
 
     assert d1.matched_component_id == 102
-    assert d1.is_verified is False
+    assert d1.trust_points == 5
+    assert d1.trust_rank == "new"
     assert d1.doc_source == "alldatasheet"
     assert d1.doc_url == "https://www.alldatasheet.com/datasheet-pdf/pdf/102/ST/LM358.html"
 

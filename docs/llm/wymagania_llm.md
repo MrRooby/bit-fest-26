@@ -6,10 +6,10 @@ Dla zespołu, a zwłaszcza osoby lub agenta pracującego na `kamil_ai` (moduł V
 
 Poniższe prace integracyjne są celowo odłożone do momentu powstania docelowego `main.py` i spięcia modułów:
 
-1. Dodanie `backend/app/modules/assistant/router.py` (`GET /api/assistant/status`, `POST /api/assistant/ask`) i podpięcie modułu w docelowym `main.py` (`lifespan` z niezależnym zamykaniem zasobów w `try/finally`, obsługa `RequestValidationError` dla `/api/assistant`).
-2. Implementacja `MariaDBKnowledgeLookup` na `aiomysql` (z `autocommit=True`, `pool_recycle=1800`, `init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"`, `deleted_at IS NULL` na 6 tabelach z `db/schema.sql`, `aclose()`).
+1. Dodanie `backend/app/modules/assistant/router.py` (`GET /api/assistant/status`, `POST /api/assistant/ask`) i podpięcie modułu w gotowym `main.py` z `FARTEK-API` (`lifespan` z niezależnym zamykaniem zasobów w `try/finally`, obsługa `RequestValidationError` dla `/api/assistant`).
+2. Implementacja `MariaDBKnowledgeLookup` na `aiomysql` (z `autocommit=True`, `pool_recycle=1800`, `init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"`, `deleted_at IS NULL` na 6 tabelach z `db/schema.sql`, `trust_points` / `trust_rank` z `app.core.trust`, `aclose()`).
 3. Rate limiting per-IP na `POST /api/assistant/ask` oraz rozdzielenie klucza API NVIDIA NIM od VLM.
-4. **Proponowanie projektów DIY z zapasu użytkownika (Etap 5):** przekazanie uwierzytelnionego `user_id` z JWT do warstwy serwisowej oraz rozszerzenie read-only zapytań o agregację `inventory_items` + `device_components` przeciwko `instructions` / `instruction_components` (podział na projekty 100% wykonalne oraz z brakiem 1–2 części, z zachowaniem reguł widoczności `is_public` i opcjonalnym wskazaniem publicznych `listings`).
+4. **Proponowanie projektów DIY z zapasu użytkownika (Etap 5):** pobranie bieżącego użytkownika przez wspólną zależność `CurrentUser` / `OptionalUser` z `app.core.deps` (nagłówek `X-User` w MVP, później docelowe logowanie) oraz reużycie gotowego modułu `backend/app/modules/inventory/stock.py` (`USER_STOCK_CTE`, `REQUIREMENTS_CTE`, `user_stock()`, `public_holders()`) i logiki `/api/inventory/buildable` + `/api/instructions/{id}/missing` (podział na projekty 100% wykonalne oraz z brakiem 1–2 części, z zachowaniem reguł widoczności `is_public` i opcjonalnym wskazaniem publicznych `listings`).
 
 ## 0. Podsumowanie
 

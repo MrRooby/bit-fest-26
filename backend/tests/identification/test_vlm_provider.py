@@ -43,7 +43,7 @@ async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
                 "device_model": None,
                 "detections": [
                     {
-                        "category": "regulator napięcia",
+                        "category": "zasilanie",
                         "name": "Regulator LM7805",
                         "manufacturer": "Texas Instruments",
                         "part_number": "LM7805",
@@ -73,7 +73,7 @@ async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
     assert result.model_used == "qwen3-vl:4b-instruct"
     det = result.detections[0]
     assert det.part_number == "LM7805"
-    assert det.category == "regulator napięcia"
+    assert det.category == "zasilanie"
     assert det.bbox is not None
     assert det.bbox.w == pytest.approx(0.3)
     assert (
