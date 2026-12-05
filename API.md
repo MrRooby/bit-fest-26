@@ -76,6 +76,8 @@ Wszystkie endpointy pod prefiksem `/api`.
 
 Poziom wyliczany z `users.points` według progów w konfiguracji backendu (nie w bazie): co 100 punktów kolejny poziom.
 
+Konto `system` (autor danych startowych) jest ukryte: nie ma go w `/users`, w rankingu, a `/users/system` zwraca 404.
+
 ### `catalog` — komponenty i urządzenia
 
 | Metoda | Endpoint | Opis |
@@ -208,7 +210,8 @@ Punkty za akcje (w konfiguracji):
 - Przed zapisem do bazy: walidacja typu, usunięcie EXIF (lokalizacja!), kompresja. Można użyć `image_utils.py` z modułu Kamila.
 - Atrybucja musi być pokazywana w aplikacji dla zdjęć z wolnych licencji.
 - Upload może być większy niż limit; backend kompresuje zdjęcie, a do bazy trafia plik najwyżej 6 MB.
-- **[do decyzji]** górna granica rozmiaru uploadu (żeby nie dało się wysłać dowolnie dużego pliku).
+- Górna granica uploadu: 25 MB (`IMAGE_MAX_UPLOAD_MB`), większy plik → 413.
+- Przy uploadzie użytkownik nie podaje autora ani licencji; `author`, `license`, `source_url` wypełniają tylko dane startowe (zdjęcia z Wikimedia Commons).
 
 ### `sync` — paczki do pracy lokalnej
 
@@ -261,4 +264,3 @@ Zgodnie z `ai_docks/etap_2_backend_db.md`: `/identification/*`, włączany przez
 ## Do decyzji (zbiorczo)
 
 1. Logowanie: odłożone na później (dane startowe mają już hashe bcrypt, gdyby wybrać bcrypt).
-2. Górna granica rozmiaru uploadu zdjęcia.
