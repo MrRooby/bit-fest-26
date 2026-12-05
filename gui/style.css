@@ -85,7 +85,7 @@ a { color: inherit; }
   border-right: 1px solid var(--line);
   text-decoration: none;
 }
-.brand b { font-size: 21px; letter-spacing: 0.32em; color: var(--accent); }
+.brand b { font-size: 30px; letter-spacing: 0.22em; color: var(--accent); }
 
 .status {
   display: flex; align-items: center; gap: 10px;
