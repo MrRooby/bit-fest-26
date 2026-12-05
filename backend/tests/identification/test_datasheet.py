@@ -39,7 +39,7 @@ def test_enrich_scan_result_links_overwrites_untrusted_links() -> None:
         summary="Testowa płytka",
         detections=[
             VLMDetectionItem(
-                category="regulator napięcia",
+                category="zasilanie",
                 name="AMS1117-3.3",
                 part_number="AMS1117-3.3",
                 ocr_marking="AMS1117 3.3",

@@ -60,6 +60,16 @@ Schemat i wszystkie tabele: `DB.md`.
 - AllDatasheet jako zapasowe źródło, gdy producent nic nie udostępnia.
 - AllDatasheet nie ma API i blokuje automatyczne pobieranie, więc jego linki tylko się otwiera (podgląd w aplikacji), bez pobierania PDF-ów.
 
+### Import danych startowych
+
+- Bazę komponentów zasila na start importer z otwartych źródeł; dalej dane dodają użytkownicy.
+- Tylko źródła, których licencja pozwala na redystrybucję (paczki offline, serwery community): Wikidata (CC0) i biblioteki KiCad (CC-BY-SA 4.0). Baza komponentów jest przez to udostępniana na CC-BY-SA 4.0.
+- Bez scrapowania serwisów bez otwartej licencji (AllDatasheet, sklepy, katalogi producentów) i bez API, których warunki zabraniają przechowywania danych. Linki do dokumentacji producenta są dozwolone.
+- Bez iFixit (licencja NC).
+- Wynik importu to plik seeda SQL. Zaimportowane rekordy są zweryfikowane (`is_verified` = TRUE), opisy po angielsku.
+- Każdy komponent ma zapisane źródło (`source`, `source_url`). Licencja wynika ze źródła, a pełne uznanie autorstwa jest w `ATTRIBUTION.md` dołączanym do paczek.
+- Szczegóły: `docs/importer/plan.md`.
+
 ### Ranga użytkownika
 
 - Użytkownik zbiera punkty za: pisanie instrukcji, dodawanie komponentów, urządzeń, dokumentacji, posty na forum, ogłoszenia, sprzedaż i kupno.

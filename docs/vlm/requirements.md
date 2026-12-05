@@ -61,8 +61,8 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 ### Zasada opcjonalności i degradacji
 - Domyślnie `IDENTIFICATION_ENABLED=false` — community serwer bez GPU i klucza API uruchamia się normalnie; pozostałe endpointy działają bez zmian, a `/api/identification/identify` zwraca `503 ai_disabled`.
-- Brak uruchomionej Ollamy przy `IDENTIFICATION_ENABLED=true` **nie** blokuje startu backendu ani `/health` (zależność w `docker-compose.yml` dotyczy tylko `mariadb`).
-- Obecnie endpointy `/api/identification/*` nie wymagają tokenu JWT (brak zależności auth); ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
+- Brak uruchomionej Ollamy przy `IDENTIFICATION_ENABLED=true` **nie** blokuje startu backendu ani `/health` (zależność w `docker-compose.yml` dotyczy tylko `db`).
+- Obecnie endpointy `/api/identification/*` nie wymagają logowania (brak zależności `CurrentUser` / nagłówka `X-User` z `app.core.deps`); endpoint `/api/identification/identify` jest chroniony wbudowanym limiterem zapytań per IP (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`, domyślnie `30`/min, `0` wyłącza limiter). Ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
 
 ---
 
@@ -70,14 +70,14 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 - **Brak nowych tabel i brak migracji:** zgodnie z `DB.md` (*„Asystent AI: na razie bez tabel”*), moduł VLM **nie** tworzy żadnych tabel i **nie** wykonuje zapisów (`INSERT`/`UPDATE`/`DELETE`).
 - **Wyłącznie odczyt z istniejących tabel (`DB.md`):**
-  - `components` (`id`, `part_number`, `name`, `manufacturer`, `category`, `manufacturer_doc_url`, `alldatasheet_url`, `is_verified`, `vote_count`, `deleted_at`) — wymagany indeks `(part_number, manufacturer)`.
-  - `devices` (`id`, `manufacturer`, `model`, `category`, `manufacturer_doc_url`, `is_verified`, `vote_count`, `deleted_at`) — wymagany indeks `UNIQUE (manufacturer, model)`.
+  - `components` (`id`, `part_number`, `name`, `manufacturer`, `category`, `manufacturer_doc_url`, `alldatasheet_url`, `trust_points`, `deleted_at`) — wymagany indeks `(part_number, manufacturer)`.
+  - `devices` (`id`, `manufacturer`, `model`, `category`, `manufacturer_doc_url`, `trust_points`, `deleted_at`) — wymagany indeks `UNIQUE (manufacturer, model)`.
   - `device_trade_names` (`device_id`, `trade_name`, `deleted_at`) — wymagany indeks `(trade_name)`.
   - `device_components` (`device_id`, `component_id`, `quantity`, `deleted_at`).
 - **Wymagania techniczne SQL:**
   - Silnik InnoDB, kodowanie `utf8mb4` i kolacja case-insensitive (np. `utf8mb4_unicode_ci`).
   - Każde zapytanie filtruje `WHERE deleted_at IS NULL`.
-  - Dopasowanie komponentów zwraca **1 najlepszy rekord** (`ORDER BY is_verified DESC, vote_count DESC, id ASC LIMIT 1`).
+  - Dopasowanie komponentów zwraca **1 najlepszy rekord** (`ORDER BY trust_points DESC, id ASC LIMIT 1`).
 - **Podłączenie puli:** przez `DATABASE_URL` (`mysql://`, `mariadb://` lub `mysql+aiomysql://`) w `.env` albo przez przekazanie istniejącej puli `aiomysql.Pool` do `MariaDBCatalogLookup(pool=app_pool)`.
 - **Awaria bazy:** w razie wyjątku połączenia/SQL podczas wyszukiwania w katalogu `IdentificationService` loguje ostrzeżenie i zwraca wynik VLM + deterministyczne linki AllDatasheet/SMD bez dopasowań z DB (`matched_component_id: null`), zamiast zwracać `500`.
 
@@ -94,24 +94,26 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 ### Pełna lista zmiennych środowiskowych modułu
 - `IDENTIFICATION_ENABLED` (domyślnie `false`)
-- `DATABASE_URL` (opcjonalnie; brak = `NullCatalogLookup`)
+- `DATABASE_URL` (opcjonalnie; brak = `NullCatalogLookup`; w Docker Compose np. `mysql://elektro:haslo@db:3306/elektro`)
 - `VLM_PROVIDER` (`openai_compatible`)
 - `VLM_BASE_URL`, `VLM_API_KEY`, `VLM_MODEL`
-- `VLM_TIMEOUT_SECONDS` (`60`), `VLM_MAX_CONCURRENCY` (`1`), `VLM_QUEUE_TIMEOUT_SECONDS` (`30`)
+- `VLM_TIMEOUT_SECONDS` (`60`), `VLM_TOTAL_TIMEOUT_SECONDS` (`70`), `VLM_MAX_CONCURRENCY` (`1`), `VLM_QUEUE_TIMEOUT_SECONDS` (`30`)
 - `VLM_TEMPERATURE` (`0.1`), `VLM_MAX_TOKENS` (`1500`), `VLM_DISABLE_THINKING` (`true`)
 - `VLM_FALLBACK_BASE_URL`, `VLM_FALLBACK_API_KEY`, `VLM_FALLBACK_MODEL`, `VLM_FALLBACK_TIMEOUT_SECONDS` (`60`), `VLM_FALLBACK_MAX_CONCURRENCY` (`2`)
 - `IDENTIFICATION_MAX_IMAGE_MB` (`10`), `IDENTIFICATION_MAX_IMAGE_PX` (`1280`)
+- `IDENTIFICATION_TEMP_DIR` (opcjonalnie; ścieżka na większym dysku ustawiana jako `tempfile.tempdir` dla uploadów multipart > 1 MB)
+- `IDENTIFICATION_RATE_LIMIT_PER_MINUTE` (domyślnie `30`; `0` wyłącza limiter per IP na `POST /api/identification/identify`)
 
 ---
 
 ## 4. Wymagania Docker Compose i self-hosting (`docker-compose.yml`)
 
-- Start bez AI: `docker compose up -d` uruchamia wyłącznie `mariadb` + `backend`.
-- Start z lokalnym VLM: `docker compose --profile ai-local up -d` uruchamia dodatkowo kontener `ollama` z `OLLAMA_CONTEXT_LENGTH=8192`.
+- Start bez AI: `docker compose up -d` uruchamia wyłącznie `db` + `backend`.
+- Start z lokalnym VLM: `docker compose --profile ai-local up -d` uruchamia dodatkowo kontener `ollama` (zbindowany do `127.0.0.1:11434`) z `OLLAMA_CONTEXT_LENGTH=8192`.
 - Przy pierwszym uruchomieniu z lokalną Ollamą należy pobrać model:
   `docker compose exec ollama ollama pull qwen3-vl:4b-instruct`.
-- Po dostarczeniu docelowego pliku `db/schema.sql` należy odkomentować jego montowanie w serwisie `mariadb` w `docker-compose.yml`.
-- MariaDB musi startować z `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max-allowed-packet=32M` (zgodnie z `DB.md`).
+- Schemat bazy `./db/schema.sql` jest montowany w serwisie `db` w `docker-compose.yml`.
+- MariaDB (`db`) startuje z `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max-allowed-packet=64M` (zgodnie z `DB.md` i obsługą zdjęć w pozostałych modułach).
 
 ---
 

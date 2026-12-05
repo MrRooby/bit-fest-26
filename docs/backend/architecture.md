@@ -151,4 +151,4 @@ Stan na moment pisania; kod jest źródłem prawdy.
 - `GET /instructions` ma dodatkowy parametr `q` (szukanie w tytule).
 - Paczka `/sync/instructions` nie ma parametru `images`; zdjęcia są tylko w `/sync/catalog?images=true` i tylko dla komponentów i urządzeń.
 - Kody błędów spoza listy w `API.md`: 413, 415, 304. Kod 400 nie jest używany. `limit > 200` jest przycinany, nie daje błędu.
-- Moduł `assistant` nie ma `router.py` i nie jest podpięty w `main.py`, mimo że `docs/llm/` opisuje `/api/assistant/*`.
+- Moduł `assistant` ma już własny `router.py`, `MariaDBKnowledgeLookup` (`mariadb_knowledge.py`) i jest podpięty w `main.py` (`/api/assistant/status`, `/api/assistant/ask`, szczegóły w `docs/llm/api_contract.md`).

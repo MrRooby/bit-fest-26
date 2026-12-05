@@ -176,7 +176,7 @@ async def test_find_component_with_manufacturer_hit_and_sql_contract() -> None:
                 "category": "układ scalony",
                 "manufacturer_doc_url": "https://ti.example/lm7805.pdf",
                 "alldatasheet_url": "https://alldatasheet.example/lm7805",
-                "trust_points": 12,
+                "trust_points": 120,
             }
         ]
     )
@@ -186,7 +186,7 @@ async def test_find_component_with_manufacturer_hit_and_sql_contract() -> None:
 
     assert match is not None
     assert match.id == 7
-    assert match.trust_points == 12
+    assert match.trust_points == 120
     assert pool.cursor_classes == [aiomysql.DictCursor]
     assert len(pool.executed) == 1
     sql, params = pool.executed[0]
@@ -246,7 +246,7 @@ async def test_find_device_direct_match_loads_known_components() -> None:
                 "model": "TL-WR740N",
                 "category": "router",
                 "manufacturer_doc_url": "https://tplink.example/wr740n.pdf",
-                "trust_points": 9,
+                "trust_points": 110,
             },
             [
                 {
@@ -256,7 +256,7 @@ async def test_find_device_direct_match_loads_known_components() -> None:
                     "manufacturer": "Qualcomm Atheros",
                     "category": "układ scalony",
                     "quantity": 1,
-                    "trust_points": 30,
+                    "trust_points": 100,
                 }
             ],
         ]
@@ -267,10 +267,10 @@ async def test_find_device_direct_match_loads_known_components() -> None:
 
     assert device is not None
     assert device.id == 42
-    assert device.trust_points == 9
+    assert device.trust_points == 110
     assert len(device.known_components) == 1
     assert device.known_components[0].component_id == 10
-    assert device.known_components[0].trust_points == 30
+    assert device.known_components[0].trust_points == 100
 
     assert pool.cursor_classes == [aiomysql.DictCursor]
     assert len(pool.executed) == 2
@@ -372,12 +372,23 @@ async def test_aclose_respects_pool_ownership_and_lazy_init_lock(
     assert create_calls[0]["port"] == 3308
     assert create_calls[0]["minsize"] == 2
     assert create_calls[0]["maxsize"] == 6
+    assert create_calls[0]["autocommit"] is True
+    assert create_calls[0]["pool_recycle"] == 1800
+    assert create_calls[0]["connect_timeout"] == 5
+    assert create_calls[0]["init_command"] == "SET SESSION TRANSACTION READ ONLY"
 
     await owned_lookup.aclose()
     assert created_pools[0].closed is True
     assert created_pools[0].wait_closed_called is True
     # Drugie wywołanie aclose() jest bezpieczne (idempotentne).
     await owned_lookup.aclose()
+
+    # Po zamknięciu kolejne zapytania rzucają RuntimeError zamiast reaktywować pulę.
+    with pytest.raises(RuntimeError, match="zamknięty"):
+        await owned_lookup.find_component("LM7805")
+    with pytest.raises(RuntimeError, match="zamknięty"):
+        await owned_lookup.find_device("TP-Link", "TL-WR740N")
+    assert len(create_calls) == 1
 
 
 @pytest.mark.skipif(
@@ -413,9 +424,9 @@ async def test_integration_mariadb_catalog_lookup() -> None:
                 )
 
                 # Komponenty:
-                # 1: miękko usunięty, choć z największą liczbą punktów zaufania
-                # 2: aktywny, mało punktów zaufania
-                # 3: aktywny, najwięcej punktów zaufania -> wygrywa dla ST / ogólnego zapytania
+                # 1: miękko usunięty, choć z wysokimi punktami zaufania
+                # 2: aktywny, mniej punktów zaufania
+                # 3: aktywny, najwięcej punktów -> wygrywa dla ST / ogólnego zapytania
                 # 4: aktywny, producent TI -> wygrywa przy dopasowaniu TI
                 # 5: aktywny komponent używany w urządzeniu
                 # 6: miękko usunięty komponent powiązany z urządzeniem
@@ -424,24 +435,24 @@ async def test_integration_mariadb_catalog_lookup() -> None:
                     "(id, part_number, name, manufacturer, category, manufacturer_doc_url, "
                     "alldatasheet_url, trust_points, created_by, deleted_at) VALUES "
                     "(1, 'LM7805', 'Usunięty', 'ST', 'układ scalony', NULL, NULL, 999, 1, NOW()), "
-                    "(2, 'LM7805', 'Mało zaufany', 'ST', 'układ scalony', NULL, NULL, 5, 1, NULL), "
-                    "(3, 'LM7805', 'Stabilizator 5V ST', 'ST', 'układ scalony', 'https://st.example/7805.pdf', NULL, 50, 1, NULL), "
-                    "(4, 'LM7805', 'Stabilizator 5V TI', 'Texas Instruments', 'układ scalony', NULL, 'https://all.example/7805', 20, 1, NULL), "
-                    "(5, 'AR9331', 'SoC Wi-Fi', 'Qualcomm Atheros', 'układ scalony', NULL, NULL, 10, 1, NULL), "
-                    "(6, 'OLD-CHIP', 'Usunięty układ', 'Unknown', 'układ scalony', NULL, NULL, 1, 1, NOW())"
+                    "(2, 'LM7805', 'Nowy', 'ST', 'układ scalony', NULL, NULL, 20, 1, NULL), "
+                    "(3, 'LM7805', 'Stabilizator 5V ST', 'ST', 'układ scalony', 'https://st.example/7805.pdf', NULL, 120, 1, NULL), "
+                    "(4, 'LM7805', 'Stabilizator 5V TI', 'Texas Instruments', 'układ scalony', NULL, 'https://all.example/7805', 105, 1, NULL), "
+                    "(5, 'AR9331', 'SoC Wi-Fi', 'Qualcomm Atheros', 'układ scalony', NULL, NULL, 110, 1, NULL), "
+                    "(6, 'OLD-CHIP', 'Usunięty układ', 'Unknown', 'układ scalony', NULL, NULL, 100, 1, NOW())"
                 )
 
                 # Urządzenia:
                 # 10: miękko usunięte
-                # 11: aktywne, mało punktów zaufania
-                # 12: aktywne, dużo punktów zaufania
+                # 11: aktywne o niższych punktach zaufania
+                # 12: aktywne z wysokimi punktami zaufania
                 await cur.execute(
                     "INSERT INTO devices "
                     "(id, manufacturer, model, category, manufacturer_doc_url, "
                     "trust_points, created_by, deleted_at) VALUES "
                     "(10, 'TP-Link', 'TL-WR740N-DEL', 'router', NULL, 100, 1, NOW()), "
-                    "(11, 'VendorX', 'Box-1', 'inne', NULL, 3, 1, NULL), "
-                    "(12, 'TP-Link', 'TL-WR740N', 'router', 'https://tplink.example/wr740n.pdf', 70, 1, NULL)"
+                    "(11, 'VendorX', 'Box-1', 'inne', NULL, 20, 1, NULL), "
+                    "(12, 'TP-Link', 'TL-WR740N', 'router', 'https://tplink.example/wr740n.pdf', 115, 1, NULL)"
                 )
 
                 # Nazwy handlowe: aktywna i miękko usunięta
@@ -468,7 +479,7 @@ async def test_integration_mariadb_catalog_lookup() -> None:
         comp_ti = await lookup.find_component(" lm7805 ", " Texas Instruments ")
         assert comp_ti is not None
         assert comp_ti.id == 4
-        assert comp_ti.trust_points == 20
+        assert comp_ti.trust_points == 105
 
         comp_fallback = await lookup.find_component("LM7805", "OnSemi")
         assert comp_fallback is not None
@@ -486,7 +497,7 @@ async def test_integration_mariadb_catalog_lookup() -> None:
         direct_dev = await lookup.find_device("TP-Link", "TL-WR740N")
         assert direct_dev is not None
         assert direct_dev.id == 12
-        assert direct_dev.trust_points == 70
+        assert direct_dev.trust_points == 115
         assert [c.component_id for c in direct_dev.known_components] == [5]
 
         tn_dev = await lookup.find_device(None, "WR740N")

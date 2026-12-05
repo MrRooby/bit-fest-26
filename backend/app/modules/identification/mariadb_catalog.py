@@ -145,6 +145,7 @@ class MariaDBCatalogLookup:
 
         self._pool: aiomysql.Pool | None = pool
         self._owns_pool = False
+        self._closed = False
         self._minsize = minsize
         self._maxsize = maxsize
         self._lock = asyncio.Lock()
@@ -160,15 +161,23 @@ class MariaDBCatalogLookup:
         return cls(dsn=dsn, minsize=minsize, maxsize=maxsize)
 
     async def _get_pool(self) -> aiomysql.Pool:
+        if self._closed:
+            raise RuntimeError("Katalog MariaDB został już zamknięty.")
         if self._pool is not None:
             return self._pool
         async with self._lock:
+            if self._closed:
+                raise RuntimeError("Katalog MariaDB został już zamknięty.")
             if self._pool is None:
                 if self._conn_params is None:
                     raise ValueError("Brak parametrów połączenia do utworzenia puli.")
                 self._pool = await aiomysql.create_pool(
                     minsize=self._minsize,
                     maxsize=self._maxsize,
+                    autocommit=True,
+                    pool_recycle=1800,
+                    connect_timeout=5,
+                    init_command="SET SESSION TRANSACTION READ ONLY",
                     **self._conn_params,
                 )
                 self._owns_pool = True
@@ -176,12 +185,14 @@ class MariaDBCatalogLookup:
 
     async def aclose(self) -> None:
         """Zamyka pulę połączeń, jeśli została utworzona przez tę instancję."""
-        if self._pool is not None and self._owns_pool:
-            pool = self._pool
-            self._pool = None
-            self._owns_pool = False
-            pool.close()
-            await pool.wait_closed()
+        async with self._lock:
+            self._closed = True
+            if self._pool is not None and self._owns_pool:
+                pool = self._pool
+                self._pool = None
+                self._owns_pool = False
+                pool.close()
+                await pool.wait_closed()
 
     async def find_component(
         self, part_number: str, manufacturer: str | None = None

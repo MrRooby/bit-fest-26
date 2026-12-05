@@ -21,33 +21,33 @@ async def test_in_memory_find_component_picks_best_single_record_and_prefers_man
             ComponentMatch(
                 id=1,
                 part_number="LM7805",
-                name="Stabilizator 5V (mało zaufany)",
+                name="Stabilizator 5V (nowy)",
                 manufacturer="ST",
-                trust_points=5,
+                trust_points=20,
             ),
             ComponentMatch(
                 id=2,
                 part_number="LM7805",
                 name="Stabilizator 5V TI",
                 manufacturer="Texas Instruments",
-                trust_points=3,
+                trust_points=105,
             ),
             ComponentMatch(
                 id=3,
                 part_number="LM7805",
-                name="Stabilizator 5V ST (zaufany)",
+                name="Stabilizator 5V ST (zweryfikowany)",
                 manufacturer="ST",
-                trust_points=40,
+                trust_points=120,
             ),
         ]
     )
 
-    # Gdy producent jest znany i istnieje w bazie — wygrywa jego rekord.
+    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg trust_points DESC.
     match_ti = await catalog.find_component(" lm7805 ", " texas instruments ")
     assert match_ti is not None
     assert match_ti.id == 2
 
-    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg (trust_points DESC).
+    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg trust_points DESC.
     match_fallback = await catalog.find_component("lm7805", "OnSemi")
     assert match_fallback is not None
     assert match_fallback.id == 3
@@ -66,7 +66,7 @@ async def test_in_memory_find_device_matches_direct_and_trade_names() -> None:
             manufacturer="Qualcomm Atheros",
             category="układ scalony",
             quantity=1,
-            trust_points=12,
+            trust_points=100,
         )
     ]
     router_dev = DeviceMatch(
@@ -74,7 +74,7 @@ async def test_in_memory_find_device_matches_direct_and_trade_names() -> None:
         manufacturer="TP-Link",
         model="TL-WR740N",
         category="router",
-        trust_points=7,
+        trust_points=120,
         known_components=known,
     )
     catalog = InMemoryCatalogLookup(

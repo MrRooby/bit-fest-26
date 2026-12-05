@@ -121,4 +121,6 @@ FROM (
 JOIN devices d ON d.model = m.model
 JOIN components c ON c.part_number = m.part;
 
+-- Komponenty z ręcznych seedów zespołu (patrz DB.md, kolumna source).
+UPDATE components SET source = 'manual' WHERE created_by = @sys AND source = 'user';
 COMMIT;

@@ -1,7 +1,9 @@
 """Testy warstwy serwisowej asystenta z fake providerem i lookupem w pamięci."""
 
+import logging
 from typing import Any
 
+import httpx
 import pytest
 
 from app.modules.assistant.ai.base import LLMBusyError
@@ -100,6 +102,12 @@ def test_extract_search_terms_finds_part_numbers_and_models() -> None:
     assert terms == ["NE555", "ATmega328P", "GPA-500S"]
 
 
+def test_extract_search_terms_finds_two_word_part_numbers() -> None:
+    terms = extract_search_terms("Mam układy NE 555, LM 358 oraz 74HC 595 i ATmega 328P")
+    assert terms == ["NE555", "LM358", "74HC595", "ATmega328P"]
+    assert extract_search_terms("Krok 10 na 25V, ogniwo 18650, pin 12") == []
+
+
 def test_extract_search_terms_skips_values_with_units_and_plain_words() -> None:
     terms = extract_search_terms("Kondensator 100uF na 25V, 2.2k, 230V, ogniwo 18650, Li-ion")
     assert terms == []
@@ -117,8 +125,12 @@ def test_extract_search_terms_deduplicates_and_limits() -> None:
     "text",
     [
         "Jak bezpiecznie rozebrać urządzenie na 230 V?",
+        "Instalacja 240 V albo 400 V trójfazowa",
+        "Sprzęt z USA na 110 V / 120 V",
         "Co odzyskać z zasilacza ATX?",
+        "Przetwornica step-down zasilana z 230 V sieciowego",
         "Czy mogę odzyskać ogniwa 18650 z baterii laptopa?",
+        "Bateria litowa 21700 oraz ogniwa LiFePO4",
         "Rozbieram starą mikrofalówkę",
         "Kineskop z telewizora CRT",
         "Akumulator samochodowy do falownika",
@@ -129,8 +141,18 @@ def test_detect_safety_warnings_flags_high_risk_topics(text: str) -> None:
     assert detect_safety_warnings(text)
 
 
-def test_detect_safety_warnings_ignores_low_risk() -> None:
-    assert detect_safety_warnings("Do czego służy NE555 w migaczu LED na 5V?") == []
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do czego służy NE555 w migaczu LED na 5V?",
+        "Przetwornica step-down LM2596 z 12 V na 5 V",
+        "Przetwornica buck 5 V do Arduino",
+        "Jak działa ogniwo Peltiera?",
+        "Ogniwo fotowoltaiczne i ogniwo słoneczne 12 V",
+    ],
+)
+def test_detect_safety_warnings_ignores_low_risk(text: str) -> None:
+    assert detect_safety_warnings(text) == []
 
 
 def test_detect_safety_warnings_has_no_duplicates() -> None:
@@ -175,6 +197,82 @@ def test_long_descriptions_are_truncated() -> None:
     text = KnowledgeContext(components=[long]).to_prompt_text()
     assert text is not None
     assert len(text) < 1000
+
+
+def test_context_sanitizes_urls_and_strips_newlines_from_metadata() -> None:
+    dirty_comp = ComponentInfo(
+        id=1,
+        part_number="NE\n555",
+        name="Timer\r\nInjected",
+        manufacturer="TI\nCorp",
+        category="układ\rscalony",
+        manufacturer_doc_url="javascript:alert(1)",
+        alldatasheet_url="https://example.com/ne555.pdf",
+    )
+    dirty_dev = DeviceInfo(
+        id=10,
+        manufacturer="Acme\nInc",
+        model="Model\rX",
+        trade_names=["Nazwa\n1", "Nazwa\r2"],
+        manufacturer_doc_url="file:///etc/passwd",
+    )
+    dirty_instr = InstructionInfo(
+        id=100,
+        title="Instrukcja\nBezpieczna",
+        content="Treść",
+    )
+    ctx = KnowledgeContext(
+        components=[dirty_comp], devices=[dirty_dev], instructions=[dirty_instr]
+    )
+    text, sources = ctx.build_prompt_and_sources()
+    assert text is not None
+    assert "javascript:" not in text
+    assert "file://" not in text
+    assert "https://example.com/ne555.pdf" in text
+    assert "[Komponent #1] NE 555 — Timer Injected" in text
+    assert "TI Corp" in text
+    assert "[Urządzenie #10] Acme Inc Model X" in text
+    assert "Nazwa 1, Nazwa 2" in text
+    assert "[Instrukcja #100] Instrukcja Bezpieczna" in text
+    assert sources[0].url == "https://example.com/ne555.pdf"
+    assert sources[1].url is None
+
+
+def test_context_rejects_control_chars_and_tel_urls() -> None:
+    comp = ComponentInfo(
+        id=1,
+        part_number="NE555",
+        name="Timer",
+        manufacturer_doc_url="https://example.com/doc\nInjected",
+        alldatasheet_url="tel:+48123456789",
+    )
+    text, sources = KnowledgeContext(components=[comp]).build_prompt_and_sources()
+    assert text is not None
+    assert "example.com" not in text
+    assert "tel:" not in text
+    assert sources[0].url is None
+
+
+def test_sources_include_only_records_that_fit_context_budget() -> None:
+    # Każdy blok ma > 400 znaków (opis ~400 znaków + nagłówek), więc 20 komponentów przekroczy 6000 znaków.
+    many = [
+        ComponentInfo(
+            id=idx,
+            part_number=f"IC{idx:03d}",
+            name=f"Układ numer {idx}",
+            description="A" * 400,
+        )
+        for idx in range(1, 21)
+    ]
+    ctx = KnowledgeContext(components=many)
+    text, sources = ctx.build_prompt_and_sources()
+    assert text is not None
+    assert len(text) <= 6000
+    assert 0 < len(sources) < len(many)
+    for src in sources:
+        assert f"[Komponent #{src.id}]" in text
+    assert f"[Komponent #{len(sources) + 1}]" not in text
+    assert ctx.to_sources() == sources
 
 
 # --- AssistantService ------------------------------------------------------------------------
@@ -290,3 +388,73 @@ async def test_ask_propagates_llm_errors() -> None:
 async def test_ask_adds_warnings_from_question() -> None:
     response = await _service().ask(AskRequest(question="Jak wyjąć ogniwa Li-ion z laptopa?"))
     assert any("Li-ion" in w for w in response.warnings)
+
+
+async def test_ask_adds_warnings_from_last_user_turn_in_history() -> None:
+    request = AskRequest(
+        question="Które kondensatory warto zostawić?",
+        history=[
+            {"role": "user", "content": "Rozbieram zasilacz ATX"},
+            {"role": "assistant", "content": "Zwróć uwagę na bezpieczeństwo."},
+        ],
+    )
+    response = await _service().ask(request)
+    assert any("325 V" in w for w in response.warnings)
+
+
+async def test_lookup_prioritizes_current_question_over_history() -> None:
+    components = [
+        ComponentInfo(id=idx, part_number=f"HIST{idx}", name=f"Stary {idx}")
+        for idx in range(1, 6)
+    ] + [ComponentInfo(id=99, part_number="CURR99", name="Bieżący")]
+    kb = InMemoryKnowledgeLookup(components=components)
+    service = _service(knowledge=kb)
+    request = AskRequest(
+        question="Do czego służy CURR99?",
+        history=[
+            {"role": "user", "content": "Mam HIST1 HIST2 HIST3 HIST4 HIST5"},
+            {"role": "assistant", "content": "Ok."},
+        ],
+    )
+    response = await service.ask(request)
+    ids = [s.id for s in response.sources]
+    assert ids[0] == 99
+    assert len(ids) == 5
+
+
+async def test_lookup_degrades_per_query_on_partial_failure() -> None:
+    kb = BrokenKnowledge(components=[NE555], devices=[PSU], instructions=[REGULATED])
+    response = await _service(knowledge=kb).ask(
+        AskRequest(question="Czy NE555 jest w tym urządzeniu?", device_id=10)
+    )
+    assert [(s.type, s.id) for s in response.sources] == [("device", 10), ("instruction", 100)]
+
+
+async def test_ask_logs_usage_and_finish_reason(caplog) -> None:
+    caplog.set_level(logging.INFO)
+    await _service().ask(AskRequest(question="Do czego NE555?"))
+    assert any(
+        "finish_reason=" in rec.message and "total_tokens=" in rec.message
+        for rec in caplog.records
+    )
+
+
+async def test_create_assistant_service_local_provider_works_without_api_key() -> None:
+    from app.modules.assistant.service import create_assistant_service
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("Authorization") is None
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Lokalna odp."}}]})
+
+    settings = AssistantSettings(
+        _env_file=None,
+        assistant_enabled=True,
+        llm_base_url="http://localhost:11434/v1",
+        llm_api_key="",
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        service = create_assistant_service(settings, http_client=client)
+        assert service.status().enabled is True
+        assert service.status().provider_type == "local"
+        response = await service.ask(AskRequest(question="Do czego NE555?"))
+        assert response.answer == "Lokalna odp."

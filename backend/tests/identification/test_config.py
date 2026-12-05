@@ -19,7 +19,10 @@ _ENV_VARS = (
     "VLM_FALLBACK_MODEL",
     "VLM_FALLBACK_TIMEOUT_SECONDS",
     "VLM_FALLBACK_MAX_CONCURRENCY",
+    "VLM_TOTAL_TIMEOUT_SECONDS",
     "IDENTIFICATION_MAX_IMAGE_PX",
+    "IDENTIFICATION_TEMP_DIR",
+    "IDENTIFICATION_RATE_LIMIT_PER_MINUTE",
 )
 
 
@@ -33,10 +36,13 @@ def test_default_settings_disable_module_and_target_local_ollama(monkeypatch) ->
     assert settings.vlm_provider == "openai_compatible"
     assert settings.vlm_base_url == "http://localhost:11434/v1"
     assert settings.vlm_model == "qwen3-vl:4b-instruct"
+    assert settings.vlm_total_timeout_seconds == 70.0
     assert settings.vlm_max_concurrency == 1
     assert settings.vlm_queue_timeout_seconds == 30.0
     assert settings.vlm_disable_thinking is True
     assert settings.identification_max_image_px == 1280
+    assert settings.identification_temp_dir is None
+    assert settings.identification_rate_limit_per_minute == 30
     assert settings.provider_type == "local"
     assert settings.build_fallback_settings() is None
 
@@ -66,9 +72,13 @@ def test_settings_can_be_overridden_from_env(monkeypatch) -> None:
     [
         ("http://localhost:11434/v1", "local"),
         ("http://127.0.0.1:11434/v1", "local"),
+        ("http://[::1]:11434/v1", "local"),
+        ("http://192.168.1.50:11434/v1", "local"),
+        ("http://10.0.0.15:11434/v1", "local"),
         ("http://ollama:11434/v1", "local"),
         ("http://host.docker.internal:11434/v1", "local"),
         ("http://gpu-box.local:11434/v1", "local"),
+        ("http://8.8.8.8:11434/v1", "cloud"),
         ("https://openrouter.ai/api/v1", "cloud"),
         ("https://integrate.api.nvidia.com/v1", "cloud"),
     ],
@@ -78,6 +88,24 @@ def test_provider_type_distinguishes_local_and_cloud_hosts(
 ) -> None:
     settings = IdentificationSettings(_env_file=None, vlm_base_url=base_url)
     assert settings.provider_type == expected
+
+
+def test_provider_type_returns_cloud_when_fallback_is_cloud() -> None:
+    cloud_fallback = IdentificationSettings(
+        _env_file=None,
+        vlm_base_url="http://ollama:11434/v1",
+        vlm_fallback_base_url="https://openrouter.ai/api/v1",
+        vlm_fallback_model="google/gemma-4-31b-it:free",
+    )
+    assert cloud_fallback.provider_type == "cloud"
+
+    local_fallback = IdentificationSettings(
+        _env_file=None,
+        vlm_base_url="http://ollama:11434/v1",
+        vlm_fallback_base_url="http://192.168.1.99:11434/v1",
+        vlm_fallback_model="qwen3-vl:8b-instruct",
+    )
+    assert local_fallback.provider_type == "local"
 
 
 def test_build_fallback_settings_requires_both_url_and_model() -> None:

@@ -75,7 +75,7 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `summary` | `string` | nie | Krótki opis płytki lub urządzenia po polsku (1–2 zdania). |
 | `scan_type` | `"pcb" \| "device"` | nie | Tryb użyty podczas analizy. |
 | `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v5"`). |
-| `model` | `string` | nie | Identyfikator głównego modelu VLM z konfiguracji serwera. |
+| `model` | `string` | nie | Identyfikator modelu VLM użytego do analizy (głównego lub zapasowego). |
 | `device` | `IdentifiedDevice` | nie | Rozpoznane urządzenie i jego znane podzespoły z bazy. |
 | `detections` | `IdentifiedDetection[]` | nie | Lista wykrytych lub spodziewanych komponentów (może być `[]`). |
 
@@ -87,7 +87,8 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `model` | `string` | tak | Model urządzenia (znormalizowany z `devices`, jeśli dopasowano). |
 | `matched_device_id` | `integer` | tak | `devices.id`, jeśli znaleziono po `(manufacturer, model)` lub `device_trade_names`. |
 | `manufacturer_doc_url` | `string` | tak | Link do dokumentacji producenta z `devices.manufacturer_doc_url`. |
-| `is_verified` | `boolean` | tak | Czy rekord w `devices` jest zweryfikowany (`null`, gdy brak dopasowania w DB). |
+| `trust_points` | `integer` | tak | Suma wag głosów (`devices.trust_points`, `null` gdy brak dopasowania w DB). |
+| `trust_rank` | `"new" \| "confirmed" \| "trusted" \| "verified"` | tak | Ranga zaufania wyliczona z `trust_points` (`null`, gdy brak dopasowania w DB). |
 | `known_components` | `KnownDeviceComponent[]` | nie | Komponenty powiązane z urządzeniem w `device_components` (pusta lista `[]`, gdy brak dopasowania). |
 
 #### Obiekt `KnownDeviceComponent`
@@ -100,13 +101,13 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `manufacturer` | `string` | tak | Producent komponentu. |
 | `category` | `string` | tak | Kategoria komponentu w katalogu. |
 | `quantity` | `integer` (>= 1) | nie | Liczba sztuk danego komponentu w urządzeniu (`device_components.quantity`). |
-| `is_verified` | `boolean` | nie | Czy komponent w bazie ma `is_verified = TRUE`. |
+| `trust_points` | `integer` | nie | Suma wag głosów komponentu w bazie (`components.trust_points`). |
 
 #### Obiekt `IdentifiedDetection`
 
 | Pole | Typ | Nullable | Opis |
 |---|---|---|---|
-| `category` | `string` | nie | Kategoria elementu po polsku (np. `"układ scalony"`, `"mikrokontroler"`, `"regulator napięcia"`, `"kondensator"`, `"złącze"`). |
+| `category` | `string` | nie | Kategoria elementu po polsku ze słownika w `DB.md` (np. `"układ scalony"`, `"mikrokontroler"`, `"zasilanie"`, `"kondensator"`, `"złącze"`). |
 | `name` | `string` | nie | Czytelna nazwa komponentu po polsku. |
 | `manufacturer` | `string` | tak | Producent komponentu, jeśli odczytany lub pewny. |
 | `part_number` | `string` | tak | Dokładne oznaczenie katalogowe odczytane z obudowy (może służyć do wstępnego wypełnienia formularza). |
@@ -116,8 +117,9 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `reusability_note` | `string` | tak | Wskazówka dotycząca wartości i przydatności odzysku. |
 | `confidence` | `number` (`0.0..1.0`) | nie | Pewność predykcji modelu VLM. |
 | `bbox` | `BBox` | tak | Ramka na obrazie po `exif_transpose` (zawsze `null` dla niewidocznych komponentów w trybie `device`). |
-| `matched_component_id` | `integer` | tak | `components.id` najlepszego trafienia w MariaDB (`is_verified DESC, vote_count DESC`), albo `null`. |
-| `is_verified` | `boolean` | tak | `components.is_verified` dla dopasowanego rekordu (`null`, gdy brak w DB). |
+| `matched_component_id` | `integer` | tak | `components.id` najlepszego trafienia w MariaDB (`trust_points DESC, id ASC`), albo `null`. |
+| `trust_points` | `integer` | tak | `components.trust_points` dla dopasowanego rekordu (`null`, gdy brak w DB). |
+| `trust_rank` | `"new" \| "confirmed" \| "trusted" \| "verified"` | tak | Ranga zaufania wyliczona z `trust_points` (`null`, gdy brak w DB). |
 | `doc_url` | `string` | tak | Najlepszy link do dokumentacji wg priorytetu `PLAN.md` (`manufacturer` → `alldatasheet` → `alldatasheet_search`). |
 | `doc_source` | `"manufacturer" \| "alldatasheet" \| "alldatasheet_search"` | tak | Źródło `doc_url` (`null`, gdy brak `doc_url`). |
 | `smd_lookup_url` | `string` | tak | Deterministyczny link do `smdcode.net` dla krótkich kodów SMD (2–4 znaki), gdy brak pełnego `part_number`. |
@@ -152,7 +154,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
     "model": "Uno R3",
     "matched_device_id": null,
     "manufacturer_doc_url": null,
-    "is_verified": null,
+    "trust_points": null,
+    "trust_rank": null,
     "known_components": []
   },
   "detections": [
@@ -168,7 +171,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
       "confidence": 0.95,
       "bbox": {"x": 0.34, "y": 0.48, "w": 0.18, "h": 0.11},
       "matched_component_id": 42,
-      "is_verified": true,
+      "trust_points": 120,
+      "trust_rank": "verified",
       "doc_url": "https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega328P.pdf",
       "doc_source": "manufacturer",
       "smd_lookup_url": null
@@ -185,7 +189,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
       "confidence": 0.62,
       "bbox": {"x": 0.61, "y": 0.30, "w": 0.04, "h": 0.03},
       "matched_component_id": null,
-      "is_verified": null,
+      "trust_points": null,
+      "trust_rank": null,
       "doc_url": null,
       "doc_source": null,
       "smd_lookup_url": "https://www.smdcode.net/en/smd-code/J3Y"
@@ -206,7 +211,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
     "model": "TL-WR740N",
     "matched_device_id": 9,
     "manufacturer_doc_url": "https://www.tp-link.com/support/download/tl-wr740n/",
-    "is_verified": true,
+    "trust_points": 110,
+    "trust_rank": "verified",
     "known_components": [
       {
         "component_id": 55,
@@ -215,7 +221,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
         "manufacturer": "Qualcomm Atheros",
         "category": "układ scalony",
         "quantity": 1,
-        "is_verified": true
+        "trust_points": 100
       }
     ]
   },
@@ -232,7 +238,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
       "confidence": 0.6,
       "bbox": null,
       "matched_component_id": null,
-      "is_verified": null,
+      "trust_points": null,
+      "trust_rank": null,
       "doc_url": null,
       "doc_source": null,
       "smd_lookup_url": null
@@ -250,6 +257,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 | `413` | `image_too_large` | — | Plik przekracza `max_image_mb` (odrzucane strumieniowo podczas odczytu). |
 | `415` | `unsupported_image` | — | Format inny niż JPEG / PNG / WEBP lub uszkodzony plik obrazu. |
 | `422` | `validation_error` | — | Pusty plik, brak pola `file` lub `scan_type` spoza `{"pcb", "device"}`. |
+| `429` | `rate_limited` | `Retry-After: <sekundy>` | Przekroczono limit zapytań per IP w oknie 60 s (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`). |
 | `502` | `ai_upstream_error` | — | Błąd HTTP dostawcy VLM, niedostępna Ollama (bez fallbacku) lub niepoprawny JSON po 2 próbach. |
 | `503` | `ai_disabled` | — | Moduł AI wyłączony na serwerze (`IDENTIFICATION_ENABLED=false`). |
 | `503` | `ai_busy` | `Retry-After: <sekundy>` | Wszystkie sloty modelu zajęte dłużej niż `VLM_QUEUE_TIMEOUT_SECONDS`. |

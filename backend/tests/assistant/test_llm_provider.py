@@ -2,8 +2,9 @@
 
 import asyncio
 import json
-from email.utils import format_datetime
+import logging
 from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx
 import pytest
@@ -295,3 +296,147 @@ def test_parse_retry_after_http_date() -> None:
     parsed = parse_retry_after(format_datetime(moment, usegmt=True))
     assert parsed is not None
     assert 25 <= parsed <= 31
+
+
+@pytest.mark.parametrize(
+    ("status", "detail"),
+    [
+        (400, "Unknown field: chat_template_kwargs"),
+        (422, "Extra inputs are not permitted: enable_thinking"),
+        (400, "Unexpected parameter in request body"),
+    ],
+)
+async def test_thinking_kwargs_error_disables_and_retries_and_remembers(
+    status: int, detail: str, caplog
+) -> None:
+    caplog.set_level(logging.WARNING)
+    payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        payloads.append(body)
+        if "chat_template_kwargs" in body:
+            return httpx.Response(status, json={"detail": detail})
+        return _completion("Po wyłączeniu parametru działa.")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleLLMProvider(_settings(), http_client=client)
+        first = await provider.complete(MESSAGES)
+        second = await provider.complete(MESSAGES)
+
+    assert first.answer == "Po wyłączeniu parametru działa."
+    assert second.answer == "Po wyłączeniu parametru działa."
+    assert len(payloads) == 3
+    assert "chat_template_kwargs" in payloads[0]
+    assert "chat_template_kwargs" not in payloads[1]
+    assert "chat_template_kwargs" not in payloads[2]
+    assert any("chat_template_kwargs" in rec.message for rec in caplog.records)
+
+
+async def test_other_400_error_does_not_retry() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(400, json={"detail": "Invalid model name"})
+
+    with pytest.raises(LLMUpstreamError) as exc_info:
+        await _complete(handler)
+    assert exc_info.value.status_code == 400
+    assert calls == 1
+
+
+async def test_empty_content_with_reasoning_logs_details(caplog) -> None:
+    caplog.set_level(logging.WARNING)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [
+                    {
+                        "message": {"content": "", "reasoning_content": "abcde"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+            },
+        )
+
+    with pytest.raises(LLMResponseError, match="rozumowanie"):
+        await _complete(handler)
+    assert any(
+        "model=test-model" in rec.message
+        and "finish_reason=stop" in rec.message
+        and "reasoning_len=5" in rec.message
+        and "total_tokens" in rec.message
+        for rec in caplog.records
+    )
+
+
+async def test_upstream_error_paths_log_warnings(caplog) -> None:
+    caplog.set_level(logging.WARNING)
+
+    with pytest.raises(LLMBusyError):
+        await _complete(lambda req: httpx.Response(429, headers={"Retry-After": "9"}))
+    assert any("429" in r.message and "retry_after=9" in r.message for r in caplog.records)
+
+    caplog.clear()
+    with pytest.raises(LLMTimeoutError):
+        await _complete(lambda req: (_ for _ in ()).throw(httpx.ReadTimeout("t", request=req)))
+    assert any("czas oczekiwania" in r.message for r in caplog.records)
+
+    caplog.clear()
+    with pytest.raises(LLMUpstreamError):
+        await _complete(lambda req: (_ for _ in ()).throw(httpx.ConnectError("c", request=req)))
+    assert any("połączenia" in r.message for r in caplog.records)
+
+    caplog.clear()
+    with pytest.raises(LLMResponseError):
+        await _complete(lambda req: httpx.Response(200, text="{bad json"))
+    assert any("JSON" in r.message for r in caplog.records)
+
+    caplog.clear()
+    with pytest.raises(LLMResponseError):
+        await _complete(lambda req: httpx.Response(200, json={"choices": []}))
+    assert any("struktura" in r.message for r in caplog.records)
+
+
+async def test_closed_provider_raises_runtime_error() -> None:
+    provider = OpenAICompatibleLLMProvider(_settings())
+    await provider.aclose()
+    with pytest.raises(RuntimeError, match="zamknięty"):
+        await provider.complete(MESSAGES)
+
+
+async def test_api_key_is_stripped_for_authorization_header() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["auth"] = request.headers.get("Authorization")
+        return _completion("ok")
+
+    await _complete(handler, llm_api_key="  nvapi-trimmed \n")
+    assert captured["auth"] == "Bearer nvapi-trimmed"
+
+
+async def test_extract_usage_ignores_booleans() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                "usage": {
+                    "prompt_tokens": True,
+                    "completion_tokens": 12,
+                    "total_tokens": False,
+                },
+            },
+        )
+
+    result = await _complete(handler)
+    assert result.usage.prompt_tokens is None
+    assert result.usage.completion_tokens == 12
+    assert result.usage.total_tokens is None

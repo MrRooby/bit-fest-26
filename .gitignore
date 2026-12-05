@@ -1,1 +1,13 @@
 .env
+results/
+tools/component_importer/cache/
+*.kicad_sym
+*.kicad_symdir/
+!**/tests/fixtures/**/*.kicad_sym
+!**/tests/fixtures/**/*.kicad_symdir/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+

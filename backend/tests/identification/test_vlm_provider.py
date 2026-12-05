@@ -43,7 +43,7 @@ async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
                 "device_model": None,
                 "detections": [
                     {
-                        "category": "regulator napięcia",
+                        "category": "zasilanie",
                         "name": "Regulator LM7805",
                         "manufacturer": "Texas Instruments",
                         "part_number": "LM7805",
@@ -70,9 +70,10 @@ async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
     image_url = captured["body"]["messages"][1]["content"][1]["image_url"]["url"]
     assert image_url.startswith("data:image/jpeg;base64,")
     assert result.summary == "Płytka zasilacza 5V."
+    assert result.model_used == "qwen3-vl:4b-instruct"
     det = result.detections[0]
     assert det.part_number == "LM7805"
-    assert det.category == "regulator napięcia"
+    assert det.category == "zasilanie"
     assert det.bbox is not None
     assert det.bbox.w == pytest.approx(0.3)
     assert (
@@ -249,3 +250,32 @@ async def test_provider_does_not_close_injected_client() -> None:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
         await provider.aclose()
         assert not client.is_closed
+
+
+async def test_provider_caches_unsupported_params_and_omits_empty_auth_header() -> None:
+    captured_headers: list[httpx.Headers] = []
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_headers.append(request.headers)
+        calls.append(json.loads(request.content.decode("utf-8")))
+        if len(calls) == 1:
+            return httpx.Response(400, text="Unsupported parameter: response_format")
+        if len(calls) == 2:
+            return httpx.Response(422, text="Unexpected field: chat_template_kwargs")
+        return _completion(_VALID_CONTENT)
+
+    settings = _settings(vlm_api_key="   ", vlm_disable_thinking=True)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(settings, http_client=client)
+        first = await provider.analyze_image(IMAGE_BYTES, "pcb")
+        second = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert first.summary == "Płytka testowa"
+    assert second.summary == "Płytka testowa"
+    # Pierwsze żądanie wymagało 3 prób (odrzucenie response_format i chat_template_kwargs),
+    # drugie żądanie zapamiętało flagi i wysłało tylko 1 zapytanie HTTP.
+    assert len(calls) == 4
+    assert "response_format" not in calls[3]
+    assert "chat_template_kwargs" not in calls[3]
+    assert all("authorization" not in {k.lower() for k in h.keys()} for h in captured_headers)

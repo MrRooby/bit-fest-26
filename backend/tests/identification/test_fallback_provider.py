@@ -64,7 +64,8 @@ async def test_analyze_image_uses_primary_on_success() -> None:
 
     result = await provider.analyze_image(IMAGE_BYTES, "pcb")
 
-    assert result is primary_result
+    assert result.summary == "Wynik z primary"
+    assert result.model_used == "qwen3-vl:4b-instruct"
     assert primary.calls == [(IMAGE_BYTES, "pcb")]
     assert fallback.calls == []
 
@@ -96,13 +97,27 @@ async def test_analyze_image_falls_back_on_vlm_errors(
     with caplog.at_level(logging.WARNING):
         result = await provider.analyze_image(IMAGE_BYTES, "device")
 
-    assert result is fallback_result
+    assert result.summary == "Wynik z fallback"
+    assert result.model_used == "cloud-vlm"
     assert primary.calls == [(IMAGE_BYTES, "device")]
     assert fallback.calls == [(IMAGE_BYTES, "device")]
     assert any(
         record.levelno == logging.WARNING and exc_cls.__name__ in record.message
         for record in caplog.records
     )
+
+
+async def test_analyze_image_preserves_explicit_model_used() -> None:
+    primary_result = VLMScanResult(summary="Wynik", model_used="custom-primary")
+    provider = FallbackVLMProvider(
+        _StubProvider(result=primary_result),
+        _StubProvider(result=VLMScanResult(summary="fallback")),
+        primary_model="ignored-primary",
+        fallback_model="ignored-fallback",
+    )
+
+    result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+    assert result.model_used == "custom-primary"
 
 
 async def test_analyze_image_propagates_error_when_both_providers_fail() -> None:

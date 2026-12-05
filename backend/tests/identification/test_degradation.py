@@ -100,7 +100,7 @@ def test_degradation_uses_fallback_when_primary_ollama_unreachable() -> None:
                 "summary": "Zasilacz z układu zapasowego.",
                 "detections": [
                     {
-                        "category": "regulator napięcia",
+                        "category": "zasilanie",
                         "name": "Stabilizator 5V",
                         "part_number": "LM7805",
                         "function_description": "Stabilizuje napięcie.",
@@ -135,6 +135,7 @@ def test_degradation_uses_fallback_when_primary_ollama_unreachable() -> None:
         )
         assert resp.status_code == 200
         body = resp.json()
+        assert body["model"] == "google/gemma-4-31b-it:free"
         assert body["summary"] == "Zasilacz z układu zapasowego."
         assert body["detections"][0]["part_number"] == "LM7805"
         assert body["detections"][0]["doc_source"] == "alldatasheet_search"

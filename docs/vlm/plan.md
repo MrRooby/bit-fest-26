@@ -15,7 +15,7 @@ Moduł dostarcza opcjonalnego asystenta wizyjnego rozpoznającego ze zdjęcia:
 - **Wyłącznie po stronie backendu:** aplikacja mobilna (React Native) nie wykonuje inferencji i nie łączy się bezpośrednio z API modeli.
 - **Bezstanowość (zero nowych tabel w MariaDB):** zgodnie z `DB.md` (*„Asystent AI: na razie bez tabel”*), moduł nie wprowadza tabel skanów ani migracji Alembic.
 - **Zero zdjęć na serwerze:** przesłane zdjęcie jest walidowane, pozbawiane metadanych EXIF i skalowane **wyłącznie w pamięci** (`BytesIO`); nigdy nie trafia na dysk serwera ani do tabeli `images` w MariaDB. Prywatna historia skanów i zdjęcia użytkownika żyją lokalnie w SQLite telefonu.
-- **Human-in-the-loop za darmo:** moduł VLM **nie zapisuje** komponentów ani urządzeń do bazy — zwraca dopasowania i propozycje pól, a użytkownik zatwierdza nowy element zwykłym formularzem dodawania komponentu/urządzenia (co nalicza punkty w `point_events` i ustawia `is_verified = FALSE`).
+- **Human-in-the-loop za darmo:** moduł VLM **nie zapisuje** komponentów ani urządzeń do bazy — zwraca dopasowania i propozycje pól, a użytkownik zatwierdza nowy element zwykłym formularzem dodawania komponentu/urządzenia (co nalicza punkty w `point_events` i zaczyna od `trust_points = 0`, czyli rangi `new`).
 
 ---
 
@@ -88,7 +88,7 @@ class CatalogLookup(Protocol):
 
 Zasady zgodne z `DB.md`:
 - Wszystkie zapytania filtrują `WHERE deleted_at IS NULL`.
-- **Komponenty:** dopasowanie po `part_number` (z użyciem indeksu `(part_number, manufacturer)`). Ponieważ `part_number` w `DB.md` nie jest `UNIQUE`, priorytet wyboru to `ORDER BY is_verified DESC, vote_count DESC LIMIT 1`.
+- **Komponenty:** dopasowanie po `part_number` (z użyciem indeksu `(part_number, manufacturer)`). Ponieważ `part_number` w `DB.md` nie jest `UNIQUE`, priorytet wyboru to `ORDER BY trust_points DESC, id ASC LIMIT 1`.
 - **Dokumentacja (priorytet z `PLAN.md`):**
   1. `components.manufacturer_doc_url` (`doc_source="manufacturer"`),
   2. `components.alldatasheet_url` (`doc_source="alldatasheet"`),
@@ -120,6 +120,6 @@ Zasady zgodne z `DB.md`:
 
 ## 7. Otwarte decyzje do uzgodnienia z zespołem
 1. Czy `fastapi` i `python-multipart` dodajemy od razu pod testy `router.py`, czy wpinamy się w gotowy szkielet `main.py` od osoby od backendu?
-2. Czy `POST /api/identification/identify` ma wymagać zalogowanego użytkownika (JWT)?
+2. Czy `POST /api/identification/identify` ma wymagać identyfikacji użytkownika (`CurrentUser` / `X-User` z `app.core.deps`)?
 3. Docelowa lista wartości `components.category` oraz czy przy wielu trafieniach `part_number` zwracamy 1 najlepszy rekord czy listę kandydatów (i czy dodajemy `part_number_norm` do `db/schema.sql`).
 4. Czy wdrażamy opcjonalny fallback dostawcy (`VLM_FALLBACK_*`) oraz flagę `provider_type` w `/status` pod komunikat prywatności w aplikacji mobilnej.

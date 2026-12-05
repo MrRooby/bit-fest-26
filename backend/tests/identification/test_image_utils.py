@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from app.modules.identification.image_utils import (
+    MAX_IMAGE_PIXELS,
     ImageTooLargeError,
     ImageValidationError,
     UnsupportedImageFormatError,
@@ -81,3 +82,23 @@ def test_prepare_image_rejects_empty_oversized_and_invalid_bytes() -> None:
     Image.new("RGB", (100, 100)).save(bmp_buf, format="BMP")
     with pytest.raises(UnsupportedImageFormatError):
         prepare_image_bytes(bmp_buf.getvalue(), max_size_mb=10, max_dimension_px=1280)
+
+
+def test_prepare_image_rejects_excessive_pixels_and_decompression_bomb(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert MAX_IMAGE_PIXELS == 25_000_000
+    raw = _make_image_bytes((200, 200), fmt="PNG", mode="RGB")
+
+    with pytest.raises(ImageTooLargeError, match="pikseli"):
+        prepare_image_bytes(
+            raw,
+            max_size_mb=10,
+            max_dimension_px=1280,
+            max_pixels=10_000,
+        )
+
+    # Symulacja Pillow DecompressionBombError w warstwie dekodowania.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1_000)
+    with pytest.raises(ImageTooLargeError, match="pikseli"):
+        prepare_image_bytes(raw, max_size_mb=10, max_dimension_px=1280)

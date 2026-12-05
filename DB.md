@@ -15,7 +15,7 @@ Projekt schematu na podstawie `PLAN.md`. Miejsca oznaczone **[do decyzji]** to o
 - Każdy community serwer stawia się tak samo, bez migracji.
 - Cały schemat w jednym pliku `db/schema.sql`, montowanym w kontenerze MariaDB do `/docker-entrypoint-initdb.d/`. MariaDB wykonuje go automatycznie przy pierwszym starcie (pusty wolumen).
 - Zmiana schematu: poprawić `db/schema.sql`, usunąć wolumen i postawić bazę od nowa (`docker compose down -v && docker compose up`). Dane z bazy wtedy znikają.
-- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`), potem w kolejności: `seed2.sql`, `seed_users.sql`, `seed_content.sql`, `seed_images.sql`, `seed_photos.sql`.
+- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`), potem w kolejności: `seed2.sql`, `seed_components_import.sql`, `seed_users.sql`, `seed_content.sql`, `seed_images.sql`, `seed_photos.sql`.
 
 ## Diagram
 
@@ -82,15 +82,21 @@ Baza komponentów. Uzupełniana także przez użytkowników.
 | `part_number` | VARCHAR(100) | oznaczenie, np. `NE555` |
 | `name` | VARCHAR(255) | |
 | `manufacturer` | VARCHAR(255) | NULL |
-| `category` | VARCHAR(100) | NULL, np. układ scalony, kondensator |
+| `category` | VARCHAR(100) | NULL, wartość ze słownika kategorii (niżej) |
 | `description` | TEXT | NULL |
 | `manufacturer_doc_url` | VARCHAR(2048) | NULL, dokumentacja od producenta (priorytet) |
 | `alldatasheet_url` | VARCHAR(2048) | NULL, zapasowe źródło, tylko podgląd |
+| `source` | VARCHAR(50) | domyślnie `user`; skąd pochodzi rekord: `user`, `manual`, `wikidata`, `kicad` |
+| `source_url` | VARCHAR(2048) | NULL, link do rekordu w źródle (dla importów) |
 | `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
 | `created_by` | BIGINT UNSIGNED | FK → `users.id` |
 | `created_at`, `updated_at`, `deleted_at` | DATETIME | `deleted_at` NULL |
 
 Indeks: `(part_number, manufacturer)`.
+
+**Źródło i licencja.** Licencja rekordu wynika z `source`: `wikidata` to CC0, `kicad` to CC-BY-SA 4.0 (biblioteki KiCad), `user` i `manual` to wkład społeczności i zespołu. Baza komponentów jako zbiór jest udostępniana na CC-BY-SA 4.0. Pełne uznanie autorstwa jest w `db/ATTRIBUTION.md`, dołączanym do paczek offline. Szczegóły: `docs/importer/plan.md`.
+
+**Słownik kategorii.** `category` przyjmuje tylko wartości z tej listy (pilnuje backend i formularze, nie baza): `mikrokontroler`, `procesor`, `pamięć`, `wzmacniacz`, `zasilanie`, `interfejs`, `audio`, `moduł radiowy`, `układ scalony`, `tranzystor`, `dioda`, `kondensator`, `rezystor`, `cewka`, `transformator`, `przekaźnik`, `czujnik`, `wyświetlacz`, `złącze`, `silnik`, `moduł`. Tę samą listę używa prompt VLM (`CATEGORY_HINTS`) i importer.
 
 ### `devices`
 

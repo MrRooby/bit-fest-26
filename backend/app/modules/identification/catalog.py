@@ -81,7 +81,7 @@ class NullCatalogLookup:
 
 
 def _rank_key(item: ComponentMatch | DeviceMatch) -> tuple[int, int]:
-    # Sortowanie malejące wg punktów zaufania, przy remisie niższe id.
+    # Sortowanie malejące wg trust_points, przy remisie niższe id.
     return (item.trust_points, -item.id)
 
 

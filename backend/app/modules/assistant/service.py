@@ -1,8 +1,12 @@
 """Orkiestracja asystenta: walidacja -> pre-lookup w bazie -> LLM -> źródła i ostrzeżenia."""
 
+import asyncio
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Sequence
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, Field
@@ -14,9 +18,12 @@ from app.modules.assistant.ai.prompts import build_messages, trim_history
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import (
     AssistantKnowledgeLookup,
+    BuildableProjectInfo,
     ComponentInfo,
     DeviceInfo,
     InstructionInfo,
+    InventoryKnowledgeLookup,
+    UserInventorySummary,
     normalize_term,
 )
 from app.modules.assistant.schemas import (
@@ -53,22 +60,57 @@ class AssistantValidationError(AssistantError):
 # --- Wyciąganie terminów do wyszukiwania -----------------------------------------------
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-./]*[A-Za-z0-9]")
+_WORD_RE = re.compile(r"[A-Za-z0-9]+")
+_TWO_WORD_PREFIX_RE = re.compile(r"^(?:[A-Za-z]{2,6}|[0-9]{1,2}[A-Za-z]{1,4})$")
+_TWO_WORD_SUFFIX_RE = re.compile(r"^\d{2,5}[A-Za-z0-9]{0,4}$")
+_TWO_WORD_STOPWORDS = frozenset(
+    {"na", "do", "po", "od", "za", "we", "ze", "ku", "nr", "no", "id", "ok", "pin"}
+)
 # Wartości z jednostką (230V, 100uF, 2.2k, 12mAh) to nie oznaczenia części.
 _UNIT_VALUE_RE = re.compile(
     r"^\d+(?:[.,]\d+)?(?:v|vac|vdc|a|ma|mah|ah|w|kw|uf|nf|pf|mf|f|k|m|r|ohm|om|hz|khz|mhz|ghz|"
-    r"mm|cm|m|g|kg|s|ms|c|x)?$",
+    r"mm|cm|g|kg|s|ms|c|x)?$",
     re.IGNORECASE,
 )
 
 
-def extract_search_terms(text: str, *, limit: int = MAX_SEARCH_TERMS) -> list[str]:
-    """Wyciąga z tekstu kandydatów na oznaczenia części i modeli (np. NE555, SL-1200).
+def _is_valid_two_word_part(prefix: str, suffix: str) -> bool:
+    if not (_TWO_WORD_PREFIX_RE.match(prefix) and _TWO_WORD_SUFFIX_RE.match(suffix)):
+        return False
+    if prefix.lower() in _TWO_WORD_STOPWORDS:
+        return False
+    if prefix.isalpha() and len(prefix) > 3 and sum(ch.isupper() for ch in prefix) <= 1:
+        return False
+    if any(ch.isalpha() for ch in suffix) and _UNIT_VALUE_RE.match(suffix):
+        return False
+    return True
 
-    Bierze tokeny zawierające jednocześnie literę i cyfrę, pomija wartości z jednostką.
+
+def extract_search_terms(text: str, *, limit: int = MAX_SEARCH_TERMS) -> list[str]:
+    """Wyciąga z tekstu kandydatów na oznaczenia części i modeli (np. NE555, NE 555, SL-1200).
+
+    Bierze tokeny zawierające jednocześnie literę i cyfrę (oraz dwuwyrazowe oznaczenia
+    typu ``NE 555``), pomija wartości z jednostką.
     """
-    terms: list[str] = []
-    seen: set[str] = set()
+    candidates: list[tuple[int, str]] = []
+    two_word_spans: list[tuple[int, int]] = []
+    words = list(_WORD_RE.finditer(text))
+    for first, second in zip(words, words[1:]):
+        gap = text[first.end() : second.start()]
+        if not gap or any(ch not in " \t" for ch in gap):
+            continue
+        prefix, suffix = first.group(0), second.group(0)
+        if not _is_valid_two_word_part(prefix, suffix):
+            continue
+        combined = f"{prefix}{suffix}"
+        if 3 <= len(combined) <= 40 and not _UNIT_VALUE_RE.match(combined):
+            two_word_spans.append((first.start(), second.end()))
+            candidates.append((first.start(), combined))
+
     for match in _TOKEN_RE.finditer(text):
+        start, end = match.start(), match.end()
+        if any(span_start <= start and end <= span_end for span_start, span_end in two_word_spans):
+            continue
         token = match.group(0).strip(".-/")
         if len(token) < 3 or len(token) > 40:
             continue
@@ -76,6 +118,12 @@ def extract_search_terms(text: str, *, limit: int = MAX_SEARCH_TERMS) -> list[st
             continue
         if _UNIT_VALUE_RE.match(token):
             continue
+        candidates.append((start, token))
+
+    candidates.sort(key=lambda item: item[0])
+    terms: list[str] = []
+    seen: set[str] = set()
+    for _, token in candidates:
         key = normalize_term(token)
         if key in seen:
             continue
@@ -88,38 +136,93 @@ def extract_search_terms(text: str, *, limit: int = MAX_SEARCH_TERMS) -> list[st
 
 # --- Ostrzeżenia bezpieczeństwa ----------------------------------------------------------
 
-SAFETY_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        re.compile(r"230\s*v|220\s*v|napięci\w* sieciow|sieci\w* elektryczn|gniazdk", re.I),
-        "Napięcie sieciowe 230 V zagraża życiu. Pracuj tylko przy urządzeniu odłączonym "
-        "od gniazdka.",
+
+@dataclass(frozen=True)
+class _SafetyRule:
+    message: str
+    pattern: re.Pattern[str]
+    conditional_pattern: re.Pattern[str] | None = None
+    exclude_if_present: re.Pattern[str] | None = None
+    unless_also_present: re.Pattern[str] | None = None
+
+    def matches(self, text: str) -> bool:
+        if self.pattern.search(text):
+            return True
+        if self.conditional_pattern and self.conditional_pattern.search(text):
+            excluded = bool(self.exclude_if_present and self.exclude_if_present.search(text))
+            overridden = bool(self.unless_also_present and self.unless_also_present.search(text))
+            return not excluded or overridden
+        return False
+
+
+_MAINS_VOLTAGE_RE = re.compile(
+    r"\b(?:230|220|240|400|110|120)\s*v(?:ac)?\b|napięci\w* sieciow|sieci\w* elektryczn|gniazdk",
+    re.I,
+)
+_LOW_VOLTAGE_CONVERTER_RE = re.compile(
+    r"step-?down|\bbuck\b|\bboost\b|step-?up|\b(?:3[.,]3|5|9|12|15|24)\s*v\b|"
+    r"lm2596|xl4015|mt3608",
+    re.I,
+)
+_CONVERTER_MAINS_OVERRIDE_RE = re.compile(
+    r"\b(?:230|220|240|400|110|120)\s*v(?:ac)?\b|sieciow|gniazdk|\bac\b|wysok\w* napięci",
+    re.I,
+)
+
+SAFETY_RULES: tuple[_SafetyRule, ...] = (
+    _SafetyRule(
+        message=(
+            "Napięcie sieciowe 230 V zagraża życiu. Pracuj tylko przy urządzeniu odłączonym "
+            "od gniazdka."
+        ),
+        pattern=_MAINS_VOLTAGE_RE,
     ),
-    (
-        re.compile(r"zasilacz\w* impulsow|\bsmps\b|\batx\b|zasilacz\w* komputer|ładowark|"
-                   r"przetwornic", re.I),
-        "Zasilacze impulsowe mają po stronie sieciowej kondensator naładowany do ok. 325 V DC, "
-        "także po wyjęciu wtyczki. Rozładuj go przed dotykaniem płytki.",
+    _SafetyRule(
+        message=(
+            "Zasilacze impulsowe mają po stronie sieciowej kondensator naładowany do ok. 325 V DC, "
+            "także po wyjęciu wtyczki. Rozładuj go przed dotykaniem płytki."
+        ),
+        pattern=re.compile(
+            r"zasilacz\w* impulsow|\bsmps\b|\batx\b|zasilacz\w* komputer|ładowark", re.I
+        ),
+        conditional_pattern=re.compile(r"przetwornic", re.I),
+        exclude_if_present=_LOW_VOLTAGE_CONVERTER_RE,
+        unless_also_present=_CONVERTER_MAINS_OVERRIDE_RE,
     ),
-    (
-        re.compile(r"wysokonapięciow|wysokie\w* napięci|lamp\w* błyskow|flesz", re.I),
-        "Kondensatory wysokonapięciowe (np. w lampach błyskowych) mogą długo trzymać groźny "
-        "ładunek. Rozładuj je przez rezystor przed demontażem.",
+    _SafetyRule(
+        message=(
+            "Kondensatory wysokonapięciowe (np. w lampach błyskowych) mogą długo trzymać groźny "
+            "ładunek. Rozładuj je przez rezystor przed demontażem."
+        ),
+        pattern=re.compile(r"wysokonapięciow|wysokie\w* napięci|lamp\w* błyskow|flesz", re.I),
     ),
-    (
-        re.compile(r"li-?ion|li-?po\b|lipo|litowo|18650|ogniw|powerbank", re.I),
-        "Ogniwa Li-ion / Li-Po mogą się zapalić po przebiciu, zgnieceniu lub zwarciu. "
-        "Nie przecinaj ich i nie lutuj bezpośrednio do ogniw.",
+    _SafetyRule(
+        message=(
+            "Ogniwa Li-ion / Li-Po mogą się zapalić po przebiciu, zgnieceniu lub zwarciu. "
+            "Nie przecinaj ich i nie lutuj bezpośrednio do ogniw."
+        ),
+        pattern=re.compile(
+            r"li-?ion|li-?po\b|lipo|litow|lifepo4|\b18650\b|\b21700\b|powerbank", re.I
+        ),
+        conditional_pattern=re.compile(r"ogniw", re.I),
+        exclude_if_present=re.compile(r"peltier|fotowoltaiczn|słoneczn", re.I),
     ),
-    (
-        re.compile(r"mikrofal|magnetron|kineskop|\bcrt\b", re.I),
-        "Mikrofalówki i kineskopy (CRT) zawierają elementy wysokiego napięcia groźne nawet "
-        "po odłączeniu. Nie rozbieraj ich bez doświadczenia.",
+    _SafetyRule(
+        message=(
+            "Mikrofalówki i kineskopy (CRT) zawierają elementy wysokiego napięcia groźne nawet "
+            "po odłączeniu. Nie rozbieraj ich bez doświadczenia."
+        ),
+        pattern=re.compile(r"mikrofal|magnetron|kineskop|\bcrt\b", re.I),
     ),
-    (
-        re.compile(r"duż\w* prąd|wysoki\w* prąd|spawark|akumulator\w* samochod|"
-                   r"akumulator\w* kwasow", re.I),
-        "Duże prądy grożą poparzeniem i pożarem przy zwarciu. Zdejmij biżuterię, "
-        "zabezpiecz zaciski i używaj bezpiecznika.",
+    _SafetyRule(
+        message=(
+            "Duże prądy grożą poparzeniem i pożarem przy zwarciu. Zdejmij biżuterię, "
+            "zabezpiecz zaciski i używaj bezpiecznika."
+        ),
+        pattern=re.compile(
+            r"duż\w* prąd|wysoki\w* prąd|spawark|akumulator\w* samochod|akumulator\w* kwasow",
+            re.I,
+        ),
     ),
 )
 
@@ -127,16 +230,34 @@ SAFETY_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 def detect_safety_warnings(*texts: str | None) -> list[str]:
     """Deterministycznie wykrywa tematy wysokiego ryzyka i zwraca stałe ostrzeżenia."""
     joined = "\n".join(t for t in texts if t)
-    return [message for pattern, message in SAFETY_RULES if pattern.search(joined)]
+    return [rule.message for rule in SAFETY_RULES if rule.matches(joined)]
 
 
 # --- Kontekst z bazy ------------------------------------------------------------------------
 
 
+def _single_line(text: str | None) -> str:
+    """Usuwa znaki nowej linii i zbędne białe znaki z metadanych DB."""
+    return " ".join(text.split()) if text else ""
+
+
+def _sanitize_http_url(url: str | None) -> str | None:
+    """Akceptuje wyłącznie bezpieczne adresy http/https z niepustym hostem i bez znaków sterujących."""
+    if not url:
+        return None
+    cleaned = url.strip()
+    if not cleaned or any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    return cleaned
+
+
 def _truncate(text: str | None, limit: int = MAX_DESCRIPTION_CHARS) -> str | None:
     if not text:
         return None
-    text = " ".join(text.split())
+    text = _single_line(text)
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
@@ -145,7 +266,69 @@ def _trust_label(trust_points: int) -> str:
 
 
 def _component_title(c: ComponentInfo) -> str:
-    return f"{c.part_number} — {c.name}" if c.name and c.name != c.part_number else c.part_number
+    part_number = _single_line(c.part_number)
+    name = _single_line(c.name)
+    return f"{part_number} — {name}" if name and name != part_number else part_number
+
+
+def _format_inventory_project(
+    proj: BuildableProjectInfo, *, section_header: str | None = None
+) -> tuple[str, SourceRef]:
+    title = _single_line(proj.title)
+    lines = [section_header] if section_header else []
+    lines.append(f"[Instrukcja #{proj.instruction_id}] {title}")
+    if excerpt := _truncate(proj.content):
+        lines.append(f"Opis: {excerpt}")
+    if proj.missing_components:
+        missing_parts: list[str] = []
+        for mc in proj.missing_components:
+            mc_pn = _single_line(mc.part_number)
+            mc_name = _truncate(mc.name, 80)
+            mc_label = f"{mc_pn} — {mc_name}" if mc_name and mc_name != mc_pn else mc_pn
+            part_str = (
+                f"{mc_label}: brakuje {mc.missing_qty} "
+                f"(masz {mc.owned_qty}/{mc.required_qty})"
+            )
+            extras: list[str] = []
+            if mc.public_holders_count > 0:
+                extras.append(f"publiczni posiadacze: {mc.public_holders_count}")
+            if mc.active_listings_count > 0:
+                extras.append(f"aktywne ogłoszenia: {mc.active_listings_count}")
+            if extras:
+                part_str += f" [{', '.join(extras)}]"
+            missing_parts.append(part_str)
+        lines.append("Brakujące części: " + "; ".join(missing_parts))
+    return (
+        "\n".join(lines),
+        SourceRef(type="instruction", id=proj.instruction_id, title=title, url=None),
+    )
+
+
+def _append_inventory_entries(
+    entries: list[tuple[str, SourceRef | None]], inventory: UserInventorySummary
+) -> None:
+    if inventory.items:
+        item_lines = ["[Zapas użytkownika]"]
+        for item in inventory.items:
+            pn = _single_line(item.part_number)
+            name = _truncate(item.name, 120) or ""
+            label = f"{pn} — {name}" if name and name != pn else pn
+            line = f"- {label} x{item.quantity}"
+            if from_dev := _truncate(item.from_device, 80):
+                line += f" (z: {from_dev})"
+            item_lines.append(line)
+        entries.append(("\n".join(item_lines), None))
+
+    for section_header, projects in (
+        ("[Projekty wykonalne w 100%]", inventory.buildable_100),
+        ("[Projekty z brakiem 1–2 części]", inventory.almost_buildable),
+    ):
+        for idx, proj in enumerate(projects):
+            entries.append(
+                _format_inventory_project(
+                    proj, section_header=section_header if idx == 0 else None
+                )
+            )
 
 
 class KnowledgeContext(BaseModel):
@@ -154,86 +337,133 @@ class KnowledgeContext(BaseModel):
     components: list[ComponentInfo] = Field(default_factory=list)
     devices: list[DeviceInfo] = Field(default_factory=list)
     instructions: list[InstructionInfo] = Field(default_factory=list)
+    inventory: UserInventorySummary | None = None
 
     @property
     def is_empty(self) -> bool:
-        return not (self.components or self.devices or self.instructions)
+        has_inventory = bool(
+            self.inventory
+            and (
+                self.inventory.items
+                or self.inventory.buildable_100
+                or self.inventory.almost_buildable
+            )
+        )
+        return not (self.components or self.devices or self.instructions or has_inventory)
 
-    def to_prompt_text(self) -> str | None:
-        """Tekst bloku danych referencyjnych (z obcięciem do MAX_CONTEXT_CHARS)."""
+    def build_prompt_and_sources(self) -> tuple[str | None, list[SourceRef]]:
+        """Buduje tekst kontekstu (<= MAX_CONTEXT_CHARS) i dokładnie odpowiadające mu źródła."""
         if self.is_empty:
-            return None
-        blocks: list[str] = []
+            return None, []
+
+        entries: list[tuple[str, SourceRef | None]] = []
         for c in self.components:
-            lines = [f"[Komponent #{c.id}] {_component_title(c)}"]
-            meta = [f"producent: {c.manufacturer}" if c.manufacturer else None,
-                    f"kategoria: {c.category}" if c.category else None,
-                    _trust_label(c.trust_points)]
+            title = _component_title(c)
+            lines = [f"[Komponent #{c.id}] {title}"]
+            meta = [
+                f"producent: {_single_line(c.manufacturer)}" if _single_line(c.manufacturer) else None,
+                f"kategoria: {_single_line(c.category)}" if _single_line(c.category) else None,
+                _trust_label(c.trust_points),
+            ]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(c.description):
                 lines.append(f"Opis: {desc}")
-            if c.manufacturer_doc_url:
-                lines.append(f"Dokumentacja producenta: {c.manufacturer_doc_url}")
-            if c.alldatasheet_url:
-                lines.append(f"AllDatasheet (podgląd): {c.alldatasheet_url}")
-            blocks.append("\n".join(lines))
+            doc_url = _sanitize_http_url(c.manufacturer_doc_url)
+            ads_url = _sanitize_http_url(c.alldatasheet_url)
+            if doc_url:
+                lines.append(f"Dokumentacja producenta: {doc_url}")
+            if ads_url:
+                lines.append(f"AllDatasheet (podgląd): {ads_url}")
+            entries.append(
+                (
+                    "\n".join(lines),
+                    SourceRef(type="component", id=c.id, title=title, url=doc_url or ads_url),
+                )
+            )
+
         for d in self.devices:
-            lines = [f"[Urządzenie #{d.id}] {d.manufacturer} {d.model}"]
-            meta = [f"nazwy handlowe: {', '.join(d.trade_names)}" if d.trade_names else None,
-                    f"kategoria: {d.category}" if d.category else None,
-                    _trust_label(d.trust_points)]
+            title = _single_line(f"{d.manufacturer} {d.model}")
+            lines = [f"[Urządzenie #{d.id}] {title}"]
+            trade_names = ", ".join(
+                clean for t in d.trade_names if (clean := _single_line(t))
+            )
+            meta = [
+                f"nazwy handlowe: {trade_names}" if trade_names else None,
+                f"kategoria: {_single_line(d.category)}" if _single_line(d.category) else None,
+                _trust_label(d.trust_points),
+            ]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(d.description):
                 lines.append(f"Opis: {desc}")
-            if d.manufacturer_doc_url:
-                lines.append(f"Dokumentacja producenta: {d.manufacturer_doc_url}")
+            doc_url = _sanitize_http_url(d.manufacturer_doc_url)
+            if doc_url:
+                lines.append(f"Dokumentacja producenta: {doc_url}")
             if d.components:
                 listed = ", ".join(
-                    f"{dc.component.part_number} (#{dc.component.id}) x{dc.quantity}"
+                    f"{_single_line(dc.component.part_number)} (#{dc.component.id}) x{dc.quantity}"
                     for dc in d.components[:MAX_DEVICE_COMPONENTS_LISTED]
                 )
                 more = len(d.components) - MAX_DEVICE_COMPONENTS_LISTED
                 if more > 0:
                     listed += f" i {more} innych"
                 lines.append(f"Znane podzespoły w bazie: {listed}")
-            blocks.append("\n".join(lines))
+            entries.append(
+                (
+                    "\n".join(lines),
+                    SourceRef(type="device", id=d.id, title=title, url=doc_url),
+                )
+            )
+
         for i in self.instructions:
-            lines = [f"[Instrukcja #{i.id}] {i.title}"]
+            title = _single_line(i.title)
+            lines = [f"[Instrukcja #{i.id}] {title}"]
             if i.component_ids:
                 lines.append(
                     "Wymagane komponenty (id): " + ", ".join(str(x) for x in i.component_ids)
                 )
             if excerpt := _truncate(i.content):
                 lines.append(f"Fragment: {excerpt}")
-            blocks.append("\n".join(lines))
+            entries.append(
+                ("\n".join(lines), SourceRef(type="instruction", id=i.id, title=title))
+            )
 
-        text = "\n\n".join(blocks)
-        if len(text) > MAX_CONTEXT_CHARS:
-            text = text[: MAX_CONTEXT_CHARS - 1].rstrip() + "…"
+        if self.inventory is not None:
+            _append_inventory_entries(entries, self.inventory)
+
+        kept_blocks: list[str] = []
+        kept_sources: list[SourceRef] = []
+        seen_sources: set[tuple[str, int]] = set()
+        used_chars = 0
+        for block, source in entries:
+            sep_len = 2 if kept_blocks else 0
+            if used_chars + sep_len + len(block) <= MAX_CONTEXT_CHARS:
+                kept_blocks.append(block)
+                if source is not None:
+                    key = (source.type, source.id)
+                    if key not in seen_sources:
+                        seen_sources.add(key)
+                        kept_sources.append(source)
+                used_chars += sep_len + len(block)
+                continue
+            if not kept_blocks:
+                kept_blocks.append(block[: MAX_CONTEXT_CHARS - 1].rstrip() + "…")
+                if source is not None:
+                    key = (source.type, source.id)
+                    if key not in seen_sources:
+                        seen_sources.add(key)
+                        kept_sources.append(source)
+            break
+
+        return "\n\n".join(kept_blocks), kept_sources
+
+    def to_prompt_text(self) -> str | None:
+        """Tekst bloku danych referencyjnych (z obcięciem do MAX_CONTEXT_CHARS)."""
+        text, _ = self.build_prompt_and_sources()
         return text
 
     def to_sources(self) -> list[SourceRef]:
-        sources = [
-            SourceRef(
-                type="component",
-                id=c.id,
-                title=_component_title(c),
-                url=c.manufacturer_doc_url or c.alldatasheet_url,
-            )
-            for c in self.components
-        ]
-        sources += [
-            SourceRef(
-                type="device",
-                id=d.id,
-                title=f"{d.manufacturer} {d.model}",
-                url=d.manufacturer_doc_url,
-            )
-            for d in self.devices
-        ]
-        sources += [
-            SourceRef(type="instruction", id=i.id, title=i.title) for i in self.instructions
-        ]
+        """Lista źródeł odpowiadająca wyłącznie rekordom mieszczącym się w budżecie kontekstu."""
+        _, sources = self.build_prompt_and_sources()
         return sources
 
 
@@ -264,6 +494,14 @@ class AssistantService:
         self._knowledge = knowledge
 
     @property
+    def settings(self) -> AssistantSettings:
+        return self._settings
+
+    @property
+    def knowledge(self) -> AssistantKnowledgeLookup | None:
+        return self._knowledge
+
+    @property
     def is_ready(self) -> bool:
         return self._settings.is_ready and self._provider is not None
 
@@ -279,56 +517,116 @@ class AssistantService:
             max_question_chars=self._settings.assistant_max_question_chars,
         )
 
-    async def lookup(self, request: AskRequest, history: Sequence[ChatTurn]) -> KnowledgeContext:
+    async def lookup(
+        self,
+        request: AskRequest,
+        history: Sequence[ChatTurn],
+        *,
+        user_id: int | None = None,
+    ) -> KnowledgeContext:
         """Pre-lookup w bazie. Awaria bazy nie blokuje odpowiedzi: wtedy brak kontekstu."""
         if self._knowledge is None:
             return KnowledgeContext()
         try:
-            return await self._lookup(request, history)
+            return await self._lookup(request, history, user_id=user_id)
         except Exception:
             logger.exception("Pre-lookup asystenta w bazie nie powiódł się.")
             return KnowledgeContext()
 
-    async def _lookup(self, request: AskRequest, history: Sequence[ChatTurn]) -> KnowledgeContext:
+    async def _lookup(
+        self,
+        request: AskRequest,
+        history: Sequence[ChatTurn],
+        *,
+        user_id: int | None = None,
+    ) -> KnowledgeContext:
         assert self._knowledge is not None
         kb = self._knowledge
-        components: list[ComponentInfo] = []
-        devices: list[DeviceInfo] = []
 
-        if request.component_id is not None:
-            if found := await kb.get_component(request.component_id):
-                components.append(found)
-        if request.device_id is not None:
-            if found_device := await kb.get_device(request.device_id):
-                devices.append(found_device)
-
-        # Terminy z pytania, a w drugiej kolejności z ostatniego pytania w historii
-        # (pytania typu "a do czego go użyć?" odnoszą się do poprzedniej wymiany).
+        # Priorytet dla bieżącego pytania; ostatnie pytanie z historii tylko w uzupełnieniu.
+        question_terms = extract_search_terms(request.question)
         last_user = next((t.content for t in reversed(history) if t.role == "user"), "")
-        search_text = f"{request.question}\n{last_user}"
-        terms = extract_search_terms(search_text)
-        if terms:
-            components += await kb.search_components(terms, MAX_COMPONENTS)
-        devices += await kb.search_devices(terms, MAX_DEVICES, text=search_text)
+        history_terms = extract_search_terms(last_user) if last_user else []
 
-        components = _unique_by_id(components)[:MAX_COMPONENTS]
-        devices = _unique_by_id(devices)[:MAX_DEVICES]
+        tasks: list[tuple[str, Awaitable[Any]]] = []
+        if request.component_id is not None:
+            tasks.append(("explicit_component", kb.get_component(request.component_id)))
+        if request.device_id is not None:
+            tasks.append(("explicit_device", kb.get_device(request.device_id)))
+        if question_terms:
+            tasks.append(
+                ("question_components", kb.search_components(question_terms, MAX_COMPONENTS))
+            )
+        tasks.append(
+            ("question_devices", kb.search_devices(question_terms, MAX_DEVICES, text=request.question))
+        )
+        if last_user:
+            if history_terms:
+                tasks.append(
+                    ("history_components", kb.search_components(history_terms, MAX_COMPONENTS))
+                )
+            tasks.append(
+                ("history_devices", kb.search_devices(history_terms, MAX_DEVICES, text=last_user))
+            )
+        if (
+            request.include_inventory
+            and user_id is not None
+            and isinstance(kb, InventoryKnowledgeLookup)
+        ):
+            tasks.append(("user_inventory", kb.get_user_inventory_summary(user_id)))
+
+        results = await asyncio.gather(*(coro for _, coro in tasks), return_exceptions=True)
+
+        buckets: dict[str, Any] = {}
+        for (label, _), result in zip(tasks, results, strict=True):
+            if isinstance(result, BaseException):
+                logger.warning(
+                    "Zapytanie pre-lookup (%s) nie powiodło się: %s",
+                    label,
+                    result,
+                    exc_info=result,
+                )
+                continue
+            buckets[label] = result
+
+        raw_components: list[ComponentInfo] = []
+        if explicit_c := buckets.get("explicit_component"):
+            raw_components.append(explicit_c)
+        raw_components.extend(buckets.get("question_components") or ())
+        raw_components.extend(buckets.get("history_components") or ())
+        components = _unique_by_id(raw_components)[:MAX_COMPONENTS]
+
+        raw_devices: list[DeviceInfo] = []
+        if explicit_d := buckets.get("explicit_device"):
+            raw_devices.append(explicit_d)
+        raw_devices.extend(buckets.get("question_devices") or ())
+        raw_devices.extend(buckets.get("history_devices") or ())
+        devices = _unique_by_id(raw_devices)[:MAX_DEVICES]
 
         component_ids = [c.id for c in components]
         for d in devices:
-            component_ids += [dc.component.id for dc in d.components]
+            component_ids.extend(dc.component.id for dc in d.components)
+
         instructions: list[InstructionInfo] = []
         if component_ids:
             unique_ids = list(dict.fromkeys(component_ids))
-            instructions = await kb.find_instructions(unique_ids, MAX_INSTRUCTIONS)
+            try:
+                instructions = await kb.find_instructions(unique_ids, MAX_INSTRUCTIONS)
+            except Exception as exc:
+                logger.warning(
+                    "Zapytanie pre-lookup (find_instructions) nie powiodło się: %s",
+                    exc,
+                    exc_info=exc,
+                )
 
         return KnowledgeContext(
             components=components,
             devices=devices,
             instructions=_unique_by_id(instructions)[:MAX_INSTRUCTIONS],
+            inventory=buckets.get("user_inventory"),
         )
 
-    async def ask(self, request: AskRequest) -> AskResponse:
+    async def ask(self, request: AskRequest, *, user_id: int | None = None) -> AskResponse:
         """Odpowiada na pytanie. Wyjątki LLM (ai/base.py) przechodzą wyżej do routera."""
         if not self.is_ready or self._provider is None:
             raise AssistantDisabledError("Asystent AI jest wyłączony na tym serwerze.")
@@ -342,18 +640,30 @@ class AssistantService:
             max_turns=self._settings.assistant_max_history_turns,
             max_chars=self._settings.assistant_max_history_chars,
         )
-        context = await self.lookup(request, history)
-        reference_text = context.to_prompt_text()
+        last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
+        context = await self.lookup(request, history, user_id=user_id)
+        reference_text, sources = context.build_prompt_and_sources()
 
         messages = build_messages(
             request.question, history=history, reference_context=reference_text
         )
         result = await self._provider.complete(messages)
+        logger.info(
+            "Odpowiedź LLM: model=%s finish_reason=%s prompt_tokens=%s "
+            "completion_tokens=%s total_tokens=%s",
+            result.model,
+            result.finish_reason,
+            result.usage.prompt_tokens,
+            result.usage.completion_tokens,
+            result.usage.total_tokens,
+        )
 
         return AskResponse(
             answer=result.answer,
-            sources=context.to_sources(),
-            warnings=detect_safety_warnings(request.question, reference_text, result.answer),
+            sources=sources,
+            warnings=detect_safety_warnings(
+                request.question, last_user, reference_text, result.answer
+            ),
             model=result.model,
         )
 
@@ -366,8 +676,8 @@ def create_assistant_service(
 ) -> AssistantService:
     """Tworzy serwis asystenta raz na proces (w `lifespan` FastAPI).
 
-    Gdy moduł jest wyłączony albo brakuje klucza API, provider nie powstaje, a serwis
-    zgłasza `enabled=false` i odrzuca pytania; reszta backendu działa bez zmian.
+    Gdy moduł jest wyłączony albo brakuje klucza API (dla chmury), provider nie powstaje,
+    a serwis zgłasza `enabled=false` i odrzuca pytania; reszta backendu działa bez zmian.
     Zamknięcie: `await service.aclose()` przy wyłączaniu aplikacji.
     """
     provider: LLMProvider | None = None

@@ -31,7 +31,10 @@ class FallbackVLMProvider:
     ) -> VLMScanResult:
         """Próbuje analizy na providerze głównym, a przy błędzie VLM przełącza na zapasowy."""
         try:
-            return await self._primary.analyze_image(image_bytes, scan_type)
+            result = await self._primary.analyze_image(image_bytes, scan_type)
+            if result.model_used is None and self._primary_model:
+                return result.model_copy(update={"model_used": self._primary_model})
+            return result
         except VLMProviderError as exc:
             logger.warning(
                 "Główny provider VLM (%s) zawiódł (%s: %s); przełączanie na fallback (%s).",
@@ -40,7 +43,10 @@ class FallbackVLMProvider:
                 exc,
                 self._fallback_model or type(self._fallback).__name__,
             )
-            return await self._fallback.analyze_image(image_bytes, scan_type)
+            result = await self._fallback.analyze_image(image_bytes, scan_type)
+            if result.model_used is None and self._fallback_model:
+                return result.model_copy(update={"model_used": self._fallback_model})
+            return result
 
     async def aclose(self) -> None:
         """Zamyka oba providery, gwarantując zamknięcie drugiego nawet przy błędzie pierwszego."""

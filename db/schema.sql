@@ -23,6 +23,8 @@ CREATE TABLE components (
     description          TEXT          NULL,
     manufacturer_doc_url VARCHAR(2048) NULL,
     alldatasheet_url     VARCHAR(2048) NULL,
+    source               VARCHAR(50)   NOT NULL DEFAULT 'user',
+    source_url           VARCHAR(2048) NULL,
     trust_points         INT UNSIGNED  NOT NULL DEFAULT 0,
     created_by           BIGINT UNSIGNED NOT NULL,
     created_at           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

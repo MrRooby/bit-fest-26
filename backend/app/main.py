@@ -10,6 +10,14 @@ from fastapi.responses import JSONResponse, Response
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine
+from app.modules.assistant.config import AssistantSettings
+from app.modules.assistant.knowledge import AssistantKnowledgeLookup
+from app.modules.assistant.router import (
+    router as assistant_router,
+    setup_assistant,
+    shutdown_assistant,
+)
+from app.modules.assistant.service import AssistantService
 from app.modules.catalog.router import router as catalog_router
 from app.modules.forum.router import router as forum_router
 from app.modules.identification.ai.base import IdentificationProvider
@@ -54,19 +62,35 @@ def create_app(
     settings: IdentificationSettings | None = None,
     provider: IdentificationProvider | None = None,
     catalog: CatalogLookup | None = None,
+    assistant_settings: AssistantSettings | None = None,
+    assistant_knowledge: AssistantKnowledgeLookup | None = None,
+    assistant_service: AssistantService | None = None,
 ) -> FastAPI:
-    """Tworzy skonfigurowaną instancję FastAPI z podpiętym modułem identyfikacji."""
+    """Tworzy skonfigurowaną instancję FastAPI z podpiętymi modułami AI."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        setup_identification(app, settings=settings, provider=provider, catalog=catalog)
-        await start_price_job(app)
         try:
+            setup_identification(app, settings=settings, provider=provider, catalog=catalog)
+            setup_assistant(
+                app,
+                settings=assistant_settings,
+                knowledge=assistant_knowledge,
+                service=assistant_service,
+            )
+            await start_price_job(app)
             yield
         finally:
-            await stop_price_job(app)
-            await shutdown_identification(app)
-            await dispose_engine()
+            try:
+                await stop_price_job(app)
+            finally:
+                try:
+                    await shutdown_identification(app)
+                finally:
+                    try:
+                        await shutdown_assistant(app)
+                    finally:
+                        await dispose_engine()
 
     application = FastAPI(
         title="Elektroświadomość API",
@@ -78,7 +102,7 @@ def create_app(
     async def _validation_exception_handler(
         request: Request, exc: RequestValidationError
     ) -> Response:
-        if request.url.path.startswith("/api/identification"):
+        if request.url.path.startswith(("/api/identification", "/api/assistant")):
             payload = IdentificationErrorResponse(
                 error="validation_error",
                 message="Nieprawidłowe dane żądania.",
@@ -90,6 +114,7 @@ def create_app(
         return await request_validation_exception_handler(request, exc)
 
     application.include_router(identification_router)
+    application.include_router(assistant_router)
     for module_router in MODULE_ROUTERS:
         application.include_router(module_router)
 

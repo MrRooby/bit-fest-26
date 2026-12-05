@@ -9,7 +9,7 @@ Plan wdrożenia opcjonalnego modułu **tekstowego asystenta Q&A (LLM)** dla apli
 Moduł umożliwia użytkownikowi zadawanie pytań tekstowych o:
 - komponenty elektroniczne (zastosowanie, typowe zamienniki, interpretacja oznaczeń, sprawdzanie dokumentacji),
 - urządzenia (co wartościowego można z nich odzyskać, na co uważać przy rozbiórce),
-- dopasowanie do własnego zapasu i instrukcji craftowania znajdujących się w bazie Elektroświadomości.
+- dopasowanie do własnego zapasu i instrukcji craftowania znajdujących się w bazie Elektroświadomości, w tym **proponowanie projektów DIY z dostępnych części użytkownika** (instrukcje wykonalne w 100%, projekty z brakiem 1–2 elementów oraz propozycje zamienników i adaptacji).
 
 ### Zasady architektoniczne (zgodne z `PLAN.md` i `DB.md`)
 - **Pełna niezależność od VLM:** osobny moduł `backend/app/modules/assistant/` (nie dotyka `identification/`).
@@ -28,27 +28,33 @@ NVIDIA NIM udostępnia standardowy endpoint **OpenAI-compatible**:
 - Dzięki wspólnemu formatowi OpenAI-compatible przełączenie dostawcy (NVIDIA NIM / lokalna Ollama / OpenRouter) sprowadza się do zmiany 3 zmiennych w `.env`.
 
 ### Wymagana obsługa specyfiki modeli NVIDIA NIM
-- Czyszczenie ewentualnych bloków `<think>...</think>` zanim odpowiedź trafi do użytkownika końcowego.
+- Czyszczenie ewentualnych bloków `<think>...</think>` zanim odpowiedź trafi do użytkownika końcowego oraz przełącznik `LLM_ENABLE_THINKING=false` (`chat_template_kwargs.enable_thinking`).
 - Jawna obsługa typowych kodów błędów NIM:
-  - `429 Too Many Requests` -> mapowanie na `503 ai_busy` z przekazaniem `Retry-After`,
-  - `410 Gone` (wycofany model w katalogu NIM) -> czytelny błąd `502 ai_upstream_error` + log dla administratora,
-  - błędy `5xx` -> `502 ai_upstream_error`,
-  - przekroczenie timeoutu -> `504 ai_timeout`.
-- Ochrona równoległości przez `asyncio.Semaphore(llm_max_concurrency)` z limitem czasu oczekiwania `llm_queue_timeout_seconds` (wzorem `vlm_provider.py`).
+  - `429 Too Many Requests` -> mapowanie na `503 assistant_busy` z przekazaniem `Retry-After`,
+  - `410 Gone` (wycofany model w katalogu NIM) -> czytelny błąd `502 assistant_upstream_error` + log dla administratora,
+  - błędy `5xx` -> `502 assistant_upstream_error`,
+  - przekroczenie timeoutu -> `504 assistant_timeout`.
+- Ochrona równoległości przez `asyncio.Semaphore(llm_max_concurrency)` z limitem czasu oczekiwania `llm_queue_timeout_seconds` (wzorem `vlm_provider.py`) oraz lokalny rate limiter per-IP (`ASSISTANT_RATE_LIMIT_PER_MINUTE=30` -> `429 rate_limited`).
 
 ### Zmienne środowiskowe (`.env`)
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `ASSISTANT_ENABLED` | `false` | Główny wyłącznik modułu LLM Q&A. |
+| `DATABASE_URL` | `None` | Opcjonalny URL MariaDB dla kontekstu z bazy (brak = odpowiedzi z wiedzy ogólnej). |
 | `LLM_PROVIDER` | `openai_compatible` | Typ klienta. |
 | `LLM_BASE_URL` | `https://integrate.api.nvidia.com/v1` | Endpoint OpenAI-compatible (NVIDIA NIM lub lokalna Ollama). |
-| `LLM_API_KEY` | `""` | Klucz API NVIDIA NIM (wymagany tylko gdy `ASSISTANT_ENABLED=true`). |
-| `LLM_MODEL` | *(do wyboru z katalogu NIM)* | Identyfikator modelu tekstowego na NIM. |
+| `LLM_API_KEY` | `""` | Klucz API NVIDIA NIM (wymagany w trybie chmurowym gdy `ASSISTANT_ENABLED=true`; trzymać osobno od `VLM_API_KEY`). |
+| `LLM_MODEL` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | Identyfikator modelu tekstowego na NIM. |
 | `LLM_TIMEOUT_SECONDS` | `45.0` | Timeout pojedynczego zapytania do LLM. |
 | `LLM_MAX_CONCURRENCY` | `2` | Limit równoległych wywołań z backendu. |
 | `LLM_QUEUE_TIMEOUT_SECONDS` | `15.0` | Maksymalny czas oczekiwania na semafor przed `503`. |
 | `LLM_TEMPERATURE` | `0.2` | Niska temperatura dla rzeczowych odpowiedzi technicznych. |
 | `LLM_MAX_TOKENS` | `1200` | Limit długości odpowiedzi. |
+| `LLM_ENABLE_THINKING` | `false` | Przełącznik trybu `thinking` modeli NIM (`false` / `true` / `none`). |
+| `ASSISTANT_MAX_QUESTION_CHARS` | `1000` | Limit długości pytania użytkownika. |
+| `ASSISTANT_MAX_HISTORY_TURNS` | `6` | Maksymalna liczba ostatnich wiadomości historii wysyłanych do LLM. |
+| `ASSISTANT_MAX_HISTORY_CHARS` | `4000` | Limit znaków historii wysyłanej do LLM. |
+| `ASSISTANT_RATE_LIMIT_PER_MINUTE` | `30` | Limit zapytań `POST /api/assistant/ask` na minutę per IP (`0` wyłącza). |
 
 ---
 
@@ -57,16 +63,18 @@ NVIDIA NIM udostępnia standardowy endpoint **OpenAI-compatible**:
 ```text
 backend/app/modules/assistant/
 ├── __init__.py
-├── config.py          # AssistantSettings (pydantic-settings)
-├── schemas.py         # AskRequest, AskResponse, SourceRef, StatusResponse
-├── knowledge.py       # Protocol AssistantKnowledgeLookup + fake do testów + impl. MariaDB
-├── service.py         # Orkiestracja: walidacja -> lookup kontekstu -> LLM -> źródła/ostrzeżenia
-├── router.py          # GET /api/assistant/status, POST /api/assistant/ask
+├── config.py             # AssistantSettings (pydantic-settings)
+├── errors.py             # Mapowanie wyjątków domenowych na kontrakt HTTP
+├── schemas.py            # AskRequest, AskResponse, SourceRef, StatusResponse
+├── knowledge.py          # Protocol AssistantKnowledgeLookup, InventoryKnowledgeLookup + InMemoryKnowledgeLookup
+├── mariadb_knowledge.py  # MariaDBKnowledgeLookup (aiomysql, tylko odczyt, SET NAMES utf8mb4_unicode_ci)
+├── service.py            # Orkiestracja: walidacja -> lookup kontekstu -> LLM -> źródła/ostrzeżenia
+├── router.py             # GET /api/assistant/status, POST /api/assistant/ask, rate limit, X-User
 └── ai/
     ├── __init__.py
-    ├── base.py        # Protocol LLMProvider + wyjątki domenowe
-    ├── prompts.py     # Prompt systemowy PL, zasady bezpieczeństwa i anty-halucynacyjne
-    └── llm_provider.py# Klient OpenAI-compatible na współdzielonym httpx.AsyncClient
+    ├── base.py           # Protocol LLMProvider + wyjątki domenowe
+    ├── prompts.py        # Prompt systemowy PL, zasady bezpieczeństwa i anty-halucynacyjne
+    └── llm_provider.py   # Klient OpenAI-compatible na współdzielonym httpx.AsyncClient
 ```
 
 Dodatkowo:
@@ -77,11 +85,24 @@ Dodatkowo:
 
 ## 4. Integracja z MariaDB (tylko odczyt z `DB.md`)
 
-Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLookup`), bez własnych tabel i bez surowego SQL od modelu:
-- **`components`** (`WHERE deleted_at IS NULL`) — wyszukiwanie po `part_number`, `name`, `category`; pobieranie `manufacturer_doc_url` oraz `alldatasheet_url`.
-- **`devices` + `device_trade_names` + `device_components`** (`WHERE deleted_at IS NULL`) — wyszukiwanie urządzeń i znanych podzespołów w środku.
+Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLookup` i `InventoryKnowledgeLookup` zaimplementowanych w `MariaDBKnowledgeLookup` w `mariadb_knowledge.py` na `aiomysql` z `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci`), bez własnych tabel i bez surowego SQL od modelu:
+- **`components`** (`WHERE deleted_at IS NULL`) — wyszukiwanie po `part_number`, `name`, `category`; pobieranie `manufacturer_doc_url`, `alldatasheet_url` oraz `trust_points` (ranga zaufania z `app.core.trust`).
+- **`devices` + `device_trade_names` + `device_components`** (`WHERE deleted_at IS NULL`) — wyszukiwanie urządzeń i znanych podzespołów w środku (z `trust_points`).
 - **`instructions` + `instruction_components`** (`WHERE deleted_at IS NULL`) — podpowiadanie instrukcji craftowania powiązanych z elementami.
-- **`inventory_items`** (opcjonalnie) — odczyt zapasu **wyłącznie zalogowanego użytkownika**, gdzie `user_id` pochodzi z uwierzytelnionej sesji/JWT (nigdy z treści pytania użytkownika ani z parametru wygenerowanego przez model).
+- **`inventory_items`** (opcjonalnie, przy `include_inventory=true`) — odczyt zapasu **wyłącznie bieżącego użytkownika**, gdzie `user_id` na MVP rozwiązywany jest na podstawie nagłówka `X-User` (`users.username`), a po scaleniu `FARTEK-API` do `master` może korzystać ze wspólnej zależności FastAPI `CurrentUser` / `OptionalUser` w `app.core.deps` (nigdy z treści pytania użytkownika ani z parametru wygenerowanego przez model).
+
+### Proponowanie projektów DIY z dostępnych części użytkownika (Priorytet #1)
+
+Kluczowa funkcja asystenta łącząca **deterministyczne dopasowanie SQL** z **rozumowaniem LLM** (bez halucynowania stanu magazynu przez model) — zaimplementowana w `MariaDBKnowledgeLookup` (`InventoryKnowledgeLookup`) oraz `KnowledgeContext`:
+1. **Rozwinięcie zapasu użytkownika (SQL w `mariadb_knowledge.py`, docelowo opcjonalne reużycie `inventory/stock.py`):**
+   - Pobierane są pozycje `inventory_items` dla `user_id` rozwiązanego z `X-User` (docelowo `CurrentUser` / `OptionalUser` w `app.core.deps`), z poszanowaniem prywatnych wpisów innych użytkowników (`is_public = FALSE` niewidoczne dla innych).
+   - Urządzenia znajdujące się w zapasie użytkownika rozwijane są przez `device_components`. Po scaleniu `FARTEK-API` do `master` zapytania można opcjonalnie ujednolicić z gotowym modułem `backend/app/modules/inventory/stock.py` (`USER_STOCK_CTE`, `REQUIREMENTS_CTE`, `user_stock()`, `public_holders()`).
+2. **Dopasowanie do instrukcji z bazy (`instructions` + `instruction_components`):**
+   - **Wykonalne w 100%:** wszystkie wymagane komponenty znajdują się w zapasie (lub w posiadanych urządzeniach do rozbiórki).
+   - **Prawie wykonalne (brak 1–2 elementów):** lista brakujących części wraz z liczbą publicznych posiadaczy (`is_public = TRUE`) i aktywnych ogłoszeń (`listings` typu `give`/`sell`/`trade`), lub wskazaniem zamienników.
+3. **Warstwa LLM:**
+   - Tłumaczy, jak zaadaptować instrukcję przy drobnych brakach (np. bezpieczne zamienniki o zbliżonych parametrach), wskazuje priorytet kroków i ostrzeżenia bezpieczeństwa (wysokie napięcie, kondensatory, Li-Ion).
+   - Jeśli w bazie brak gotowej instrukcji dla danej kombinacji części, proponuje **dodatkowe pomysły DIY**, wyraźnie odróżniając instrukcje potwierdzone w bazie Elektroświadomości (`sources`) od autorskich propozycji modelu.
 
 ---
 
@@ -91,13 +112,13 @@ Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLo
 1. **`GET /api/assistant/status`**
    - Zwraca `{"enabled": bool, "provider_type": "cloud" | "local", "max_question_chars": int}`.
 2. **`POST /api/assistant/ask`**
-   - Wejście: `question` (walidacja długości), opcjonalnie `component_id` / `device_id` (kontekst z bieżącego ekranu aplikacji) oraz opcjonalnie ograniczona lista ostatnich wiadomości `history`.
+   - Wejście: `question` (walidacja długości), opcjonalnie `component_id` / `device_id` (kontekst z bieżącego ekranu aplikacji), `include_inventory: bool = False` (wraz z nagłówkiem `X-User`) oraz ograniczona lista ostatnich wiadomości `history`.
    - Wyjście:
      - `answer` (czytelna odpowiedź po polsku, oczyszczona z `<think>`),
      - `sources` (lista rekordów z bazy Elektroświadomości użytych w odpowiedzi: `type`, `id`, `title`, `url`),
-     - `warnings` (deterministycznie i/lub kontekstowo wykrywane ostrzeżenia bezpieczeństwa),
+     - `warnings` (deterministycznie wykrywane ostrzeżenia bezpieczeństwa),
      - `model` (użyty model).
-   - Błędy (`{"error": ..., "message": ...}`): `422` (`validation_error`), `503` (`assistant_disabled` / `assistant_busy` z `Retry-After`), `502` (`assistant_upstream_error`), `504` (`assistant_timeout`).
+   - Błędy (`{"error": ..., "message": ...}`): `401` (`unauthorized` przy `include_inventory: true` bez `X-User`), `404` (`user_not_found` dla nieznanego nicku), `422` (`validation_error`), `429` (`rate_limited` z `Retry-After`, limit `ASSISTANT_RATE_LIMIT_PER_MINUTE=30`), `503` (`assistant_disabled` / `assistant_busy` z `Retry-After`), `502` (`assistant_upstream_error`), `504` (`assistant_timeout`).
 
 ### Reguły bezpieczeństwa i wiarygodności
 - **Rozróżnienie źródeł:** prompt wymusza wyraźne oddzielenie danych z bazy Elektroświadomości od ogólnej wiedzy modelu oraz zakaz zmyślania dokładnych parametrów katalogowych i adresów URL.
@@ -106,14 +127,15 @@ Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLo
 
 ---
 
-## 6. Etapy wdrożenia
+## 6. Etapy wdrożenia i stan na `kamil_ai`
 
-| Etap | Zakres | Warunek ukończenia |
+| Etap | Zakres | Status na `kamil_ai` |
 |---|---|---|
-| **Etap 1 — Rdzeń LLM + CLI + testy jednostkowe** | `config.py`, `schemas.py`, `ai/base.py`, `ai/prompts.py`, `ai/llm_provider.py`, `scripts/eval_llm.py`, testy na `httpx.MockTransport`. | Wszystkie testy przechodzą na mockach; `eval_llm.py` działa na prawdziwym kluczu NVIDIA NIM. |
-| **Etap 2 — Warstwa serwisowa i endpointy API** | `knowledge.py` (`Protocol` + fake), `service.py` (ekstrakcja słów kluczowych/MPN + ostrzeżenia bezpieczeństwa), `router.py` (`/status`, `/ask`), testy API `TestClient`. | Endpointy działają w `/docs`, wyłączony moduł zwraca `503`, a błędy `429`/`410`/`5xx`/timeout są obsłużone. |
-| **Etap 3 — Integracja `AssistantKnowledgeLookup` z MariaDB** | Podpięcie zapytań read-only pod warstwę DB zespołu (`components`, `devices`, `instructions`, opcjonalnie `inventory_items` po `user_id` z auth). | Pytania o elementy z bazy zwracają realne rekordy w `sources` i linki dokumentacji. |
-| **Etap 4 — Konfiguracja Docker Compose i testy degradacji** | Dodanie zmiennych `ASSISTANT_*` / `LLM_*` do `.env.example` i dokumentacji uruchomienia; weryfikacja pracy serwera bez klucza API. | Reszta aplikacji działa w 100% niezależnie przy wyłączonym lub niedostępnym NIM. |
+| **Etap 1 — Rdzeń LLM + CLI + testy jednostkowe** | `config.py`, `schemas.py`, `ai/base.py`, `ai/prompts.py`, `ai/llm_provider.py`, `scripts/eval_llm.py`, testy na `httpx.MockTransport`. | Zrealizowano |
+| **Etap 2 — Warstwa serwisowa i endpointy API** | `knowledge.py`, `service.py`, `errors.py`, `router.py` (`/status`, `/ask`, rate limit `ASSISTANT_RATE_LIMIT_PER_MINUTE`), testy API `TestClient`. | Zrealizowano |
+| **Etap 3 — Integracja `AssistantKnowledgeLookup` z MariaDB** | `MariaDBKnowledgeLookup` w `mariadb_knowledge.py` (`aiomysql`, read-only, `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci`, `trust_points`, `deleted_at IS NULL`). | Zrealizowano |
+| **Etap 4 — Konfiguracja Docker Compose, `main.py` i testy degradacji** | Podpięcie `assistant_router` i `setup_assistant` / `shutdown_assistant` w `backend/app/main.py` (z niezależnym `try/finally`), zmienne w `docker-compose.yml` i `backend/.env.example`, testy w `test_assistant_main_integration.py`. | Zrealizowano |
+| **Etap 5 — Proponowanie projektów DIY z zapasu użytkownika** | `include_inventory: bool = False` + `X-User` (`401`/`404`), `InventoryKnowledgeLookup` w `MariaDBKnowledgeLookup`, wykonalne w 100% i z brakiem 1–2 części, publiczni posiadacze i ogłoszenia. | Zrealizowano w MVP (`X-User`); po scaleniu `FARTEK-API` do `master` pozostaje tylko podpięcie w docelowym `main.py` oraz opcjonalne ujednolicenie z `inventory/stock.py` i `CurrentUser`/`OptionalUser` (plus osobne `VLM_API_KEY` / `LLM_API_KEY` w `.env`). |
 
 ---
 
