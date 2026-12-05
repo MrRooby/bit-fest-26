@@ -11,12 +11,12 @@ Branch: `FARTEK-GUI-MOBILE`. Docelowe urządzenie testowe: **Samsung Galaxy S21 
 
 ## Decyzje (ustalone)
 
-1. **Jedna aplikacja Expo na Androida i www** (react-native-web). Ekrany, logika, klient API, motywy i kaczka są wspólne. Osobne implementacje tylko tam, gdzie platformy się różnią (pliki `*.web.tsx`). Widok „Komputer” Konrada przechodzi do Expo jako szeroki układ (>= 1024 px). `frontend/` przestaje być rozwijany.
+1. **Jedna aplikacja Expo na Androida i www** (react-native-web). Ekrany, logika, klient API, motywy i kaczka są wspólne. Osobne implementacje tylko tam, gdzie platformy się różnią (pliki `*.web.tsx`). Widok „Komputer” z `frontend/` przechodzi do Expo jako szeroki układ (>= 1024 px). `frontend/` nie jest już rozwijany i służy tylko jako wzorzec.
 2. **Szkielet:** z `kamil_ai` bierzemy tylko folder `mobile/` (`git checkout origin/kamil_ai -- mobile/`).
 3. **Kaczka:** w miejscu kafelka „AI Kaczka” z projektu (emoji) animowana kaczka ze sprite'ów wersji webowej (`frontend/assets/duck/*.png`).
 4. **Z wersji webowej bierzemy:** czat z AI Kaczką, ekran Home i powiadomienia, motywy kolorów, skaner z kaczką i workiem.
 5. **Z projektu dodatkowo:** język ślōnski, tryb offline w Ustawieniach (z ekranem „Pobrane dane”), powiadomienia z backendu.
-6. **Czaty:** lista jak w projekcie (Społeczność → Czat). AI Kaczka zawsze pierwsza, pod nią rozmowy z backendu (`/api/messages`): osoba + ogłoszenie, którego dotyczy rozmowa.
+6. **Czaty:** lista jak w projekcie (Społeczność → Czat), tylko rozmowy z backendu (`/api/messages`): osoba + ogłoszenie, którego dotyczy rozmowa. AI Kaczki nie ma na liście czatów; czat z nią otwiera się z kafelka na Home.
 
 ## Stos
 
@@ -69,8 +69,8 @@ Tokeny z `:root` projektu: `bg #13151c`, `panel #20232e`, `panel2 #292d3b`, `lin
 | Dodawanie i edycja (komponent, urządzenie, instrukcja, ogłoszenie) | projekt `formPage()` | `POST/PATCH` z `docs/backend/endpoints.md` |
 | Zapas, Co mogę zrobić, pozycja i usterki | `stock.png` | `/api/inventory`, `/buildable`, `/missing`, `/api/faults` |
 | Market: lista, mapa, filtry, szczegóły, sprzedaż/oddanie | `market.png` | `/api/listings`, `/api/listings/{id}/sold`, `/api/votes` |
-| Społeczność: Czat (AI Kaczka + rozmowy) i Forum | `community.png`, `chats.png` | `/api/messages`, `/api/listings/{id}/messages`, `/api/forum/*` |
-| Czat z AI Kaczką | wersja webowa `duckConversationPage` | `/api/assistant/status`, `/api/assistant/ask` (router jest na `kamil_ai`) |
+| Społeczność: Czat (rozmowy z ogłoszeń) i Forum | `community.png`, `chats.png` | `/api/messages`, `/api/listings/{id}/messages`, `/api/forum/*` |
+| Czat z AI Kaczką (z kafelka na Home) | wersja webowa `duckConversationPage` | `/api/assistant/status`, `/api/assistant/ask` (router jest na `kamil_ai`) |
 | Skaner z kaczką i workiem | wersja webowa, `duck-demo/SCREEN_PLAN.md` | `/api/identification/identify`, `/api/prices/...`, potem formularz ogłoszenia |
 | Profil, profil innej osoby, ranking | `profile.png` | `/api/users/me`, `/api/users/me/points`, `/api/users/{nick}`, `/api/leaderboard` |
 | Powiadomienia | `notifications.png` | nowy `GET /api/notifications` (niżej) |
@@ -107,7 +107,7 @@ Aplikacja odpytuje przy otwarciu i co kilka minut, bez push.
 7. Skaner z kaczką i workiem.
 8. Profil, ranking, Ustawienia, tryb offline i pobrane dane (SQLite).
 9. Backend `notifications` + ekran Powiadomienia.
-10. Szeroki układ (kokpit) dla www: z Konradem.
+10. Szeroki układ (kokpit) dla www na wzór widoku Komputer z `frontend/`.
 
 ## Sprawdzanie
 
@@ -115,8 +115,3 @@ Aplikacja odpytuje przy otwarciu i co kilka minut, bez push.
 - Android: dev build `npx expo run:android` na S21 FE po USB (albo `eas build --profile development`), backend lokalnie z `docker compose up`, adres serwera w ekranie Start.
 - www: `npx expo start --web`.
 - Porównanie ekranów ze zrzutami w `docs/mobile/projekt/`.
-
-## Do uzgodnienia z zespołem
-
-- Konrad: przeniesienie widoku Komputer do Expo i zamrożenie `frontend/`.
-- Kamil: router asystenta i `mobile/` są tylko na `kamil_ai`; do etapu 6 router asystenta musi trafić do `master`.
