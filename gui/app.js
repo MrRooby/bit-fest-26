@@ -53,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null, cdraft: null };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null, cdraft: null, offline: { catalog: null, photos: false, instr: new Set() } };
 
   // ---------- pomocnicze ----------
 
@@ -1027,6 +1027,80 @@
       : '<p class="muted">Nic nowego.</p>'}`;
   }
 
+  // ---------- ustawienia, pobrane dane, wybór użytkownika ----------
+
+  // Rozmiary paczek zmierzone na /api/sync/catalog i /api/sync/instructions serwera deweloperskiego.
+  const PACKS = { catalog: { kb: 122, photosKb: 1306 }, instructions: { kb: 9 } };
+  const kb = (n) => (n >= 1024 ? `${(n / 1024).toFixed(1).replace('.', ',')} MB` : `${n} KB`);
+  function settingsView() {
+    const o = state.offline;
+    const allInstr = o.instr.size === D.instructions.length;
+    const instrRows = D.instructions
+      .map((i) => `<label class="check-row"><input type="checkbox" data-off-instr="${i.id}" ${o.instr.has(i.id) ? 'checked' : ''}><span>${esc(i.title)}</span><small>${esc(i.author)}</small></label>`)
+      .join('');
+    return `<div class="page detail">
+      <div class="page-head"><h1>Ustawienia</h1></div>
+      <div class="settings">
+        <section class="set-card">
+          <div class="section-title"><h3>Serwer</h3><span class="line"></span></div>
+          <div class="srv"><span class="dot"></span><b>${esc(D.server.name)}</b><span class="muted">wersja ${esc(D.server.version)}</span></div>
+          <div class="fault-form"><input id="srv-addr" value="${esc(D.server.host)}" aria-label="Adres serwera" autocomplete="off"><button class="btn" type="button" data-srv-connect="1">${icon('server')} Połącz</button></div>
+        </section>
+        <section class="set-card">
+          <div class="section-title"><h3>Użytkownik</h3><span class="line"></span></div>
+          ${userCard(D.me.nick)}
+          <a class="btn ghost" href="#/uzytkownik">${icon('swap')} Zmień użytkownika</a>
+        </section>
+        <section class="set-card wide">
+          <div class="section-title"><h3>Pobrane dane</h3><span class="line"></span><span class="label">praca bez internetu</span></div>
+          <div class="packs">
+            <div class="pack ${o.catalog ? 'have' : ''}">
+              <div class="pack-top">${icon('catalog')}<div><b>Baza komponentów i urządzeń</b><small>${D.stats.components} komponentów · ${D.stats.devices} urządzeń · ${kb(PACKS.catalog.kb + (o.photos ? PACKS.catalog.photosKb : 0))}</small></div></div>
+              <div class="pack-state">${o.catalog ? `${icon('check')} pobrane ${o.catalog}` : 'nie pobrano'}</div>
+              <label class="check-row"><input type="checkbox" data-off-photos="1" ${o.photos ? 'checked' : ''}><span>Pobierz też zdjęcia</span><small>+${kb(PACKS.catalog.photosKb)}</small></label>
+              <div class="actions ${o.catalog ? 'two' : 'one'}">${o.catalog
+                ? `<button class="btn" data-off-catalog="update">${icon('refresh')} Aktualizuj</button><button class="btn ghost" data-off-catalog="delete">${icon('trash')} Usuń</button>`
+                : `<button class="btn" data-off-catalog="get">${icon('download')} Pobierz</button>`}</div>
+            </div>
+            <div class="pack ${o.instr.size ? 'have' : ''}">
+              <div class="pack-top">${icon('crafting')}<div><b>Instrukcje</b><small>${o.instr.size}/${D.instructions.length} pobranych · całość ${kb(PACKS.instructions.kb)}</small></div></div>
+              <label class="check-row all"><input type="checkbox" data-off-all="1" ${allInstr ? 'checked' : ''}><span>Wszystkie instrukcje</span></label>
+              <div class="instr-checks">${instrRows}</div>
+            </div>
+          </div>
+          <p class="muted small">Bez internetu nie działają: Market, mapa, forum i Kaczka AI.</p>
+        </section>
+      </div></div>`;
+  }
+  function userPickView() {
+    const rows = ranking()
+      .map(([n, p]) => `<button class="pick ${n === D.me.nick ? 'on' : ''}" data-pick-user="${esc(n)}"><span class="ava">${esc(n[0].toUpperCase())}</span><span><b>${esc(n)}</b><small>Poziom ${levelOf(n)} · ${p} pkt</small></span>${n === D.me.nick ? icon('check') : ''}</button>`)
+      .join('');
+    return `<div class="page detail">
+      ${crumbs([['Ustawienia', '#/ustawienia'], ['Użytkownik', null]])}
+      <div class="page-head"><h1>Kto pracuje?</h1><span class="grow"></span><span class="muted">${esc(D.server.name)} · ${esc(D.server.host)}</span></div>
+      <div class="d-cols">
+        <section><div class="section-title"><h3>Użytkownicy serwera</h3><span class="line"></span></div><div class="picks">${rows}</div></section>
+        <aside class="d-side">
+          <div class="section-title"><h3>Nowy użytkownik</h3><span class="line"></span></div>
+          <form class="instr-form new-user">
+            <div class="field"><span class="label">Nick</span><input id="nu-nick" placeholder="np. lutownik_z_piwnicy" autocomplete="off"></div>
+            <div class="field"><span class="label">E-mail</span><input id="nu-mail" type="email" placeholder="adres@domena.pl" autocomplete="off"></div>
+            <button class="btn big" type="submit">${icon('plus')} Utwórz i wybierz</button>
+          </form>
+        </aside>
+      </div></div>`;
+  }
+  function setMe(nick) {
+    if (!(nick in CT.users)) CT.users[nick] = 0;
+    D.me.nick = nick;
+    D.me.name = nick === 'mrrooby' ? 'Bartosz Faruga' : nick;
+    $('#me-avatar').textContent = D.me.name[0].toUpperCase();
+    $('#me-name').textContent = D.me.name;
+    $('#me-nick').textContent = '@' + nick;
+    $('#me-rank').textContent = `Poziom ${levelOf(nick)} · ${CT.users[nick]} pkt`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -1040,7 +1114,7 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView, dodaj: catalogFormView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView, dodaj: catalogFormView, ustawienia: settingsView, uzytkownik: userPickView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
   const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum', dodaj: 'katalog' };
 
@@ -1104,6 +1178,13 @@
       keepScroll();
       return;
     }
+    if (t.dataset.offCatalog) {
+      state.offline.catalog = t.dataset.offCatalog === 'delete' ? null : dateLabel(new Date().toISOString().slice(0, 10));
+      keepScroll();
+      return;
+    }
+    if (t.dataset.pickUser) { setMe(t.dataset.pickUser); location.hash = '#/profil'; return; }
+    if (t.dataset.srvConnect) { D.server.host = $('#srv-addr').value.trim() || D.server.host; $('#status-host').textContent = D.server.host; $('#server-input').value = D.server.host; keepScroll(); return; }
     if (t.dataset.cpartQty) { const [k, dq] = t.dataset.cpartQty.split(':').map(Number); const p = state.cdraft.parts[k]; p.qty = Math.max(1, p.qty + dq); keepScroll(); return; }
     if (t.dataset.cpartDel) { state.cdraft.parts.splice(Number(t.dataset.cpartDel), 1); keepScroll(); return; }
     if (t.dataset.cpartAdd) { const pn = $('#cpart').value; if (pn && !state.cdraft.parts.some((p) => p.pn === pn)) { state.cdraft.parts.push({ pn, qty: 1 }); keepScroll(); } return; }
@@ -1130,7 +1211,7 @@
       return;
     }
     if (t.closest('#notif-pop')) { $('#notif-pop').classList.remove('open'); CT.notifications.forEach((n) => { n.seen = true; }); renderNotifs(); }
-    if (t.id === 'server-close') { $('#server-pop').classList.remove('open'); }
+    if (t.id === 'server-close') { D.server.host = $('#server-input').value.trim() || D.server.host; $('#status-host').textContent = D.server.host; $('#server-pop').classList.remove('open'); }
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
@@ -1148,6 +1229,9 @@
     $('#main').scrollTop = top;
   }
   document.addEventListener('change', (e) => {
+    if (e.target.dataset.offPhotos) { state.offline.photos = e.target.checked; keepScroll(); return; }
+    if (e.target.dataset.offAll) { state.offline.instr = new Set(e.target.checked ? D.instructions.map((i) => i.id) : []); keepScroll(); return; }
+    if (e.target.dataset.offInstr) { const id = Number(e.target.dataset.offInstr); if (e.target.checked) state.offline.instr.add(id); else state.offline.instr.delete(id); keepScroll(); return; }
     if (e.target.dataset.draft === 'item') {
       state.draft.item = e.target.value;
       const it = itemOfKey(e.target.value);
@@ -1187,6 +1271,12 @@
       CT.users[D.me.nick] += 5;
       state.draft = null;
       location.hash = listingHref(id);
+    } else if (f.matches('.new-user')) {
+      e.preventDefault();
+      const nick = $('#nu-nick').value.trim();
+      if (!/^[A-Za-z0-9_.-]{3,}$/.test(nick) || !$('#nu-mail').checkValidity() || !$('#nu-mail').value) { f.classList.add('invalid'); return; }
+      setMe(nick);
+      location.hash = '#/profil';
     } else if (f.matches('.cat-form')) {
       e.preventDefault();
       const d = state.cdraft;

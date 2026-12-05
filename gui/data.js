@@ -3,7 +3,7 @@
  * Szkic nie łączy się z API; zdjęcia urządzeń z Wikimedia Commons z atrybucją.
  */
 window.BIMITY = {
-  server: { name: 'Bimity', host: '127.0.0.1:8000', online: true },
+  server: { name: 'Bimity (lokalny)', version: '0.1.0', host: '127.0.0.1:8000', online: true },
 
   me: {
     name: 'Bartosz Faruga',
