@@ -772,7 +772,7 @@
   }
 
   function notFound() {
-    return `<div class="page"><div class="page-head"><h1>Nie znaleziono</h1></div><p class="muted">Tego wpisu nie ma w szkicu. <a href="#/katalog">Wróć do katalogu</a>.</p></div>`;
+    return `<div class="page"><div class="page-head"><h1>Nie znaleziono</h1></div><p class="muted">Nie ma takiego wpisu. <a href="#/katalog">Wróć do katalogu</a>.</p></div>`;
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
