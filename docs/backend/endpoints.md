@@ -191,4 +191,9 @@ Pełny kontrakt: `docs/vlm/api_contract.md`. Moduł nie zapisuje nic do bazy.
 
 ## assistant
 
-Brak routera w kodzie (`modules/assistant/` ma serwis bez `router.py`), więc `/api/assistant/*` nie istnieje. Planowany kontrakt: `docs/llm/api_contract.md`.
+Moduł AI z własnym formatem błędów `{error, message}`; kontrakt i kody błędów: `docs/llm/api_contract.md`.
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| GET | `/api/assistant/status` | czy asystent włączony i jego limity (`max_question_chars`) |
+| POST | `/api/assistant/ask` | `{question, component_id?, device_id?, include_inventory?, history?}`; `X-User` wymagany tylko przy `include_inventory` (401 bez niego); odpowiedź z `sources` i `warnings` |
