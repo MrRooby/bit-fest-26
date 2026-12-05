@@ -198,6 +198,21 @@ Punkty za akcje (w konfiguracji):
 - Przeliczanie jest rozłożone w czasie: małe porcje komponentów i urządzeń z przerwami między nimi, a nie wszystko naraz, żeby nie obciążać serwera.
 - Podaż: publiczne zapasy + aktywne ogłoszenia `give` / `sell` / `trade`. Popyt: aktywne ogłoszenia `seek`.
 
+### `messages` — czat przy ogłoszeniach
+
+Jak na OLX: rozmowa to ogłoszenie i dwie osoby. Bez websocketów, aplikacja odpytuje okresowo.
+
+| Metoda | Endpoint | Opis |
+|---|---|---|
+| GET | `/messages` | moje rozmowy: ogłoszenie, rozmówca, ostatnia wiadomość, liczba nieprzeczytanych |
+| GET | `/messages/unread` | liczba nieprzeczytanych (znaczek na zakładce) |
+| GET | `/listings/{id}/messages?with=<nick>` | wiadomości rozmowy od najstarszej; oznacza moje jako przeczytane; wystawiający podaje `with` |
+| POST | `/listings/{id}/messages` | wiadomość: `body`, wystawiający podaje `to` |
+
+- Zainteresowany pisze zawsze do wystawiającego. Wystawiający odpowiada tylko osobom, które już napisały (403).
+- Nową rozmowę można zacząć tylko przy aktywnym ogłoszeniu (409); istniejąca trwa po zamknięciu.
+- Wiadomości są prywatne i nie trafiają do paczek.
+
 ### `images` — zdjęcia
 
 | Metoda | Endpoint | Opis |

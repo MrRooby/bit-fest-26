@@ -141,7 +141,7 @@ Asystent AI jest dostępny jako przycisk skanowania (np. w Katalogu i w Zapasie)
 - Przejście do przedmiotu w katalogu.
 - Akcje dla innych: „Potwierdzam” (głos zaufania, waga zależna od poziomu z limitem).
 - Akcje dla autora: „Edytuj”, „Zamknij”, „Oznacz jako sprzedane” (ekran 18).
-- **[do decyzji]** jak kupujący kontaktuje się z wystawiającym — plan i baza nie przewidują wiadomości między użytkownikami.
+- „Napisz” (dla innych): otwiera czat z wystawiającym (ekran 18a).
 
 ### 17. Dodawanie ogłoszenia
 
@@ -156,6 +156,13 @@ Asystent AI jest dostępny jako przycisk skanowania (np. w Katalogu i w Zapasie)
 - Cena faktycznej sprzedaży.
 - Kupujący: wybór użytkownika po nicku.
 - Po zatwierdzeniu ogłoszenie się zamyka, a sprzedający i kupujący dostają punkty.
+
+### 18a. Czat
+
+- Jak na OLX: rozmowa przy ogłoszeniu, wiadomości od najstarszej, pole na nową wiadomość.
+- Lista rozmów: ogłoszenie, rozmówca, ostatnia wiadomość, znaczek z liczbą nieprzeczytanych (też na zakładce Market).
+- Wystawiający widzi osobne rozmowy z każdą osobą, która napisała.
+- Odświeżanie co kilka sekund przy otwartej rozmowie (bez powiadomień push).
 
 ## Profil
 
@@ -205,5 +212,4 @@ Ekrany wymagające serwera pokazują bez sieci komunikat zamiast pustej listy.
 
 ## Do decyzji (zbiorczo)
 
-1. Kontakt między kupującym a wystawiającym ogłoszenie.
-2. Styl graficzny.
+1. Styl graficzny.

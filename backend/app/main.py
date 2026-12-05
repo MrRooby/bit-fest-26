@@ -25,6 +25,7 @@ from app.modules.images.router import router as images_router
 from app.modules.instructions.router import router as instructions_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.listings.router import router as listings_router
+from app.modules.messages.router import router as messages_router
 from app.modules.prices.jobs import start_price_job, stop_price_job
 from app.modules.prices.router import router as prices_router
 from app.modules.sync.router import router as sync_router
@@ -39,6 +40,7 @@ MODULE_ROUTERS = (
     instructions_router,
     inventory_router,
     listings_router,
+    messages_router,
     forum_router,
     votes_router,
     prices_router,
