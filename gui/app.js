@@ -283,7 +283,7 @@
         <div class="side"><span class="label">odpowiedzi</span><span class="price other">${t.posts.length - 1}</span></div></a>`)
       .join('');
     return `<div class="page"><div class="page-head"><h1>Forum</h1>${searchBar('szukaj wątku', false)}<span class="grow"></span>
-      <button class="btn">${icon('plus')} Nowy wątek</button></div><div class="rows threads">${rows}</div></div>`;
+      <a class="btn" href="#/nowy-watek">${icon('plus')} Nowy wątek</a></div><div class="rows threads">${rows}</div></div>`;
   }
 
 
@@ -940,6 +940,19 @@
       </form></div>`;
   }
 
+  // ---------- nowy wątek ----------
+
+  function newThreadView() {
+    return `<div class="page detail">
+      ${crumbs([['Forum', '#/forum'], ['Nowy wątek', null]])}
+      <div class="page-head"><h1>Nowy wątek</h1></div>
+      <form class="instr-form thread-form">
+        <div class="field"><span class="label">Tytuł</span><input id="nt-title" placeholder="np. Jak bezpiecznie wylutować układy QFN?" autocomplete="off"></div>
+        <div class="field"><span class="label">Pierwszy post</span><textarea id="nt-body" rows="10" placeholder="Opisz, z czym walczysz albo czym chcesz się podzielić."></textarea></div>
+        <div class="form-foot"><a class="btn ghost" href="#/forum">Anuluj</a><button class="btn big" type="submit">${icon('send')} Utwórz wątek</button></div>
+      </form></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -953,9 +966,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum' };
 
   // ---------- render ----------
 
@@ -1089,6 +1102,16 @@
       CT.users[D.me.nick] += 5;
       state.draft = null;
       location.hash = listingHref(id);
+    } else if (f.matches('.thread-form')) {
+      e.preventDefault();
+      const title = $('#nt-title').value.trim();
+      const body = $('#nt-body').value.trim();
+      if (!title || !body) { f.classList.add('invalid'); return; }
+      const id = Math.max(...CT.threads.map((t) => t.id)) + 1;
+      const at = nowLabel();
+      CT.threads.unshift({ id, title, user: D.me.nick, created: at.slice(0, 10), posts: [{ user: D.me.nick, body, at }] });
+      CT.users[D.me.nick] += 2;
+      location.hash = threadHref(id);
     } else if (f.matches('.instr-form')) {
       e.preventDefault();
       const d = state.idraft;
