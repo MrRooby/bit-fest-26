@@ -89,14 +89,13 @@ a { color: inherit; }
 
 .status {
   display: flex; align-items: center; gap: 10px;
-  margin-left: 22px; padding: 6px 12px;
+  height: 42px; padding: 0 16px; margin-right: 4px;
   border: 1px solid var(--line); background: transparent;
-  font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text);
 }
 .status:hover { border-color: var(--accent-line); color: var(--text); }
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-hi); box-shadow: 0 0 8px var(--green); }
 .status.off .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
-.status .host { color: var(--text); letter-spacing: 0.02em; text-transform: none; }
 .head .spacer { flex: 1; }
 .head-tools { display: flex; gap: 6px; padding: 0 16px; }
 .icon-btn {
@@ -408,7 +407,7 @@ a { color: inherit; }
 /* ---------- okno serwera ---------- */
 
 .pop {
-  position: fixed; top: calc(var(--head-h) - 4px); left: 196px; z-index: 30; width: 340px;
+  position: fixed; top: calc(var(--head-h) - 4px); right: 16px; z-index: 30; width: 340px;
   background: var(--bg2); border: 1px solid var(--accent-line); padding: 18px; display: none;
   box-shadow: 0 14px 40px rgba(0,0,0,0.5);
 }

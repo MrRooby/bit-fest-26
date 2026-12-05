@@ -1214,7 +1214,7 @@
       return;
     }
     if (t.dataset.pickUser) { setMe(t.dataset.pickUser); location.hash = '#/profil'; return; }
-    if (t.dataset.srvConnect) { D.server.host = $('#srv-addr').value.trim() || D.server.host; $('#status-host').textContent = D.server.host; $('#server-input').value = D.server.host; keepScroll(); return; }
+    if (t.dataset.srvConnect) { D.server.host = $('#srv-addr').value.trim() || D.server.host; $('#server-input').value = D.server.host; keepScroll(); return; }
     if (t.dataset.cpartQty) { const [k, dq] = t.dataset.cpartQty.split(':').map(Number); const p = state.cdraft.parts[k]; p.qty = Math.max(1, p.qty + dq); keepScroll(); return; }
     if (t.dataset.cpartDel) { state.cdraft.parts.splice(Number(t.dataset.cpartDel), 1); keepScroll(); return; }
     if (t.dataset.cpartAdd) { const pn = $('#cpart').value; if (pn && !state.cdraft.parts.some((p) => p.pn === pn)) { state.cdraft.parts.push({ pn, qty: 1 }); keepScroll(); } return; }
@@ -1241,7 +1241,7 @@
       return;
     }
     if (t.closest('#notif-pop')) { $('#notif-pop').classList.remove('open'); CT.notifications.forEach((n) => { n.seen = true; }); renderNotifs(); }
-    if (t.id === 'server-close') { D.server.host = $('#server-input').value.trim() || D.server.host; $('#status-host').textContent = D.server.host; $('#server-pop').classList.remove('open'); }
+    if (t.id === 'server-close') { D.server.host = $('#server-input').value.trim() || D.server.host; $('#server-pop').classList.remove('open'); }
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
@@ -1428,7 +1428,7 @@
   $('#me-name').textContent = D.me.name;
   $('#me-nick').textContent = '@' + D.me.nick;
   $('#me-rank').textContent = `Poziom ${D.me.level} · ${D.me.points} pkt`;
-  $('#status-host').textContent = D.server.host;
+ 
   renderNotifs();
   $('#server-input').value = D.server.host;
   render();
