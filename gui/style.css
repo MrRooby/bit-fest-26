@@ -82,7 +82,6 @@ a { color: inherit; }
 .brand {
   display: flex; align-items: center; gap: 10px;
   padding: 0 26px; height: 100%;
-  border-right: 1px solid var(--line);
   text-decoration: none;
 }
 .brand b { font-size: 30px; letter-spacing: 0.22em; color: var(--accent); }
@@ -118,7 +117,6 @@ a { color: inherit; }
 .me {
   display: flex; align-items: center; gap: 16px;
   padding: 22px 20px 20px;
-  border-bottom: 1px solid var(--line);
 }
 .avatar {
   width: 62px; height: 62px; flex: none; border-radius: 50%;
