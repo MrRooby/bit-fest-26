@@ -142,8 +142,13 @@ a { color: inherit; }
 .menu a .i { font-size: 26px; width: 28px; text-align: center; color: var(--accent); }
 .menu a:hover { border-color: var(--accent-line); background: var(--panel2); }
 .menu a.active { color: var(--crust); border-color: var(--accent); background: var(--accent); }
-.menu a.active .i, .menu a.active .badge { color: var(--crust); }
-.menu a .badge { margin-left: auto; font-size: 12px; color: var(--dim); letter-spacing: 0; }
+.menu a.active .i { color: var(--crust); }
+.menu a.active .badge { color: var(--accent); background: var(--crust); border-color: var(--crust); }
+.menu a .badge {
+  margin-left: auto; min-width: 34px; padding: 2px 8px; text-align: center;
+  font-size: 17px; font-weight: 700; letter-spacing: 0;
+  color: var(--violet); border: 1px solid var(--violet-line); background: var(--violet-soft);
+}
 
 .duck {
   margin-top: auto; position: relative; width: 100%; aspect-ratio: 1 / 1;
