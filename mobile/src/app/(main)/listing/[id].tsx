@@ -40,6 +40,7 @@ import {
   soldActionLabel,
 } from '@/features/market/logic';
 import type { ListingDetail } from '@/features/market/types';
+import { ListingMap } from '@/features/market/map/ListingMap';
 import { useListingUploads } from '@/features/market/useListingUploads';
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
@@ -176,7 +177,7 @@ function ListingView({ listing }: { listing: ListingDetail }) {
         <TrustBadge rank={listing.trust_rank} points={listing.trust_points} />
         {status !== 'active' ? <Tag label={LISTING_STATUS_LABELS[status]} tone="warn" /> : null}
       </View>
-      <ListingPhotos listing={listing} />
+      <ListingPhotos key={listing.id} listing={listing} />
       {uploads.pending || uploads.failed ? (
         <AppText variant="meta">
           {uploads.pending
@@ -225,6 +226,24 @@ function ListingView({ listing }: { listing: ListingDetail }) {
           <Value>{formatDate(listing.created_at)}</Value>
         </Line>
       </Card>
+
+      {listing.latitude != null && listing.longitude != null ? (
+        <View style={styles.miniMap}>
+          <ListingMap
+            fill
+            points={[
+              {
+                id: listing.id,
+                lat: Number(listing.latitude),
+                lng: Number(listing.longitude),
+                title: listing.title,
+                subtitle: `${t(LISTING_TYPE_LABELS[listing.type])} · ${t(listingPriceLabel(listing))}`,
+              },
+            ]}
+            onOpen={() => {}}
+          />
+        </View>
+      ) : null}
 
       <Card
         onPress={() => router.push({ pathname: '/person/[username]', params: { username: listing.seller.username } })}
@@ -371,4 +390,5 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
   action: { flexGrow: 1, flexBasis: 125 },
+  miniMap: { height: 170, marginVertical: 10, overflow: 'hidden' },
 });

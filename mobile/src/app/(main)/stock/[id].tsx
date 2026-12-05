@@ -1,5 +1,6 @@
 /** Pozycja zapasu z projektu (`stockDetail()`): ilość, widoczność, przedmiot, usterki egzemplarza, usuwanie. */
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Megaphone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -269,6 +270,27 @@ export default function StockItemScreen() {
       <QuantitySection key={`${item.id}-${item.quantity}`} item={item} />
       <FaultsSection item={item} />
 
+      <Button
+        label="Wystaw ogłoszenie"
+        variant="secondary"
+        icon={Megaphone}
+        onPress={() =>
+          router.push({
+            pathname: '/listing/edit',
+            params: {
+              type: 'sell',
+              title: itemTitle(item),
+              ...(item.component
+                ? { component_id: String(item.component.id) }
+                : item.device
+                  ? { device_id: String(item.device.id) }
+                  : {}),
+            },
+          })
+        }
+        style={styles.sellButton}
+      />
+
       <AppText variant="h2">Usuwanie</AppText>
       {confirmDelete ? (
         <Card notice>
@@ -302,4 +324,5 @@ const styles = StyleSheet.create({
   },
   lineText: { fontSize: 11 },
   dim: { opacity: 0.55 },
+  sellButton: { marginTop: 4 },
 });

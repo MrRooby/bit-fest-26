@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   large: { minHeight: 52, marginTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   label: { fontSize: 13, textAlign: 'center' },
-  largeLabel: { textTransform: 'uppercase', letterSpacing: 0.9 },
+  largeLabel: { letterSpacing: 0.9 },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.55 },
 });

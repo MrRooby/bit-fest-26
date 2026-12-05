@@ -1,4 +1,4 @@
-/** Zdjęcia rekordów z backendu (`/api/images`). Plik pod `ImageMeta.url` (np. `/api/images/51`). */
+/** Zdjęcia rekordów z backendu (`/api/images`). Plik pod `ImageMeta.url` (np. `/api/images/51?v=1733400000`). */
 import { useQuery } from '@tanstack/react-query';
 
 import { useSettings } from '@/settings/SettingsProvider';

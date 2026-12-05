@@ -49,10 +49,11 @@ type ListingsFilter = {
   includeClosed: boolean;
   componentId: number | null;
   deviceId: number | null;
+  enabled?: boolean;
 };
 
 /** Lista ogłoszeń, najnowsze pierwsze, stronami po `PAGE_SIZE`. Domyślnie tylko aktywne. */
-export function useListings({ type, includeClosed, componentId, deviceId }: ListingsFilter) {
+export function useListings({ type, includeClosed, componentId, deviceId, enabled = true }: ListingsFilter) {
   const api = useApi();
   const online = useOnline();
   return useInfiniteQuery({
@@ -70,7 +71,7 @@ export function useListings({ type, includeClosed, componentId, deviceId }: List
       }),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
-    enabled: online,
+    enabled: online && enabled,
   });
 }
 

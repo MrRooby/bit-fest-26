@@ -2,13 +2,17 @@
  * Akt 7: podsumowanie we wnętrzu worka. Liczba części, łączna szacowana wartość (tylko wycenione),
  * lista części i wielki przycisk „Utwórz ogłoszenie” do formularza z wypełnionymi danymi.
  */
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { ChevronRight, Megaphone, MessageCircle, RotateCcw } from 'lucide-react-native';
+import { ChevronRight, Megaphone, MessageCircle, PackagePlus, RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { describeError } from '@/api/client';
+import { useApi } from '@/api/useApi';
 import { formatPrice } from '@/features/market/logic';
+import { stockKeys } from '@/features/stock/logic';
 import { openDocUrl } from '@/modules/docs/openDocUrl';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -59,7 +63,7 @@ function ItemRow({
 
   const mainRow = (
     <>
-      <PartThumb item={item} photo={result.demo ? null : result.photo} width={46} height={34} />
+      <PartThumb item={item} photo={result.demo || result.photo.localUri == null ? null : result.photo} width={46} height={34} />
       <View style={styles.rowText}>
         <AppText raw numberOfLines={2} style={styles.rowName}>
           {item.quantity > 1 ? `${item.name} ×${item.quantity}` : item.name}
@@ -131,11 +135,40 @@ export function ScanSummary({ result, onNewScan }: Props) {
   const { colors } = useAppTheme();
   const router = useRouter();
   const toast = useToast();
+  const api = useApi();
+  const queryClient = useQueryClient();
   const reduced = useReducedMotion();
   const sack = summarize(result.items);
   const shownTotal = useCountUp(sack.total ?? 0, !reduced);
   const empty = result.items.length === 0;
   const expectedItems = result.expectedItems ?? [];
+  const canAddStock = !result.demo && (result.deviceId != null || result.items.some((i) => i.componentId != null));
+
+  const addStock = useMutation({
+    mutationFn: async () => {
+      if (result.deviceId != null) {
+        await api('/api/inventory', {
+          method: 'POST',
+          json: { device_id: result.deviceId, quantity: 1, is_public: false },
+        });
+        return;
+      }
+      const componentIds = [...new Set(result.items.map((i) => i.componentId).filter((id): id is number => id != null))];
+      for (const component_id of componentIds) {
+        await api('/api/inventory', {
+          method: 'POST',
+          json: { component_id, quantity: 1, is_public: false },
+        });
+      }
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: stockKeys.all });
+      toast.show('Dodano do zapasu.');
+    },
+    onError: (error) => {
+      toast.show(describeError(error), { tone: 'error', raw: true });
+    },
+  });
 
   function createListing() {
     if (result.demo) {
@@ -260,6 +293,16 @@ export function ScanSummary({ result, onNewScan }: Props) {
         ) : null}
 
         {!empty ? <Button label="Utwórz ogłoszenie" icon={Megaphone} large onPress={createListing} style={styles.cta} /> : null}
+        {canAddStock ? (
+          <Button
+            label="Dodaj do zapasu"
+            icon={PackagePlus}
+            variant="secondary"
+            loading={addStock.isPending}
+            onPress={() => addStock.mutate()}
+            style={styles.again}
+          />
+        ) : null}
         {!result.demo ? (
           <Button label="Zapytaj AI Kaczkę" icon={MessageCircle} variant="secondary" onPress={askDuck} style={styles.again} />
         ) : null}

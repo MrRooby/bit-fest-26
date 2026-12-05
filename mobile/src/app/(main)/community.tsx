@@ -1,9 +1,10 @@
 /** Społeczność z projektu: Czat (rozmowy przy ogłoszeniach z backendu) i Forum. */
 import { useRouter } from 'expo-router';
-import { MessageSquarePlus } from 'lucide-react-native';
+import { ChevronRight, MessageSquarePlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { DuckChatter } from '@/duck/DuckChatter';
 import {
   useConversations,
   useListingRefs,
@@ -15,6 +16,7 @@ import { ConversationRow } from '@/features/community/ConversationRow';
 import { LoadState } from '@/features/community/LoadState';
 import { chatRouteParams, formatWhen, repliesLabel } from '@/features/community/logic';
 import { useSettings } from '@/settings/SettingsProvider';
+import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -27,6 +29,7 @@ type Mode = 'chat' | 'forum';
 
 export default function CommunityScreen() {
   const router = useRouter();
+  const { colors } = useAppTheme();
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>('chat');
   const conversations = useConversations(mode === 'chat');
@@ -64,6 +67,25 @@ export default function CommunityScreen() {
         <OfflineNotice />
       ) : mode === 'chat' ? (
         <>
+          <Card
+            highlighted
+            accessibilityLabel="AI Kaczka — Kwa! Porozmawiajmy o elektronice."
+            onPress={() => router.push('/duck-chat')}
+            style={[styles.duckCard, { backgroundColor: colors.panel2, borderColor: colors.accent }]}
+          >
+            <View style={styles.duckRow}>
+              <View style={[styles.duckAvatar, { borderColor: colors.accent, backgroundColor: colors.highlight }]}>
+                <DuckChatter mode="idle" size={40} />
+              </View>
+              <View style={styles.duckText}>
+                <AppText variant="title" bold>
+                  AI Kaczka
+                </AppText>
+                <AppText variant="meta">Kwa! Porozmawiajmy o elektronice.</AppText>
+              </View>
+              <ChevronRight size={18} color={colors.accent} />
+            </View>
+          </Card>
           <LoadState loading={conversations.isPending} error={conversations.error} onRetry={refresh} />
           {conversations.isSuccess && items.length === 0 ? (
             <Card notice>
@@ -120,4 +142,8 @@ export default function CommunityScreen() {
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
+  duckCard: { borderWidth: 2 },
+  duckRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  duckAvatar: { width: 46, height: 46, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  duckText: { flex: 1, minWidth: 0 },
 });

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { LoadingDuck } from '@/duck/LoadingDuck';
 import { configureCamera, startUploadQueue } from '@/modules/camera';
 import { SettingsProvider, useSettings } from '@/settings/SettingsProvider';
 import { FONT_ASSETS } from '@/theme/typography';
@@ -62,20 +63,23 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  if (!ready) return null;
-
   const configured = !!settings.serverUrl && !!settings.username;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <StatusBar style={theme.isLight ? 'dark' : 'light'} />
-      <ToastProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
-          <Stack.Protected guard={configured} redirectTo="/start">
-            <Stack.Screen name="(main)" />
-          </Stack.Protected>
-          <Stack.Screen name="start" />
-        </Stack>
-      </ToastProvider>
+      {ready ? (
+        <>
+          <StatusBar style={theme.isLight ? 'dark' : 'light'} />
+          <ToastProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+              <Stack.Protected guard={configured} redirectTo="/start">
+                <Stack.Screen name="(main)" />
+              </Stack.Protected>
+              <Stack.Screen name="start" />
+            </Stack>
+          </ToastProvider>
+        </>
+      ) : null}
+      <LoadingDuck visible={!ready} />
     </View>
   );
 }

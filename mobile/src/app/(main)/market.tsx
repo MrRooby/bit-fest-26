@@ -5,6 +5,7 @@
  * Parametry trasy `component_id` / `device_id` zawężają listę do jednego przedmiotu.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Plus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
@@ -59,16 +60,14 @@ export default function MarketScreen() {
 
   const [type, setType] = useState<TypeFilterValue>('all');
   const [itemKind, setItemKind] = useState<ItemKindFilter>('all');
-  const [includeClosed, setIncludeClosed] = useState(false);
-  const [mode, setMode] = useState<'list' | 'map'>('list');
-  // Jak w projekcie: przycisk podświetla się dopiero po wybraniu.
-  const [selected, setSelected] = useState<MarketAction | null>(null);
+  const [mode, setMode] = useState<MarketAction | null>(componentId != null || deviceId != null ? 'list' : null);
 
   const listings = useListings({
     type: type === 'all' ? null : type,
-    includeClosed,
+    includeClosed: false,
     componentId,
     deviceId,
+    enabled: mode === 'list',
   });
   const mapListings = useMapListings(mode === 'map');
 
@@ -103,26 +102,19 @@ export default function MarketScreen() {
     );
   }
 
-  function onAction(action: MarketAction) {
-    setSelected(action);
-    if (action === 'add') router.push('/listing/edit');
-    else setMode(action);
-  }
-
   const active = mode === 'map' ? mapListings : listings;
   const refreshing = active.isRefetching && !listings.isFetchingNextPage;
 
   const header = (
     <View>
-      <Heading title="Market" description="Ogłoszenia w okolicy." />
-      <TypeFilter
-        value={type}
-        onChange={setType}
-        includeClosed={includeClosed}
-        onToggleClosed={() => setIncludeClosed((v) => !v)}
-      />
+      <Heading title="Market" />
+      <Button label="Dodaj ogłoszenie" icon={Plus} onPress={() => router.push('/listing/edit')} style={styles.addListing} />
+      <AppText variant="p" style={styles.subtitle}>
+        Ogłoszenia w okolicy.
+      </AppText>
+      <TypeFilter value={type} onChange={setType} />
       <Select label="Rodzaj przedmiotu" options={ITEM_KIND_OPTIONS} value={itemKind} onChange={setItemKind} />
-      <MarketActions selected={selected} onPress={onAction} />
+      <MarketActions selected={mode} onPress={(action) => setMode(action)} />
 
       {componentId != null || deviceId != null ? (
         <Card notice>
@@ -138,6 +130,10 @@ export default function MarketScreen() {
       ) : null}
     </View>
   );
+
+  if (mode === null) {
+    return <Screen>{header}</Screen>;
+  }
 
   return (
     <Screen fixed>
@@ -230,6 +226,8 @@ export default function MarketScreen() {
 }
 
 const styles = StyleSheet.create({
+  addListing: { marginTop: 2 },
+  subtitle: { marginBottom: 0 },
   mapWrap: { flex: 1 },
   status: { marginTop: 2 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },

@@ -35,8 +35,18 @@ describe('translate', () => {
     expect(translate('Witaj w warsztacie!', 'szl')).toBe('Witej we werk sztacie!');
   });
 
+  it('tłumaczy na angielski i zachowuje warianty wielkości liter', () => {
+    expect(translate('Ustawienia', 'en')).toBe('Settings');
+    expect(translate('Witaj w warsztacie!', 'en')).toBe('Welcome to the workshop!');
+    expect(translate('Kwa! Porozmawiajmy o elektronice', 'en')).toBe("Quack! Let's talk electronics");
+    expect(translate('Wszystkie', 'en')).toBe('All');
+    expect(translate('wszystkie', 'en')).toBe('all');
+    expect(translate('Tuptanie', 'en')).toBe('Waddling');
+  });
+
   it('rozpoznaje języki', () => {
     expect(isLanguage('szl')).toBe(true);
-    expect(isLanguage('en')).toBe(false);
+    expect(isLanguage('en')).toBe(true);
+    expect(isLanguage('de')).toBe(false);
   });
 });

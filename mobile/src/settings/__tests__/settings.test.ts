@@ -31,7 +31,7 @@ describe('parseSettings', () => {
   });
 
   it('zastępuje nieznane wartości domyślnymi', () => {
-    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'en', offline: 'tak' });
+    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'de', offline: 'tak' });
     expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS);
   });
 });

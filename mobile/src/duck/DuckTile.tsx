@@ -49,7 +49,7 @@ export function DuckTile({ onPress }: Props) {
           AI Kaczka
         </AppText>
         <AppText color={colors.muted} style={styles.subtitle}>
-          KWA! POROZMAWIAJMY O ELEKTRONICE
+          Kwa! Porozmawiajmy o elektronice
         </AppText>
       </LinearGradient>
     </Pressable>

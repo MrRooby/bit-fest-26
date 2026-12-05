@@ -21,7 +21,6 @@ import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
-import type { TrustRank } from '@/ui/trust';
 
 import {
   useComponentCategories,
@@ -36,7 +35,6 @@ import {
   componentsCountLabel,
   deviceTitle,
   resultsLabel,
-  TRUST_FILTER_OPTIONS,
 } from '@/features/catalog/logic';
 import type { CatalogType, ComponentOut, DeviceOut, InstructionSummary } from '@/features/catalog/types';
 import { useDebounced } from '@/features/catalog/useDebounced';
@@ -75,7 +73,6 @@ export default function CatalogScreen() {
   const [type, setType] = useState<CatalogType>(isCatalogType(params.type) ? params.type : 'component');
   const [search, setSearch] = useState(params.q ?? '');
   const [category, setCategory] = useState(ALL);
-  const [trust, setTrust] = useState<'' | TrustRank>('');
 
   // Nowe parametry z Home (lub po usunięciu instrukcji) nadpisują stan ekranu.
   const [seenParams, setSeenParams] = useState({ q: params.q, type: params.type });
@@ -86,7 +83,7 @@ export default function CatalogScreen() {
   }
 
   const q = useDebounced(search.trim());
-  const components = useComponentList({ q, category, trust }, type === 'component');
+  const components = useComponentList({ q, category, trust: '' }, type === 'component');
   const categories = useComponentCategories(type === 'component');
   const devices = useDeviceList(q, type === 'device');
   const instructions = useInstructionList(q, type === 'instruction');
@@ -138,16 +135,13 @@ export default function CatalogScreen() {
       {!missingPackage ? (
         <>
           {type === 'component' ? (
-            <>
-              <Dropdown
-                label="Kategoria"
-                value={category}
-                options={categoryOptions}
-                onChange={setCategory}
-                placeholder={categories.isPending ? 'Wczytywanie…' : undefined}
-              />
-              <Dropdown label="Ranga zaufania" value={trust} options={TRUST_FILTER_OPTIONS} onChange={setTrust} />
-            </>
+            <Dropdown
+              label="Kategoria"
+              value={category}
+              options={categoryOptions}
+              onChange={setCategory}
+              placeholder={categories.isPending ? 'Wczytywanie…' : undefined}
+            />
           ) : null}
           <Button
             label={ADD[type].label}

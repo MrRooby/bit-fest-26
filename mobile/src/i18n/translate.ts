@@ -1,18 +1,20 @@
 /**
- * Tłumaczenie tekstów interfejsu. Źródłem jest tekst polski; dla ślōnskiego
- * podmieniamy frazy ze słownika `SZL_WORDS` (jak `szlText` w projekcie), ale:
+ * Tłumaczenie tekstów interfejsu. Źródłem jest tekst polski; dla ślōnskiego i angielskiego
+ * podmieniamy frazy ze słowników `SZL_WORDS` i `EN_WORDS` (jak `szlText` w projekcie), ale:
  * - w jednym przebiegu (przetłumaczony fragment nie jest tłumaczony drugi raz),
  * - tylko całe słowa (np. „Cena” nie zmienia „Cenach”),
  * - dłuższe frazy mają pierwszeństwo przed krótszymi.
  */
+import { EN_WORDS } from './en';
 import { SZL_WORDS } from './szl';
 
-export const LANGUAGES = ['pl', 'szl'] as const;
+export const LANGUAGES = ['pl', 'szl', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export const LANGUAGE_NAMES: Record<Language, string> = {
   pl: 'Polski',
   szl: 'Ślōnski',
+  en: 'English',
 };
 
 export const DEFAULT_LANGUAGE: Language = 'pl';
@@ -21,7 +23,7 @@ export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
 }
 
-type Entry = { lower: string; translated: string };
+type Entry = { source: string; lower: string; translated: string };
 
 function lower(text: string): string {
   return text.toLocaleLowerCase('pl');
@@ -39,18 +41,27 @@ function matchCase(source: string, translated: string): string {
   return translated;
 }
 
-let szlEntries: Entry[] | null = null;
+const DICTS: Record<Exclude<Language, 'pl'>, Record<string, string>> = {
+  szl: SZL_WORDS,
+  en: EN_WORDS,
+};
 
-function entries(): Entry[] {
-  szlEntries ??= Object.entries(SZL_WORDS)
-    .map(([source, translated]) => ({ lower: lower(source), translated }))
-    .sort((a, b) => b.lower.length - a.lower.length);
-  return szlEntries;
+const cachedEntries = new Map<Exclude<Language, 'pl'>, Entry[]>();
+
+function entriesFor(language: Exclude<Language, 'pl'>): Entry[] {
+  let list = cachedEntries.get(language);
+  if (!list) {
+    list = Object.entries(DICTS[language])
+      .map(([source, translated]) => ({ source, lower: lower(source), translated }))
+      .sort((a, b) => b.lower.length - a.lower.length);
+    cachedEntries.set(language, list);
+  }
+  return list;
 }
 
 export function translate(text: string, language: Language): string {
   if (language === 'pl' || !text) return text;
-  const list = entries();
+  const list = entriesFor(language);
   const lowered = lower(text);
   // Zamiana na małe litery w języku polskim nie zmienia długości tekstu,
   // więc pozycje w `lowered` i `text` się pokrywają.
@@ -62,10 +73,14 @@ export function translate(text: string, language: Language): string {
     let matched: Entry | null = null;
     if (!isWordChar(text[i - 1])) {
       for (const entry of list) {
+        if (matched && entry.lower.length < matched.lower.length) break;
         const end = i + entry.lower.length;
         if (lowered.startsWith(entry.lower, i) && !isWordChar(text[end])) {
-          matched = entry;
-          break;
+          if (!matched) matched = entry;
+          if (text.startsWith(entry.source, i)) {
+            matched = entry;
+            break;
+          }
         }
       }
     }

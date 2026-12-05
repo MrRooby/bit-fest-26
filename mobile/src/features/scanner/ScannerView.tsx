@@ -2,9 +2,10 @@
  * Ekran skanera: wybór trybu i źródła zdjęcia, potem scena z kaczką i workiem (`ScannerScene`).
  * Przed każdym skanem sprawdza `/api/identification/status`; bez AI albo offline pokazuje komunikat.
  */
-import { Camera, Image as ImageIcon } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { Camera, Image as ImageIcon, Search } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { openAppSettings, type ScanType } from '@/modules/camera';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -22,7 +23,7 @@ import { ScanApiError } from './api';
 import { ScannerScene } from './components/ScannerScene';
 import { ScanSummary } from './components/ScanSummary';
 import { scanErrorView } from './logic';
-import { useScanner } from './useScanner';
+import { useScanner, type ScanHistoryEntry } from './useScanner';
 
 const MODES: readonly { value: ScanType; label: string }[] = [
   { value: 'pcb', label: 'Płytka PCB' },
@@ -57,6 +58,7 @@ function DemoCard({ onPress }: { onPress: () => void }) {
 export function ScannerView() {
   const { settings } = useSettings();
   const { colors } = useAppTheme();
+  const router = useRouter();
   const scanner = useScanner();
   const { phase, status } = scanner;
   const [skipped, setSkipped] = useState(false);
@@ -75,6 +77,10 @@ export function ScannerView() {
   const startDemo = () => {
     setSkipped(false);
     scanner.startDemo();
+  };
+  const openHistoryItem = (entry: ScanHistoryEntry) => {
+    setSkipped(true);
+    scanner.openHistoryItem(entry);
   };
 
   // Scena: analiza (akt 1) i animacja z podsumowaniem (akty 2–7).
@@ -162,6 +168,13 @@ export function ScannerView() {
             onPress={() => start('gallery')}
             style={styles.gallery}
           />
+          <Button
+            label="Wpisz nazwę w katalogu"
+            icon={Search}
+            variant="muted"
+            onPress={() => router.navigate('/catalog')}
+            style={styles.gallery}
+          />
         </>
       )}
 
@@ -194,6 +207,37 @@ export function ScannerView() {
       ) : null}
 
       {showDemo ? <DemoCard onPress={startDemo} /> : null}
+
+      <View style={styles.historyHeader}>
+        <AppText variant="h2">Historia skanów</AppText>
+        {scanner.history.length > 0 ? (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={scanner.clearHistory}>
+            <AppText bold color={colors.accent} style={styles.clearHistory}>
+              Wyczyść
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
+      {scanner.history.length === 0 ? (
+        <AppText variant="p">Brak skanów w tej sesji.</AppText>
+      ) : (
+        scanner.history.map((entry) => {
+          const title = entry.result.deviceTitle ?? entry.result.summary ?? `Skan ${entry.result.scanType}`;
+          return (
+            <Card key={entry.id} onPress={() => openHistoryItem(entry)} accessibilityLabel={title}>
+              <AppText variant="title" raw numberOfLines={2}>
+                {title}
+              </AppText>
+              <AppText variant="meta">
+                {`Części: ${entry.result.items.length}`}
+                <AppText variant="meta" raw>
+                  {` · ${new Date(entry.createdAt).toLocaleString('pl-PL')}`}
+                </AppText>
+              </AppText>
+            </Card>
+          );
+        })
+      )}
     </Screen>
   );
 }
@@ -206,4 +250,6 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10 },
   footerText: { flex: 1, minWidth: 0 },
   footerNote: { marginTop: 2 },
+  historyHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  clearHistory: { fontSize: 11 },
 });

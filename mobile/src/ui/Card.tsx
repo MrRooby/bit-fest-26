@@ -35,5 +35,5 @@ export function Card({ children, onPress, notice, highlighted, style, accessibil
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, padding: 14, marginVertical: 10 },
+  card: { borderWidth: 1, padding: 10, marginVertical: 6 },
 });

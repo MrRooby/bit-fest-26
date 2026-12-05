@@ -1,43 +1,29 @@
 /**
- * Filtr typu ogłoszeń z projektu (`.market-filter`): poziomy pasek chipów („wszystkie”,
- * typy ogłoszeń i przełącznik „z zamkniętymi”).
+ * Filtr typu ogłoszeń: jedna rozwijana lista typów („wszystkie” / sprzedam / oddam / szukam / wymienię).
  */
-import { ScrollView, StyleSheet } from 'react-native';
-
-import { Chip } from '@/ui/Chip';
+import { StyleSheet, View } from 'react-native';
 
 import { FILTER_TYPES, LISTING_TYPE_LABELS, type TypeFilter as TypeFilterValue } from '../logic';
+import { Select } from './Select';
+
+const TYPE_OPTIONS: readonly { value: TypeFilterValue; label: string }[] = [
+  { value: 'all', label: 'wszystkie' },
+  ...FILTER_TYPES.map((type) => ({ value: type, label: LISTING_TYPE_LABELS[type] })),
+];
 
 type Props = {
   value: TypeFilterValue;
   onChange: (value: TypeFilterValue) => void;
-  includeClosed: boolean;
-  onToggleClosed: () => void;
 };
 
-export function TypeFilter({ value, onChange, includeClosed, onToggleClosed }: Props) {
+export function TypeFilter({ value, onChange }: Props) {
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.scroll}
-      contentContainerStyle={styles.row}
-    >
-      <Chip label="wszystkie" active={value === 'all'} onPress={() => onChange('all')} />
-      {FILTER_TYPES.map((type) => (
-        <Chip
-          key={type}
-          label={LISTING_TYPE_LABELS[type]}
-          active={value === type}
-          onPress={() => onChange(type)}
-        />
-      ))}
-      <Chip label="z zamkniętymi" active={includeClosed} onPress={onToggleClosed} />
-    </ScrollView>
+    <View style={styles.wrap}>
+      <Select<TypeFilterValue> label="Typ ogłoszenia" options={TYPE_OPTIONS} value={value} onChange={onChange} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0, marginVertical: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  wrap: { marginTop: 4 },
 });

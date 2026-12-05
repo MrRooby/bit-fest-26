@@ -15,7 +15,7 @@ Projekt schematu na podstawie `PLAN.md`. Miejsca oznaczone **[do decyzji]** to o
 - Każdy community serwer stawia się tak samo, bez migracji.
 - Cały schemat w jednym pliku `db/schema.sql`, montowanym w kontenerze MariaDB do `/docker-entrypoint-initdb.d/`. MariaDB wykonuje go automatycznie przy pierwszym starcie (pusty wolumen).
 - Zmiana schematu: poprawić `db/schema.sql`, usunąć wolumen i postawić bazę od nowa (`docker compose down -v && docker compose up`). Dane z bazy wtedy znikają.
-- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`), potem w kolejności: `seed2.sql`, `seed_components_import.sql`, `seed_users.sql`, `seed_content.sql`, `seed_images.sql`, `seed_photos.sql`.
+- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`), potem w kolejności: `seed2.sql`, `seed_components_import.sql`, `seed_users.sql`, `seed_content.sql`, `seed_photos.sql`, `seed_listing_photos.sql`. Na bazie, na którą wgrano kiedyś `seed_images.sql` (zastępcze karty „brak zdjęcia”, już usunięte), raz uruchomić `db/remove_placeholder_images.sql`.
 
 ## Diagram
 

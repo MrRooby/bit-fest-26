@@ -11,6 +11,7 @@ from app.core.models import Component, Device, Fault, Image, Listing, User
 from app.core.pagination import Page, PageParams
 from app.core.points import award, level_for
 from app.core.trust import TRUST_RANK_THRESHOLDS, TrustRank, trust_rank
+from app.modules.images.service import image_url
 from app.modules.listings.schemas import (
     FaultCreate,
     FaultOut,
@@ -173,7 +174,7 @@ async def get_listing_detail(db: AsyncSession, listing_id: int) -> ListingDetail
         select(Fault).where(Fault.listing_id == listing.id).order_by(Fault.created_at, Fault.id)
     )
     images = await db.execute(
-        select(Image.id, Image.mime_type, Image.source_url, Image.author, Image.license)
+        select(Image.id, Image.mime_type, Image.source_url, Image.author, Image.license, Image.updated_at)
         .where(Image.item_type == "listing", Image.item_id == listing.id, Image.deleted_at.is_(None))
         .order_by(Image.id)
     )
@@ -182,8 +183,14 @@ async def get_listing_detail(db: AsyncSession, listing_id: int) -> ListingDetail
         item=item,
         medians=medians,
         faults=[_fault_out(f) for f in faults],
-        images=[ImageRef(**img._mapping) for img in images],
+        images=[_image_ref(img) for img in images],
     )
+
+
+def _image_ref(row) -> ImageRef:
+    values = dict(row._mapping)
+    updated_at = values.pop("updated_at")
+    return ImageRef(**values, url=image_url(values["id"], updated_at))
 
 
 def _fault_out(fault: Fault) -> FaultOut:

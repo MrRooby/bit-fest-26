@@ -2,12 +2,14 @@
  * Szczegóły komponentu z projektu (`detail()`, GUI.md ekran 4): zdjęcie z podpisem, dane, dokumentacja,
  * urządzenia, „Kto ma”, instrukcje, wycena oraz „Potwierdzam” i „Edytuj”.
  */
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { MessageCircle, Pencil, ThumbsUp } from 'lucide-react-native';
-import { StyleSheet } from 'react-native';
+import { Megaphone, MessageCircle, PackagePlus, Pencil, ThumbsUp } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
 import { imageUri, useItemImages } from '@/api/images';
+import { useApi } from '@/api/useApi';
 import { useT } from '@/i18n/useT';
 import { useSettings } from '@/settings/SettingsProvider';
 import { AppText } from '@/ui/AppText';
@@ -16,18 +18,30 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
+import { Tag } from '@/ui/Tag';
 import { useToast } from '@/ui/Toast';
 import { TrustBadge } from '@/ui/TrustBadge';
 import { TRUST_RANK_LABELS } from '@/ui/trust';
 
 import { useComponent, useInstructionsForComponent, useVote } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
-import { Actions, DetailLine, DocsCard, PricesCard, Section, WhoHas } from '@/features/catalog/components/DetailParts';
+import {
+  Actions,
+  DetailActionsGrid,
+  DetailLine,
+  DocsCard,
+  PricesCard,
+  Section,
+  WhoHas,
+} from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
 import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
 import { useLocalImages, usePackageReady } from '@/features/offline/api';
 import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
+import { useInventory } from '@/features/stock/api';
+import { stockKeys } from '@/features/stock/logic';
+import type { InventoryItem } from '@/features/stock/types';
 
 export default function ComponentScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -35,6 +49,8 @@ export default function ComponentScreen() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
+  const api = useApi();
+  const queryClient = useQueryClient();
   const { settings } = useSettings();
   const component = useComponent(id);
   const images = useItemImages('component', id);
@@ -42,7 +58,20 @@ export default function ComponentScreen() {
   const ready = usePackageReady('catalog');
   const instructionsReady = usePackageReady('instructions');
   const instructions = useInstructionsForComponent(id);
+  const inventory = useInventory();
   const vote = useVote();
+  const addStock = useMutation({
+    mutationFn: (componentId: number) =>
+      api<InventoryItem>('/api/inventory', {
+        method: 'POST',
+        json: { component_id: componentId, quantity: 1, is_public: false },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: stockKeys.all });
+      toast.show('Dodano do zapasu.');
+    },
+    onError: (error) => toast.show(describeError(error), { tone: 'error', raw: true }),
+  });
 
   if (settings.offline && ready !== true) {
     return ready === undefined ? (
@@ -56,6 +85,11 @@ export default function ComponentScreen() {
   if (id === null) return <NotFoundScreen />;
 
   const c = component.data;
+  const isOwned =
+    c != null &&
+    inventory.data?.pages.some((page) =>
+      page.items.some((item) => item.component?.id === c.id && item.quantity > 0),
+    );
 
   function confirm() {
     if (id === null) return;
@@ -113,7 +147,18 @@ export default function ComponentScreen() {
           </Section>
 
           <Section title="Kto ma">
-            {settings.offline ? <ServerOnlyNote /> : <WhoHas type="component" id={c.id} />}
+            {settings.offline ? (
+              <ServerOnlyNote />
+            ) : (
+              <>
+                {inventory.data ? (
+                  <View style={styles.availability}>
+                    <Tag label={isOwned ? 'w posiadaniu' : 'brakujące'} tone={isOwned ? 'good' : 'warn'} />
+                  </View>
+                ) : null}
+                <WhoHas type="component" id={c.id} />
+              </>
+            )}
           </Section>
 
           <Section title="Instrukcje">
@@ -137,9 +182,33 @@ export default function ComponentScreen() {
           </Section>
 
           <Section title="Wycena / rynek">
-            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} />}
+            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} name={c.name} />}
           </Section>
 
+          <DetailActionsGrid>
+            <Button
+              label="Dodaj do zapasu"
+              icon={PackagePlus}
+              variant="primary"
+              onPress={() => addStock.mutate(c.id)}
+              loading={addStock.isPending}
+              disabled={settings.offline}
+              style={styles.action}
+            />
+            <Button
+              label="Wystaw ogłoszenie"
+              icon={Megaphone}
+              variant="secondary"
+              onPress={() =>
+                router.push({
+                  pathname: '/listing/edit',
+                  params: { type: 'sell', component_id: String(c.id), title: c.name },
+                })
+              }
+              disabled={settings.offline}
+              style={styles.action}
+            />
+          </DetailActionsGrid>
           <Actions>
             <Button
               label="Potwierdzam"
@@ -175,6 +244,7 @@ export default function ComponentScreen() {
 }
 
 const styles = StyleSheet.create({
+  availability: { marginBottom: 6 },
   action: { flex: 1, minWidth: 125 },
   askDuck: { marginBottom: 8 },
 });

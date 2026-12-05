@@ -12,7 +12,7 @@ import { AppText } from '@/ui/AppText';
 
 import type { ListingDetail } from '../types';
 
-type Photo = { id: number; author: string | null; license: string | null; source_url: string | null };
+type Photo = { id: number; url: string; author: string | null; license: string | null; source_url: string | null };
 
 export function ListingPhotos({ listing }: { listing: ListingDetail }) {
   const { colors } = useAppTheme();

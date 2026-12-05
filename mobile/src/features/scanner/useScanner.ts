@@ -2,6 +2,7 @@
  * Przebieg skanu: status AI → zdjęcie (aparat albo galeria) → `identify()` → wyceny → wynik dla sceny.
  * Zdjęcie z aparatu jest usuwane z telefonu przy nowym skanie i po wyjściu z ekranu.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -40,6 +41,58 @@ export type ScannerPhase =
   | { kind: 'scan_error'; view: ScanErrorView; photo: LocalPhoto }
   | { kind: 'capture_error'; view: CaptureErrorView };
 
+export type ScanHistoryEntry = {
+  id: string;
+  createdAt: string;
+  result: ScanResult;
+};
+
+const HISTORY_KEY = 'scanner.history.v1';
+const MAX_HISTORY = 15;
+
+function isValidHistoryEntry(value: unknown): value is ScanHistoryEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<ScanHistoryEntry>;
+  if (typeof entry.id !== 'string' || typeof entry.createdAt !== 'string') return false;
+  const r = entry.result;
+  if (!r || typeof r !== 'object') return false;
+  return (
+    typeof r.demo === 'boolean' &&
+    typeof r.scanType === 'string' &&
+    Array.isArray(r.items) &&
+    !!r.photo &&
+    typeof r.photo.width === 'number' &&
+    typeof r.photo.height === 'number'
+  );
+}
+
+function parseHistory(raw: string | null): ScanHistoryEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidHistoryEntry).slice(0, MAX_HISTORY);
+  } catch {
+    return [];
+  }
+}
+
+function toHistoryEntry(result: ScanResult): ScanHistoryEntry {
+  return {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: new Date().toISOString(),
+    result: {
+      ...result,
+      photo: {
+        source: {},
+        width: result.photo.width,
+        height: result.photo.height,
+        localUri: null,
+      },
+    },
+  };
+}
+
 function toScanPhoto(photo: LocalPhoto): ScanPhoto {
   return { source: { uri: photo.uri }, width: photo.width, height: photo.height, localUri: photo.uri };
 }
@@ -51,10 +104,23 @@ export function useScanner() {
   const status = useIdentificationStatusQuery();
   const [phase, setPhase] = useState<ScannerPhase>({ kind: 'idle' });
   const [scanType, setScanType] = useState<ScanType>('pcb');
+  const [history, setHistory] = useState<ScanHistoryEntry[]>([]);
   const controller = useRef<AbortController | null>(null);
   const photoUri = useRef<string | null>(null);
   const demoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(HISTORY_KEY)
+      .then((raw) => {
+        if (active) setHistory(parseHistory(raw));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /** Przerywa bieżący skan (zapytanie albo przykład) i usuwa jego zdjęcie. */
   const dropPhoto = useCallback(() => {
@@ -106,19 +172,25 @@ export function useScanner() {
         componentIds([...items, ...expectedItems]),
       );
       if (c.signal.aborted) return;
-      update({
-        kind: 'result',
-        result: {
-          demo: false,
-          scanType: data.scan_type,
-          photo: toScanPhoto(photo),
-          summary: data.summary?.trim() || null,
-          deviceTitle: deviceTitle(data.device),
-          deviceId: data.device?.matched_device_id ?? null,
-          items: rankItems(applyPrices(items, prices)),
-          expectedItems: rankItems(applyPrices(expectedItems, prices)),
-        },
-      });
+      const result: ScanResult = {
+        demo: false,
+        scanType: data.scan_type,
+        photo: toScanPhoto(photo),
+        summary: data.summary?.trim() || null,
+        deviceTitle: deviceTitle(data.device),
+        deviceId: data.device?.matched_device_id ?? null,
+        items: rankItems(applyPrices(items, prices)),
+        expectedItems: rankItems(applyPrices(expectedItems, prices)),
+      };
+      if (mounted.current) {
+        const entry = toHistoryEntry(result);
+        setHistory((prev) => {
+          const next = [entry, ...prev].slice(0, MAX_HISTORY);
+          void AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next)).catch(() => {});
+          return next;
+        });
+      }
+      update({ kind: 'result', result });
     },
     [api, dropPhoto, queryClient, settings.serverUrl, status, update],
   );
@@ -161,10 +233,36 @@ export function useScanner() {
     demoTimer.current = setTimeout(() => update({ kind: 'result', result }), 1400);
   }, [dropPhoto, update]);
 
+  const openHistoryItem = useCallback(
+    (entry: ScanHistoryEntry) => {
+      dropPhoto();
+      update({ kind: 'result', result: entry.result });
+    },
+    [dropPhoto, update],
+  );
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    void AsyncStorage.removeItem(HISTORY_KEY).catch(() => {});
+  }, []);
+
   const cancel = useCallback(() => {
     dropPhoto();
     update({ kind: 'idle' });
   }, [dropPhoto, update]);
 
-  return { phase, scanType, setScanType, status, start, retry, startDemo, reset: cancel, cancel };
+  return {
+    phase,
+    scanType,
+    setScanType,
+    status,
+    history,
+    start,
+    retry,
+    startDemo,
+    openHistoryItem,
+    clearHistory,
+    reset: cancel,
+    cancel,
+  };
 }

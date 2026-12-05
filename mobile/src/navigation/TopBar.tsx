@@ -3,7 +3,7 @@
  * W szerokim układzie (`wide`) jak pasek kokpitu: nazwa BIMITY po lewej i nick po prawej.
  */
 import { useCanGoBack, usePathname, useRouter } from 'expo-router';
-import { ArrowLeft, Bell, Camera, House, Settings } from 'lucide-react-native';
+import { ArrowLeft, Bell, House, Settings } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -57,17 +57,6 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
             </AppText>
             <View style={[styles.cursor, { backgroundColor: colors.accent }]} />
           </Pressable>
-        ) : isHome ? (
-          <View style={styles.mobileBrand}>
-            <AppText raw bold color={colors.accent} style={styles.brandText}>
-              BIMITY
-            </AppText>
-            {settings.offline ? (
-              <AppText raw variant="small" color={colors.muted} style={styles.offlineText}>
-                OFFLINE
-              </AppText>
-            ) : null}
-          </View>
         ) : null}
         {!isHome && !isRootTab && canGoBack ? (
           <IconButton icon={ArrowLeft} label="Wróć" onPress={() => router.back()} />
@@ -79,9 +68,6 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
           <AppText raw variant="small" style={styles.user} numberOfLines={1}>
             {settings.username}
           </AppText>
-        ) : null}
-        {!isHome && pathname !== '/scanner' && pathname !== '/scanner/' ? (
-          <IconButton icon={Camera} label="Skaner" onPress={() => router.navigate('/scanner')} />
         ) : null}
         <IconButton
           icon={Bell}
@@ -107,9 +93,7 @@ const styles = StyleSheet.create({
   },
   side: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 32 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, marginRight: 4, borderRightWidth: 1 },
-  mobileBrand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brandText: { fontSize: 18, letterSpacing: 2.5 },
-  offlineText: { fontSize: 10, letterSpacing: 1 },
   cursor: { width: 8, height: 14 },
   user: { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', marginRight: 6 },
 });
