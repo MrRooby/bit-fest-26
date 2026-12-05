@@ -43,6 +43,12 @@ async def list_components(
     return await service.list_components(db, paging, q=q, category=category, min_rank=trust_rank)
 
 
+@router.get("/components/categories", response_model=list[str])
+async def component_categories(db: DbSession) -> list[str]:
+    """Kategorie komponentów do filtra w katalogu (przed `/components/{id}`)."""
+    return await service.component_categories(db)
+
+
 @router.get("/components/{component_id}", response_model=ComponentDetail)
 async def get_component(component_id: int, db: DbSession) -> ComponentDetail:
     """Szczegóły komponentu: dokumentacja, urządzenia, w których występuje, mediany cen."""

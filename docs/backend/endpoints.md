@@ -33,6 +33,7 @@ Odczyt bez nagłówka, zapis z nagłówkiem. Każdy może edytować każdy wpis.
 | Metoda | Ścieżka | X-User | Wejście | Odpowiedź | Błędy |
 |---|---|---|---|---|---|
 | GET | `/api/components` | — | Page, `q` (w `part_number` i `name`), `category` (dokładna), `trust_rank` (minimalna ranga) | Page[ComponentOut] po `id` | |
+| GET | `/api/components/categories` | — | | `["audio", "czujnik", ...]`: kategorie komponentów (bez usuniętych i pustych), w kolejności alfabetycznej bazy | |
 | GET | `/api/components/{id}` | — | | ComponentDetail: pola + `docs`, `devices` (z `quantity`), `prices` | 404 |
 | POST | `/api/components` | wymagany | `{part_number, name, manufacturer?, category?, description?, manufacturer_doc_url?, alldatasheet_url?}` | 201, ComponentDetail | |
 | PATCH | `/api/components/{id}` | wymagany | te same pola, wszystkie opcjonalne (`part_number`, `name` nie mogą być `null`) | ComponentDetail | 404 |

@@ -83,6 +83,7 @@ Konto `system` (autor danych startowych) jest ukryte: nie ma go w `/users`, w ra
 | Metoda | Endpoint | Opis |
 |---|---|---|
 | GET | `/components` | lista z wyszukiwaniem (`q` po `part_number`/`name`), filtrem `category`, `trust_rank` |
+| GET | `/components/categories` | lista kategorii komponentów do filtra w katalogu |
 | GET | `/components/{id}` | szczegóły + linki do dokumentacji + urządzenia, w których występuje + mediana cen |
 | POST | `/components` | dodanie komponentu przez użytkownika (punkty `component_added`) |
 | PATCH | `/components/{id}` | poprawka wpisu |
