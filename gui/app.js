@@ -32,8 +32,9 @@
     return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}${s.length > 10 ? `, ${s.slice(11)}` : ''}`;
   }
   function userCard(nick, note = '') {
-    return `<div class="user-card"><span class="ava">${esc(nick[0].toUpperCase())}</span>
-      <span class="u"><b>${esc(nick)}</b><small>Poziom ${levelOf(nick)} · ${CT.users[nick] ?? 0} pkt${note ? ` · ${note}` : ''}</small></span></div>`;
+    const href = nick === D.me.nick ? '#/profil' : `#/profil/${encodeURIComponent(nick)}`;
+    return `<a class="user-card" href="${href}"><span class="ava">${esc(nick[0].toUpperCase())}</span>
+      <span class="u"><b>${esc(nick)}</b><small>Poziom ${levelOf(nick)} · ${CT.users[nick] ?? 0} pkt${note ? ` · ${note}` : ''}</small></span></a>`;
   }
   const devHref = (id) => `#/urzadzenie/${id}`;
   const compHref = (pn) => `#/komponent/${encodeURIComponent(pn)}`;
@@ -306,7 +307,7 @@
   function holdersHtml(holders) {
     if (!holders.length) return '<p class="muted small">Nikt nie ma tego w publicznym zapasie.</p>';
     return `<ul class="holders">${holders
-      .map((h) => `<li><span class="ava">${esc(h.user[0].toUpperCase())}</span><b>${esc(h.user)}</b><span class="q">${h.qty} szt.</span></li>`)
+      .map((h) => `<li><a href="${h.user === D.me.nick ? '#/profil' : `#/profil/${encodeURIComponent(h.user)}`}"><span class="ava">${esc(h.user[0].toUpperCase())}</span><b>${esc(h.user)}</b><span class="q">${h.qty} szt.</span></a></li>`)
       .join('')}</ul>`;
   }
   function sideBlocks(listingIds, holders) {
@@ -613,6 +614,101 @@
     </div>`;
   }
 
+  // ---------- profil i ranking ----------
+
+  const ACTION_LABEL = {
+    instruction_added: 'Instrukcja', component_added: 'Nowy komponent', device_added: 'Nowe urządzenie', doc_added: 'Dokumentacja',
+    forum_post_added: 'Post na forum', listing_added: 'Ogłoszenie', item_sold: 'Sprzedaż', item_bought: 'Kupno',
+  };
+  const ranking = () => Object.entries(CT.users).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const profileHref = (nick) => (nick === D.me.nick ? '#/profil' : `#/profil/${encodeURIComponent(nick)}`);
+  function pointsRef(e) {
+    if (e.action === 'instruction_added') { const i = D.instructions.find((x) => x.id === e.ref); return i ? `<a href="${instrHref(i.id)}">${esc(i.title)}</a>` : ''; }
+    if (['listing_added', 'item_sold', 'item_bought'].includes(e.action)) { const l = D.listings.find((x) => x.id === e.ref); return l ? `<a href="${listingHref(l.id)}">${esc(l.title)}</a>` : `<span class="muted">ogłoszenie #${e.ref} (zamknięte)</span>`; }
+    if (e.action === 'forum_post_added') return '<span class="muted">post</span>';
+    return '';
+  }
+  function profileView(nick) {
+    nick = nick || D.me.nick;
+    if (!(nick in CT.users)) return notFound();
+    const mine = nick === D.me.nick;
+    const pts = CT.users[nick];
+    const lvl = levelOf(nick);
+    const pos = ranking().findIndex(([n]) => n === nick) + 1;
+    const listings = D.listings.filter((l) => l.user === nick);
+    const instrs = D.instructions.filter((i) => i.author === nick);
+    const posts = CT.threads.reduce((n, t) => n + t.posts.filter((p) => p.user === nick).length, 0);
+    const sold = (CT.points[nick] || []).filter((e) => e.action === 'item_sold').length;
+    const inv = (CT.inventories[nick] || []).filter((i) => mine || i.public);
+    const history = (CT.points[nick] || []).slice().reverse()
+      .map((e) => `<tr><td><span class="tag">${ACTION_LABEL[e.action] || e.action}</span></td><td>${pointsRef(e)}</td><td class="muted">${dateLabel(e.at)}</td><td class="plus">+${e.points}</td></tr>`)
+      .join('');
+    const invTiles = inv
+      .map((i) => {
+        const dd = i.device && DT.devices[i.device];
+        const href = i.device ? (dd ? devHref(i.device) : '#/katalog') : compHref(i.pn);
+        return `<a class="tile" href="${mine ? `#/zapas/${i.id}` : href}">${dd && dd.photo ? `<img class="ph" src="${photo(dd.photo)}" alt="">` : `<div class="ph empty-photo">${icon(i.device ? 'device' : 'chip')}</div>`}
+          <div class="body"><span class="title">${esc(i.name)}</span><span class="muted small">${i.qty} szt.${i.public ? '' : ' · prywatne'}</span></div></a>`;
+      })
+      .join('');
+    const top = ranking().slice(0, 6)
+      .map(([n, p], k) => `<a class="rank-row ${n === nick ? 'on' : ''}" href="${profileHref(n)}"><span class="pos">${k + 1}</span><b>${esc(n)}</b><span>${p} pkt</span></a>`)
+      .join('');
+    return `<div class="page detail">
+      ${crumbs([['Profil', null], [nick, null]])}
+      <section class="p-hero">
+        <div class="p-ava">${esc(nick[0].toUpperCase())}</div>
+        <div class="p-main">
+          ${mine ? `<span class="kicker">${esc(D.me.name)}</span>` : '<span class="kicker">warsztatowiec</span>'}
+          <h1>${esc(nick)}</h1>
+          <div class="p-level"><b>Poziom ${lvl}</b><span>${pts} pkt · ${100 - (pts % 100)} pkt do poziomu ${lvl + 1}</span></div>
+          <div class="meter"><i style="width:${pts % 100}%"></i></div>
+        </div>
+        <div class="p-pos"><span class="label">w rankingu</span><b>#${pos}</b><a href="#/ranking">cały ranking ${icon('arrow')}</a></div>
+      </section>
+      <div class="stats">
+        <div><b>${pts}</b><span class="label">punktów</span></div>
+        <div><b>${listings.length}</b><span class="label">aktywnych ogłoszeń</span></div>
+        <div><b>${instrs.length}</b><span class="label">instrukcji</span></div>
+        <div><b>${sold}</b><span class="label">sprzedanych · ${posts} postów</span></div>
+      </div>
+      <div class="d-cols">
+        <section>
+          ${mine ? `<div class="section-title"><h3>Historia punktów</h3><span class="line"></span></div>
+          <table class="inv points-table"><tbody>${history}</tbody></table>` : ''}
+          <div class="section-title" ${mine ? 'style="margin-top:30px"' : ''}><h3>${mine ? 'Moje ogłoszenia' : 'Ogłoszenia'}</h3><span class="line"></span></div>
+          ${listings.length ? listings.map(listingMini).join('') : '<p class="muted">Brak aktywnych ogłoszeń.</p>'}
+          <div class="section-title" style="margin-top:30px"><h3>${mine ? 'Moje instrukcje' : 'Instrukcje'}</h3><span class="line"></span></div>
+          ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Brak instrukcji.</p>'}
+          ${mine ? '' : `<div class="section-title"><h3>Publiczny zapas</h3><span class="line"></span></div>
+          ${invTiles ? `<div class="tiles small">${invTiles}</div>` : '<p class="muted">Zapas jest prywatny albo pusty.</p>'}`}
+        </section>
+        <aside class="d-side">
+          <div class="section-title"><h3>Ranking</h3><span class="line"></span></div>
+          <div class="rank-mini">${top}</div>
+          ${mine ? `<div class="section-title" style="margin-top:28px"><h3>Konto</h3><span class="line"></span></div>
+          <div class="links">
+            <a class="doc" href="#/ustawienia">${icon('server')}<span><b>Zmień serwer</b><small>${esc(D.server.host)}</small></span>${icon('arrow')}</a>
+            <a class="doc" href="#/uzytkownik">${icon('user')}<span><b>Zmień użytkownika</b><small>teraz: ${esc(nick)}</small></span>${icon('arrow')}</a>
+            <a class="doc" href="#/ustawienia">${icon('inventory')}<span><b>Pobrane dane</b><small>praca bez internetu</small></span>${icon('arrow')}</a>
+          </div>` : ''}
+        </aside>
+      </div></div>`;
+  }
+  function rankingView() {
+    const list = ranking();
+    const max = list[0][1] || 1;
+    const rows = list
+      .map(([n, p], k) => `<a class="rank-line ${n === D.me.nick ? 'mine' : ''}" href="${profileHref(n)}">
+        <span class="pos">${k + 1}</span><span class="ava">${esc(n[0].toUpperCase())}</span>
+        <span class="who"><b>${esc(n)}</b><small>Poziom ${levelOf(n)}${n === D.me.nick ? ' · to Ty' : ''}</small></span>
+        <span class="bar"><i style="width:${Math.round((p / max) * 100)}%"></i></span><span class="pts">${p} pkt</span></a>`)
+      .join('');
+    return `<div class="page">
+      <div class="page-head"><h1>Ranking</h1><span class="grow"></span><span class="muted">punkty za instrukcje, części, ogłoszenia, sprzedaż i posty</span></div>
+      <div class="ranking">${rows}</div></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -626,7 +722,7 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
   const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum' };
 
@@ -649,6 +745,7 @@
     $('#main').innerHTML = view(routeParam());
     const menu = MENU_OF[r] || r;
     document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('active', a.dataset.route === menu));
+    $('.nav .me').classList.toggle('active', (r === 'profil' && !routeParam()) || r === 'ranking');
     if (focused) {
       const q = $('#q');
       q.focus();

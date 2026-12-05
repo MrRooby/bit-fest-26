@@ -1,5 +1,536 @@
 /* Treści okien ogłoszenia, instrukcji i wątku: wygenerowane z bazy deweloperskiej bimity_dev (seedy z db/). */
 window.BIMITY_CONTENT = {
+ "points": {
+  "mrrooby": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 4,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 5,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 5,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 9,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "forum_post_added",
+    "points": 2,
+    "ref": 2,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 1,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 9,
+    "at": "2026-12-05"
+   }
+  ],
+  "salaan": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 3,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 6,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 3,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 11,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "forum_post_added",
+    "points": 2,
+    "ref": 1,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 5,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 7,
+    "at": "2026-12-05"
+   }
+  ],
+  "harry": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 7,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 8,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 9,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 8,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 9,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 5,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 3,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 10,
+    "at": "2026-12-05"
+   }
+  ],
+  "samara_morgaan": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 1,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 10,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 12,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "forum_post_added",
+    "points": 2,
+    "ref": 5,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 4,
+    "at": "2026-12-05"
+   }
+  ],
+  "awrness": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 2,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 11,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 11,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 3,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "forum_post_added",
+    "points": 2,
+    "ref": 4,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 2,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 6,
+    "at": "2026-12-05"
+   }
+  ],
+  "arcy_morderca": [
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 12,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "listing_added",
+    "points": 5,
+    "ref": 13,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_sold",
+    "points": 10,
+    "ref": 12,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "item_bought",
+    "points": 5,
+    "ref": 8,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "forum_post_added",
+    "points": 2,
+    "ref": 3,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 8,
+    "at": "2026-12-05"
+   },
+   {
+    "action": "instruction_added",
+    "points": 20,
+    "ref": 11,
+    "at": "2026-12-05"
+   }
+  ]
+ },
+ "inventories": {
+  "samara_morgaan": [
+   {
+    "id": 1,
+    "device": 14,
+    "name": "Fairphone 4",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 8,
+    "device": 18,
+    "name": "TP-Link Archer C7 v2",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": [
+     {
+      "text": "Nie łapie Wi-Fi 5 GHz, prawdopodobnie uszkodzony układ radiowy.",
+      "pn": "QCA9880"
+     }
+    ]
+   },
+   {
+    "id": 19,
+    "device": null,
+    "name": "TP4056",
+    "pn": "TP4056",
+    "qty": 12,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 20,
+    "device": null,
+    "name": "IRFZ44N",
+    "pn": "IRFZ44N",
+    "qty": 6,
+    "public": true,
+    "faults": []
+   }
+  ],
+  "arcy_morderca": [
+   {
+    "id": 2,
+    "device": 9,
+    "name": "Flipper Devices Flipper Zero",
+    "pn": null,
+    "qty": 1,
+    "public": false,
+    "faults": []
+   },
+   {
+    "id": 6,
+    "device": 25,
+    "name": "Ploopy Mouse (RP2040)",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 24,
+    "device": null,
+    "name": "PMW3360DM-T2QU",
+    "pn": "PMW3360DM-T2QU",
+    "qty": 2,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 25,
+    "device": null,
+    "name": "STM32F103C8T6",
+    "pn": "STM32F103C8T6",
+    "qty": 4,
+    "public": true,
+    "faults": []
+   }
+  ],
+  "awrness": [
+   {
+    "id": 3,
+    "device": 38,
+    "name": "Ibanez Tube Screamer TS808",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": [
+     {
+      "text": "Trzeszczy potencjometr DRIVE.",
+      "pn": null
+     }
+    ]
+   },
+   {
+    "id": 21,
+    "device": null,
+    "name": "TDA2030A",
+    "pn": "TDA2030A",
+    "qty": 3,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 22,
+    "device": null,
+    "name": "BD139",
+    "pn": "BD139",
+    "qty": 10,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 23,
+    "device": null,
+    "name": "BD140",
+    "pn": "BD140",
+    "qty": 10,
+    "public": true,
+    "faults": []
+   }
+  ],
+  "salaan": [
+   {
+    "id": 4,
+    "device": 41,
+    "name": "Korg monotron",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 13,
+    "device": null,
+    "name": "TL072",
+    "pn": "TL072",
+    "qty": 6,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 14,
+    "device": null,
+    "name": "NE5532",
+    "pn": "NE5532",
+    "qty": 4,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 15,
+    "device": null,
+    "name": "PT2399",
+    "pn": "PT2399",
+    "qty": 2,
+    "public": false,
+    "faults": []
+   }
+  ],
+  "mrrooby": [
+   {
+    "id": 5,
+    "device": 4,
+    "name": "PINE64 Pinecil V2",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 9,
+    "device": 19,
+    "name": "TP-Link TL-WR841N v9",
+    "pn": null,
+    "qty": 2,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 10,
+    "device": null,
+    "name": "NE555",
+    "pn": "NE555",
+    "qty": 10,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 11,
+    "device": null,
+    "name": "LM317",
+    "pn": "LM317",
+    "qty": 4,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 12,
+    "device": null,
+    "name": "ESP32",
+    "pn": "ESP32",
+    "qty": 3,
+    "public": true,
+    "faults": []
+   }
+  ],
+  "harry": [
+   {
+    "id": 7,
+    "device": 10,
+    "name": "Raspberry Pi 4 Model B",
+    "pn": null,
+    "qty": 1,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 16,
+    "device": null,
+    "name": "RP2040",
+    "pn": "RP2040",
+    "qty": 5,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 17,
+    "device": null,
+    "name": "ATmega328P",
+    "pn": "ATmega328P",
+    "qty": 8,
+    "public": true,
+    "faults": []
+   },
+   {
+    "id": 18,
+    "device": null,
+    "name": "CH340G",
+    "pn": "CH340G",
+    "qty": 5,
+    "public": true,
+    "faults": []
+   }
+  ]
+ },
+ "notifications": [
+  {
+   "type": "message",
+   "title": "Nowa wiadomość",
+   "body": "awrness pisze w sprawie „Oddam routery TP-Link”.",
+   "created_at": "2026-12-05T20:12:11",
+   "listing_id": 4,
+   "with_username": "awrness",
+   "item_type": null,
+   "item_id": null
+  },
+  {
+   "type": "price",
+   "title": "Nowa mediana ceny",
+   "body": "ESP32 – SoC Wi-Fi + Bluetooth: mediana 14,00 zł z 1 sprzedaży.",
+   "created_at": "2026-11-15T20:03:49",
+   "listing_id": null,
+   "with_username": null,
+   "item_type": "component",
+   "item_id": 84
+  }
+ ],
  "listings": {
   "1": {
    "description": "Działa, ale zbity wyświetlacz.",
