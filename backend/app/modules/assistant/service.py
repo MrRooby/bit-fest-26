@@ -4,9 +4,11 @@ import logging
 import re
 from collections.abc import Sequence
 
+import httpx
 from pydantic import BaseModel, Field
 
 from app.modules.assistant.ai.base import LLMProvider
+from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
 from app.modules.assistant.ai.prompts import build_messages, trim_history
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import (
@@ -264,6 +266,11 @@ class AssistantService:
     def is_ready(self) -> bool:
         return self._settings.is_ready and self._provider is not None
 
+    async def aclose(self) -> None:
+        """Zwalnia zasoby providera LLM (wołać przy zamykaniu aplikacji)."""
+        if self._provider is not None:
+            await self._provider.aclose()
+
     def status(self) -> StatusResponse:
         return StatusResponse(
             enabled=self.is_ready,
@@ -347,3 +354,23 @@ class AssistantService:
             warnings=detect_safety_warnings(request.question, reference_text, result.answer),
             model=result.model,
         )
+
+
+def create_assistant_service(
+    settings: AssistantSettings,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+    knowledge: AssistantKnowledgeLookup | None = None,
+) -> AssistantService:
+    """Tworzy serwis asystenta raz na proces (w `lifespan` FastAPI).
+
+    Gdy moduł jest wyłączony albo brakuje klucza API, provider nie powstaje, a serwis
+    zgłasza `enabled=false` i odrzuca pytania; reszta backendu działa bez zmian.
+    Zamknięcie: `await service.aclose()` przy wyłączaniu aplikacji.
+    """
+    provider: LLMProvider | None = None
+    if settings.is_ready:
+        provider = OpenAICompatibleLLMProvider(settings, http_client=http_client)
+    elif settings.assistant_enabled:
+        logger.warning("ASSISTANT_ENABLED=true, ale brak LLM_API_KEY: asystent pozostaje wyłączony.")
+    return AssistantService(settings, provider, knowledge)
