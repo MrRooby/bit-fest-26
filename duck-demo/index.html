@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11111b" />
+  <title>ELEKTROŚWIADOMOŚĆ // SKANER AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════════
+       AWERNASA / NOSTROMO COCKPIT TERMINAL DESIGN SYSTEM
+       - JetBrains Mono everywhere, 14px, tabular-nums, no ligatures
+       - border-radius: 0, no box-shadow, no decorative gradients
+       - 1px var(--border) frames with 2px corner brackets [ TITLE ] ─── meta
+       - [ BUTTON ] bracket controls with inverse-video hover
+       ═══════════════════════════════════════════════════════════════════════ */
+    :root {
+      --bg: #11111b;
+      --panel: #181825;
+      --raised: #1e1e2e;
+      --border: #7a4526;
+      --fg: #d8cab8;
+      --dim: #9b9b9b;
+      --accent: #CE6B29;
+      --accent-bright: #e07b3a;
+      --accent-dim: #7a4526;
+      --ok: #57AE3A;
+      --caution: #D4A93F;
+      --alert: #C4402B;
+      --info: #5285AD;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-size: 14px;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-variant-ligatures: none;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Faint 32px cockpit grid */
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--border) 10%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--border) 10%, transparent) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Subtle CRT scanline overlay */
+    #stage::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 120;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.14) 2px,
+        rgba(0, 0, 0, 0.14) 3px
+      );
+    }
+
+    /* ================= AWERNASA COMPONENT KIT ================= */
+    .btn {
+      --btn: var(--accent);
+      display: inline-block;
+      padding: 2px 4px;
+      color: var(--btn);
+      background: transparent;
+      border: 0;
+      font: inherit;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn::before { content: '[\00a0'; }
+    .btn::after  { content: '\00a0]'; }
+    .btn:hover, .btn:active, .btn.is-active {
+      color: var(--bg);
+      background: var(--btn);
+    }
+    .btn-primary { --btn: var(--accent-bright); font-weight: 700; }
+    .btn-ok { --btn: var(--ok); }
+
+    .panel {
+      --tone: var(--accent);
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .panel::before, .panel::after,
+    .panel-corners::before, .panel-corners::after {
+      content: '';
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border: 0 solid var(--tone);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+    .panel::after  { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
+    .panel-corners::before { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; }
+    .panel-corners::after  { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+    }
+    .panel-title { color: var(--tone); font-weight: 700; white-space: nowrap; }
+    .panel-title::before { content: '[\00a0'; }
+    .panel-title::after  { content: '\00a0]'; }
+    .panel-rule { flex: 1; height: 0; border-top: 1px solid var(--border); }
+    .panel-meta { color: var(--dim); font-size: 11px; white-space: nowrap; }
+
+    /* ================= TOP COCKPIT BAR ================= */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-logo {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent-bright);
+      text-transform: uppercase;
+    }
+
+    .brand-ver {
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    .brand-sub {
+      color: var(--fg);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .cursor-block {
+      display: inline-block;
+      width: 7px;
+      height: 12px;
+      background: var(--accent-bright);
+      vertical-align: -1px;
+      margin-left: 4px;
+      animation: blinkCursor 1s steps(1) infinite;
+    }
+
+    @keyframes blinkCursor {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .live-status {
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ok);
+    }
+
+    /* ================= ACT 1: UPLOAD DROPZONE ================= */
+    #upload-zone {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%) scale(1);
+      width: min(560px, 88vw);
+      z-index: 12;
+      transition: opacity 0.4s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+    }
+
+    #upload-zone.active-drop {
+      border-color: var(--accent-bright);
+      --tone: var(--accent-bright);
+    }
+
+    #upload-zone.hidden {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.92);
+      pointer-events: none;
+    }
+
+    .upload-body {
+      padding: 26px 24px 24px;
+      text-align: center;
+    }
+
+    .upload-ascii {
+      display: inline-block;
+      padding: 8px 14px;
+      border: 1px dashed var(--border);
+      color: var(--accent-bright);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      margin-bottom: 14px;
+      text-transform: uppercase;
+    }
+
+    .upload-title {
+      font-size: 16px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg);
+      margin-bottom: 6px;
+    }
+
+    .upload-sub {
+      color: var(--dim);
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+
+    .upload-bar-wrap {
+      width: 100%;
+      height: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      padding: 2px;
+      margin-bottom: 10px;
+    }
+
+    .upload-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: var(--accent-bright);
+      transition: width 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .upload-status {
+      font-size: 12px;
+      color: var(--ok);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      min-height: 1.4em;
+    }
+
+    /* Flying file tag */
+    #flying-file {
+      position: absolute;
+      left: 50%;
+      top: -100px;
+      transform: translate(-50%, 0);
+      z-index: 25;
+      padding: 8px 14px;
+      background: var(--raised);
+      border: 1px solid var(--accent-bright);
+      color: var(--accent-bright);
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: top 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, transform 0.72s ease;
+    }
+
+    #flying-file.drop-in {
+      top: 48%;
+      opacity: 1;
+      transform: translate(-50%, -50%);
+    }
+
+    #flying-file.absorbed {
+      top: 52%;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.35);
+    }
+
+    /* ================= MAIN UPLOADED PHOTO ================= */
+    #main-photo-wrap {
+      position: absolute;
+      left: 50%;
+      top: 53%;
+      width: min(620px, 74vw);
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+      z-index: 15;
+      transition:
+        left 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.72s cubic-bezier(0.34, 1.42, 0.64, 1),
+        opacity 0.4s ease;
+    }
+
+    #main-photo-wrap.visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #main-photo-wrap.pushed-aside {
+      left: 11.5%;
+      top: 53%;
+      width: min(215px, 19vw);
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #main-photo-wrap.fade-out {
+      opacity: 0;
+      transform: translate(-60%, -50%) scale(0.8);
+    }
+
+    .photo-frame-inner {
+      position: relative;
+      margin: 6px 8px 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    #main-photo-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .scan-beam {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -6%;
+      height: 3px;
+      background: var(--ok);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .scan-beam.scanning {
+      opacity: 1;
+      animation: scanSweep 1.05s linear 1 forwards;
+    }
+
+    @keyframes scanSweep {
+      0% { top: 0%; }
+      100% { top: 100%; }
+    }
+
+    /* ================= STEAMPUNK DUCK (2D EEVEE SPRITE) ================= */
+    #duck-actor {
+      position: absolute;
+      left: 118%;
+      top: 57%;
+      width: min(290px, 27vw);
+      height: min(290px, 27vw);
+      transform: translate(-50%, -50%);
+      z-index: 30;
+      pointer-events: none;
+      transition:
+        left 0.9s cubic-bezier(0.25, 0.9, 0.3, 1),
+        top 0.6s ease,
+        transform 0.3s ease,
+        opacity 0.45s ease;
+    }
+
+    #duck-actor.robot-step-a { transform: translate(-50%, -52%) rotate(-2deg); }
+    #duck-actor.robot-step-b { transform: translate(-50%, -49%) rotate(2deg); }
+
+    #duck-sprite {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    /* ================= TERMINAL SPEECH BUBBLE ================= */
+    #speech-bubble {
+      position: absolute;
+      left: 50%;
+      top: 13%;
+      transform: translate(-50%, 10px) scale(0.88);
+      max-width: min(560px, 76vw);
+      padding: 12px 18px;
+      background: var(--panel);
+      color: var(--fg);
+      border: 1px solid var(--accent-bright);
+      font-size: clamp(13px, 1.2vw, 15px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-align: center;
+      opacity: 0;
+      z-index: 45;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.34, 1.5, 0.64, 1), border-color 0.2s ease, background 0.2s ease;
+    }
+
+    #speech-bubble::before {
+      content: '>';
+      color: var(--accent-bright);
+      margin-right: 8px;
+    }
+
+    #speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 9px 8px 0 8px;
+      border-style: solid;
+      border-color: var(--accent-bright) transparent transparent transparent;
+    }
+
+    #speech-bubble.visible {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    #speech-bubble.squawk {
+      background: var(--alert);
+      border-color: var(--fg);
+      color: var(--bg);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      animation: squawkShake 0.13s steps(2) infinite alternate;
+    }
+
+    #speech-bubble.squawk::before { color: var(--bg); content: '◆'; }
+    #speech-bubble.squawk::after  { border-color: var(--alert) transparent transparent transparent; }
+
+    @keyframes squawkShake {
+      0%   { transform: translate(-50%, 0) rotate(-1.2deg); }
+      100% { transform: translate(-50%, -2px) rotate(1.2deg); }
+    }
+
+    /* ================= 4 TOP COMPONENT CARDS (POP FROM SCALE 0!) ================= */
+    .part-card {
+      position: absolute;
+      width: min(215px, 19.5vw);
+      z-index: 35;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      --tone: var(--accent);
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+      transition:
+        left 0.72s cubic-bezier(0.45, 0.05, 0.55, 0.95),
+        top 0.72s cubic-bezier(0.45, 0.05, 0.55, 0.95),
+        transform 0.6s cubic-bezier(0.34, 1.52, 0.64, 1),
+        opacity 0.3s ease;
+    }
+
+    .part-card[data-corner="tl"] { left: 29%; top: 30%; }
+    .part-card[data-corner="tr"] { left: 73%; top: 30%; }
+    .part-card[data-corner="bl"] { left: 29%; top: 77%; }
+    .part-card[data-corner="br"] { left: 73%; top: 77%; }
+
+    .part-card.popped {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .part-card.to-hand {
+      left: 55% !important;
+      top: 58% !important;
+      transform: translate(-50%, -50%) scale(0.18) rotate(14deg) !important;
+      opacity: 0.92;
+      transition: all 0.56s cubic-bezier(0.55, 0.06, 0.68, 0.19);
+    }
+
+    .part-card.in-sack {
+      left: 66% !important;
+      top: 64% !important;
+      transform: translate(-50%, -50%) scale(0.02) rotate(32deg) !important;
+      opacity: 0;
+      transition: all 0.34s ease-in;
+    }
+
+    .part-thumb {
+      margin: 4px 8px 0;
+      aspect-ratio: 4 / 3;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .part-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Price badge directly as child underneath photo */
+    .part-price-child {
+      margin: 6px 8px 8px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+    }
+
+    .part-name {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .part-price {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-bright);
+      white-space: nowrap;
+    }
+
+    /* ================= 3 EXTRA PARTS ================= */
+    .extra-part {
+      position: absolute;
+      left: 11.5%;
+      top: 53%;
+      width: 124px;
+      z-index: 36;
+      padding: 5px;
+      background: var(--panel);
+      border: 1px solid var(--ok);
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.52s cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+
+    .extra-part img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .extra-part .extra-tag {
+      margin-top: 4px;
+      font-size: 10px;
+      text-align: center;
+      color: var(--ok);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .extra-part.emerge {
+      left: 26%;
+      top: 53%;
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .extra-part.to-hand {
+      left: 55%;
+      top: 57%;
+      opacity: 0.95;
+      transform: translate(-50%, -50%) scale(0.32) rotate(-12deg);
+      transition: all 0.46s cubic-bezier(0.55, 0.06, 0.68, 0.19);
+    }
+
+    .extra-part.in-sack {
+      left: 66%;
+      top: 64%;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.03) rotate(26deg);
+      transition: all 0.34s ease-in;
+    }
+
+    /* ================= BURLAP LOOT SACK ================= */
+    #sack-wrap {
+      position: absolute;
+      left: 67%;
+      top: 65%;
+      width: 180px;
+      height: 190px;
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+      z-index: 40;
+      pointer-events: none;
+      transition:
+        left 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1),
+        opacity 0.32s ease;
+    }
+
+    #sack-wrap.visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    #sack-wrap.bump {
+      transform: translate(-50%, -50%) scale(1.14, 0.92);
+    }
+
+    #sack-wrap.zoom-fullscreen {
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(16);
+      opacity: 1;
+      transition: left 0.55s ease-in, top 0.55s ease-in, transform 0.95s cubic-bezier(0.55, 0.04, 0.85, 0.35);
+    }
+
+    .sack-counter {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--bg);
+      border: 2px solid var(--accent-bright);
+      color: var(--accent-bright);
+      font-size: 18px;
+      font-weight: 700;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      transition: opacity 0.2s ease;
+    }
+
+    #sack-wrap.zoom-fullscreen .sack-counter { opacity: 0; }
+
+    /* ================= ACT 6 & 7: INSIDE THE SACK (NEW BACKGROUND) ================= */
+    #sack-interior {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 24px 24px;
+      /* Dark sack interior weave in Nostromo palette (1px lines only!) */
+      background-color: #16120e;
+      background-image:
+        repeating-linear-gradient(45deg, color-mix(in srgb, var(--border) 14%, transparent) 0px, color-mix(in srgb, var(--border) 14%, transparent) 1px, transparent 1px, transparent 10px),
+        repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.35) 0px, rgba(0, 0, 0, 0.35) 1px, transparent 1px, transparent 10px);
+      transition: opacity 0.6s ease;
+    }
+
+    #sack-interior.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #sack-interior::before {
+      content: '';
+      position: absolute;
+      inset: 52px 16px 16px;
+      border: 1px dashed var(--border);
+      pointer-events: none;
+    }
+
+    .summary-shell {
+      position: relative;
+      width: min(860px, 94vw);
+      z-index: 2;
+    }
+
+    .reveal-item {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.45s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .reveal-item.shown {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .summary-panel-inner {
+      padding: 18px 22px 22px;
+    }
+
+    .summary-title {
+      font-size: clamp(18px, 2.5vw, 24px);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-bright);
+      margin-bottom: 18px;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--dim);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 700;
+      color: var(--accent-bright);
+      line-height: 1.1;
+    }
+
+    .stat-value.ok { color: var(--ok); }
+
+    .stat-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+
+    .inventory-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .inv-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .inv-chip img {
+      width: 34px;
+      height: 24px;
+      object-fit: cover;
+      border: 1px solid var(--accent-dim);
+    }
+
+    .inv-chip span {
+      flex: 1;
+      color: var(--fg);
+      text-transform: uppercase;
+      font-size: 11px;
+    }
+
+    .inv-chip b {
+      color: var(--accent-bright);
+    }
+
+    /* HUGE COCKPIT CTA BUTTON */
+    .cta-btn {
+      display: block;
+      width: 100%;
+      padding: 18px 24px;
+      background: var(--accent);
+      color: var(--bg);
+      border: 2px solid var(--accent-bright);
+      font: inherit;
+      font-size: clamp(16px, 2vw, 21px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    }
+
+    .cta-btn:hover {
+      background: var(--accent-bright);
+      transform: translateY(-2px);
+    }
+
+    .cta-btn:active {
+      background: var(--fg);
+      transform: translateY(0);
+    }
+
+    #listing-toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translate(-50%, 80px);
+      z-index: 95;
+      background: var(--panel);
+      border: 1px solid var(--ok);
+      color: var(--ok);
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: all 0.3s ease;
+    }
+
+    #listing-toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (max-width: 720px) {
+      .stats-grid { grid-template-columns: 1fr; }
+      .part-card { width: 155px; }
+      #main-photo-wrap.pushed-aside { left: 14%; width: 120px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- AWERNASA-style Top Bar -->
+    <header class="topbar">
+      <div class="brand-block">
+        <span class="brand-logo">ELEKTROŚWIADOMOŚĆ</span>
+        <span class="brand-ver">v1.0</span>
+        <span class="brand-sub">&gt; NIE MARNUJ — PODAJ DALEJ<span class="cursor-block"></span></span>
+      </div>
+      <div class="hud-right">
+        <span class="live-status">■ LIVE · DUCK-AI</span>
+        <a href="chat.html" class="btn">CZAT</a>
+        <button id="btn-theme" class="btn">MOTYW: NOSTROMO</button>
+        <button id="btn-sound" class="btn">AUDIO: OFF</button>
+        <button id="btn-replay" class="btn btn-primary">ODTWÓRZ</button>
+      </div>
+    </header>
+
+    <!-- ACT 1: Upload Dropzone -->
+    <div id="upload-zone" class="panel">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">UPLOAD OBRAZU</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">MODUŁ SKANERA</span>
+      </div>
+      <div class="upload-body">
+        <div class="upload-ascii">[ DROPZONE // JPG · PNG · WEBP ]</div>
+        <div class="upload-title">WGRAJ ZDJĘCIE ELEKTROŚMIECI</div>
+        <div class="upload-sub">System rozpozna podzespoły i oszacuje ich wartość rynkową</div>
+        <div class="upload-bar-wrap">
+          <div class="upload-bar-fill" id="upload-bar"></div>
+        </div>
+        <div class="upload-status" id="upload-status">○ OCZEKIWANIE NA PLIK...</div>
+      </div>
+    </div>
+
+    <!-- Flying file pill -->
+    <div id="flying-file">&gt; PLIK: MOJE_CZESCI_PC.JPG</div>
+
+    <!-- Main uploaded photo (7 computer components) -->
+    <div id="main-photo-wrap" class="panel">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">ZDJĘCIE WEJŚCIOWE</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">7 SZT.</span>
+      </div>
+      <div class="photo-frame-inner">
+        <img src="assets/uploaded_parts_photo.jpg" alt="Wgrane zdjęcie 7 komponentów komputerowych" />
+        <div class="scan-beam" id="scan-beam"></div>
+      </div>
+    </div>
+
+    <!-- Speech Bubble -->
+    <div id="speech-bubble"></div>
+
+    <!-- Our Steampunk Duck Actor -->
+    <div id="duck-actor">
+      <img id="duck-sprite" src="assets/duck/walk_0.png" alt="Kaczka Elektroświadomość" />
+    </div>
+
+    <!-- 4 Top Most Valuable Component Cards (popping from scale(0) at 4 corners) -->
+    <div class="part-card panel" id="card-0" data-corner="tl">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">C1</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">■ TOP</span>
+      </div>
+      <div class="part-thumb"><img src="assets/parts/gpu.jpg" alt="Karta graficzna GPU" /></div>
+      <div class="part-price-child">
+        <span class="part-name">Karta GPU</span>
+        <span class="part-price">~280 PLN</span>
+      </div>
+    </div>
+
+    <div class="part-card panel" id="card-1" data-corner="tr">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">C2</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">■ TOP</span>
+      </div>
+      <div class="part-thumb"><img src="assets/parts/cpu.jpg" alt="Procesor CPU" /></div>
+      <div class="part-price-child">
+        <span class="part-name">Procesor CPU</span>
+        <span class="part-price">~190 PLN</span>
+      </div>
+    </div>
+
+    <div class="part-card panel" id="card-2" data-corner="bl">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">C3</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">■ TOP</span>
+      </div>
+      <div class="part-thumb"><img src="assets/parts/ram.jpg" alt="Pamięć RAM DDR4" /></div>
+      <div class="part-price-child">
+        <span class="part-name">RAM DDR4 2x8</span>
+        <span class="part-price">~110 PLN</span>
+      </div>
+    </div>
+
+    <div class="part-card panel" id="card-3" data-corner="br">
+      <div class="panel-corners"></div>
+      <div class="panel-head">
+        <span class="panel-title">C4</span>
+        <span class="panel-rule"></span>
+        <span class="panel-meta">■ TOP</span>
+      </div>
+      <div class="part-thumb"><img src="assets/parts/ssd.jpg" alt="Dysk SSD NVMe" /></div>
+      <div class="part-price-child">
+        <span class="part-name">SSD NVMe M.2</span>
+        <span class="part-price">~130 PLN</span>
+      </div>
+    </div>
+
+    <!-- 3 Remaining Cheaper Components -->
+    <div class="extra-part" id="extra-0">
+      <img src="assets/parts/fan.jpg" alt="Wentylator 120mm" />
+      <div class="extra-tag">FAN · 25 PLN</div>
+    </div>
+    <div class="extra-part" id="extra-1">
+      <img src="assets/parts/sata.jpg" alt="Kabel SATA" />
+      <div class="extra-tag">SATA · 15 PLN</div>
+    </div>
+    <div class="extra-part" id="extra-2">
+      <img src="assets/parts/wifi.jpg" alt="Karta Wi-Fi PCIe" />
+      <div class="extra-tag">WI-FI · 35 PLN</div>
+    </div>
+
+    <!-- Burlap Loot Sack -->
+    <div id="sack-wrap">
+      <svg viewBox="0 0 200 210" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <path d="M55,58 C24,84 16,144 36,178 C54,204 146,204 164,178 C184,144 176,84 145,58 Z"
+              fill="#2a1d13" stroke="#CE6B29" stroke-width="3" />
+        <path d="M44,115 Q100,130 156,115" fill="none" stroke="#7a4526" stroke-width="2" stroke-dasharray="6 5" />
+        <path d="M52,165 Q100,176 148,165" fill="none" stroke="#11111b" stroke-width="2" stroke-dasharray="5 5" />
+        <rect x="52" y="48" width="96" height="14" fill="#7a4526" stroke="#e07b3a" stroke-width="2" />
+        <path d="M48,48 Q65,18 100,22 Q135,18 152,48 Z" fill="#3a2719" stroke="#CE6B29" stroke-width="2" />
+        <ellipse cx="100" cy="40" rx="38" ry="14" fill="#11111b" stroke="#CE6B29" stroke-width="2" />
+      </svg>
+      <div class="sack-counter" id="sack-counter">0</div>
+    </div>
+
+    <!-- ACT 6 & 7: INSIDE THE SACK (NEW FULLSCREEN BACKGROUND) -->
+    <section id="sack-interior" aria-live="polite">
+      <div class="summary-shell panel">
+        <div class="panel-corners"></div>
+        <div class="panel-head">
+          <span class="panel-title">WNĘTRZE WORKA // PODSUMOWANIE</span>
+          <span class="panel-rule"></span>
+          <span class="panel-meta">■ GOTOWE DO PUBLIKACJI</span>
+        </div>
+
+        <div class="summary-panel-inner">
+          <h1 class="summary-title reveal-item" id="rev-0">&gt; PODSUMOWANIE TWOICH KOMPONENTÓW</h1>
+
+          <div class="stats-grid reveal-item" id="rev-1">
+            <div class="stat-box">
+              <div class="stat-label">LICZBA RZECZY W WORKU</div>
+              <div class="stat-value ok"><span id="count-items">0</span> SZT.</div>
+              <div class="stat-sub">■ 4 NAJCENNIEJSZE + 3 POZOSTAŁE ZE ZDJĘCIA</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">ŁĄCZNA SZACOWANA WARTOŚĆ</div>
+              <div class="stat-value">~<span id="count-value">0</span> PLN</div>
+              <div class="stat-sub">TOP 4: 710 PLN · POZOSTAŁE: 75 PLN</div>
+            </div>
+          </div>
+
+          <div class="inventory-strip reveal-item" id="rev-2">
+            <div class="inv-chip"><img src="assets/parts/gpu.jpg" alt="" /><span>GPU</span><b>280 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/cpu.jpg" alt="" /><span>CPU</span><b>190 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/ssd.jpg" alt="" /><span>SSD NVMe</span><b>130 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/ram.jpg" alt="" /><span>RAM DDR4</span><b>110 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/wifi.jpg" alt="" /><span>WI-FI PCIe</span><b>35 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/fan.jpg" alt="" /><span>WENTYLATOR</span><b>25 PLN</b></div>
+            <div class="inv-chip"><img src="assets/parts/sata.jpg" alt="" /><span>KABEL SATA</span><b>15 PLN</b></div>
+          </div>
+
+          <div class="reveal-item" id="rev-3">
+            <button class="cta-btn" id="btn-create-listing">[ UTWÓRZ OGŁOSZENIE ]</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="listing-toast">■ UTWORZONO SZKIC OGŁOSZENIA: 7 KOMPONENTÓW (~785 PLN)</div>
+  </div>
+
+  <script>
+    // AWERNASA built-in themes (Nostromo default + Phosphor CRT + Catppuccin Mocha)
+    const THEMES = [
+      {
+        name: 'NOSTROMO',
+        vars: {
+          '--bg': '#11111b', '--panel': '#181825', '--raised': '#1e1e2e', '--border': '#7a4526',
+          '--fg': '#d8cab8', '--dim': '#9b9b9b', '--accent': '#CE6B29', '--accent-bright': '#e07b3a',
+          '--accent-dim': '#7a4526', '--ok': '#57AE3A', '--caution': '#D4A93F', '--alert': '#C4402B', '--info': '#5285AD'
+        }
+      },
+      {
+        name: 'PHOSPHOR CRT',
+        vars: {
+          '--bg': '#050a07', '--panel': '#08110c', '--raised': '#0c1a12', '--border': '#1f6b45',
+          '--fg': '#7df0a8', '--dim': '#3f9a68', '--accent': '#4dff9a', '--accent-bright': '#9dffc6',
+          '--accent-dim': '#1f6b45', '--ok': '#4dff9a', '--caution': '#e6d94a', '--alert': '#ff5a4d', '--info': '#5ad1ff'
+        }
+      },
+      {
+        name: 'CATPPUCCIN',
+        vars: {
+          '--bg': '#1e1e2e', '--panel': '#181825', '--raised': '#313244', '--border': '#45475a',
+          '--fg': '#cdd6f4', '--dim': '#7f849c', '--accent': '#b4befe', '--accent-bright': '#89b4fa',
+          '--accent-dim': '#585b70', '--ok': '#a6e3a1', '--caution': '#f9e2af', '--alert': '#f38ba8', '--info': '#74c7ec'
+        }
+      }
+    ];
+    let themeIdx = 0;
+
+    function applyTheme(idx) {
+      themeIdx = idx % THEMES.length;
+      const t = THEMES[themeIdx];
+      Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+      document.getElementById('btn-theme').textContent = `MOTYW: ${t.name}`;
+    }
+
+    const SPRITES = [
+      'walk_0', 'walk_1', 'walk_2', 'walk_3',
+      'push', 'idle_closed', 'talk_open',
+      'point_tl', 'point_tr', 'point_bl', 'point_br', 'gather'
+    ];
+    SPRITES.forEach(name => { const img = new Image(); img.src = `assets/duck/${name}.png`; });
+
+    const $ = id => document.getElementById(id);
+    const duckActor = $('duck-actor');
+    const duckSprite = $('duck-sprite');
+    const speechBubble = $('speech-bubble');
+    const uploadZone = $('upload-zone');
+    const uploadBar = $('upload-bar');
+    const uploadStatus = $('upload-status');
+    const flyingFile = $('flying-file');
+    const mainPhoto = $('main-photo-wrap');
+    const scanBeam = $('scan-beam');
+    const sackWrap = $('sack-wrap');
+    const sackCounter = $('sack-counter');
+    const sackInterior = $('sack-interior');
+    const listingToast = $('listing-toast');
+
+    let soundEnabled = false;
+    let audioCtx = null;
+    let runId = 0;
+    let activeIntervals = [];
+
+    function clearIntervals() {
+      activeIntervals.forEach(clearInterval);
+      activeIntervals = [];
+    }
+
+    function sleep(ms, currentRun) {
+      return new Promise(resolve => setTimeout(() => resolve(currentRun === runId), ms));
+    }
+
+    function setSprite(name) { duckSprite.src = `assets/duck/${name}.png`; }
+
+    function playTone(freq, dur, type = 'square', gainVal = 0.05, endFreq = null) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function playQuack(squawk = false) {
+      if (squawk) {
+        playTone(460, 0.14, 'sawtooth', 0.08, 260);
+        setTimeout(() => playTone(520, 0.16, 'sawtooth', 0.08, 240), 130);
+      } else {
+        playTone(390, 0.08, 'sawtooth', 0.045, 290);
+      }
+    }
+
+    function bumpSack(count) {
+      sackCounter.textContent = count;
+      sackWrap.classList.add('bump');
+      playTone(220 + count * 35, 0.11, 'square', 0.06, 440 + count * 40);
+      setTimeout(() => sackWrap.classList.remove('bump'), 170);
+    }
+
+    function showSpeech(text, isSquawk = false) {
+      speechBubble.textContent = text;
+      speechBubble.classList.toggle('squawk', isSquawk);
+      speechBubble.classList.add('visible');
+    }
+
+    function hideSpeech() { speechBubble.classList.remove('visible', 'squawk'); }
+
+    function animateCounter(el, target, durationMs) {
+      const start = performance.now();
+      function tick(now) {
+        const t = Math.min(1, (now - start) / durationMs);
+        el.textContent = Math.round((1 - Math.pow(1 - t, 3)) * target);
+        if (t < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function resetStage() {
+      clearIntervals();
+      hideSpeech();
+      listingToast.classList.remove('show');
+
+      uploadZone.className = 'panel';
+      uploadBar.style.width = '0%';
+      uploadStatus.textContent = '○ OCZEKIWANIE NA PLIK...';
+      flyingFile.className = '';
+
+      mainPhoto.className = 'panel';
+      scanBeam.classList.remove('scanning');
+
+      duckActor.className = '';
+      duckActor.style.left = '118%';
+      duckActor.style.top = '57%';
+      duckActor.style.opacity = '1';
+      setSprite('walk_0');
+
+      for (let i = 0; i < 4; i++) $(`card-${i}`).className = 'part-card panel';
+      for (let i = 0; i < 3; i++) $(`extra-${i}`).className = 'extra-part';
+
+      sackWrap.className = '';
+      sackCounter.textContent = '0';
+
+      sackInterior.classList.remove('active');
+      for (let i = 0; i <= 3; i++) $(`rev-${i}`).classList.remove('shown');
+      $('count-items').textContent = '0';
+      $('count-value').textContent = '0';
+    }
+
+    async function runSequence() {
+      const myRun = ++runId;
+      resetStage();
+
+      // ACT 1: UPLOAD PHOTO
+      if (!(await sleep(300, myRun))) return;
+      flyingFile.classList.add('drop-in');
+      uploadZone.classList.add('active-drop');
+      uploadStatus.textContent = '▲ PRZESYŁANIE MOJE_CZESCI_PC.JPG...';
+      playTone(320, 0.14, 'square', 0.05, 520);
+
+      if (!(await sleep(650, myRun))) return;
+      flyingFile.classList.add('absorbed');
+      uploadBar.style.width = '100%';
+
+      if (!(await sleep(1100, myRun))) return;
+      uploadStatus.textContent = '■ WYKRYTO 7 KOMPONENTÓW KOMPUTEROWYCH';
+      uploadZone.classList.add('hidden');
+      mainPhoto.classList.add('visible');
+      scanBeam.classList.add('scanning');
+      playTone(540, 0.15, 'square', 0.05, 780);
+
+      // ACT 2: ROBOTIC DUCK ENTRY & PUSH PHOTO ASIDE
+      if (!(await sleep(1050, myRun))) return;
+      let stepIdx = 0;
+      const walkTimer = setInterval(() => {
+        setSprite(`walk_${stepIdx % 4}`);
+        duckActor.classList.toggle('robot-step-a', stepIdx % 2 === 0);
+        duckActor.classList.toggle('robot-step-b', stepIdx % 2 === 1);
+        playTone(150 + (stepIdx % 2) * 30, 0.05, 'square', 0.03);
+        stepIdx++;
+      }, 115);
+      activeIntervals.push(walkTimer);
+
+      duckActor.style.left = '71%';
+      if (!(await sleep(920, myRun))) return;
+
+      clearIntervals();
+      duckActor.classList.remove('robot-step-a', 'robot-step-b');
+
+      setSprite('push');
+      duckActor.style.left = '56%';
+      mainPhoto.classList.add('pushed-aside');
+      playTone(260, 0.18, 'square', 0.05, 170);
+
+      if (!(await sleep(820, myRun))) return;
+
+      duckActor.style.left = '51%';
+      duckActor.style.top = '56%';
+      setSprite('idle_closed');
+
+      // ACT 3: POINT AT 4 CORNERS + POP FROM SCALE(0)
+      showSpeech('Dzięki za zdjęcie. Oto kilka najcenniejszych komponentów, które na nim zauważyliśmy');
+      playQuack(false);
+
+      for (let t = 0; t < 4; t++) {
+        setSprite(t % 2 === 0 ? 'talk_open' : 'idle_closed');
+        if (!(await sleep(165, myRun))) return;
+      }
+
+      const pointSprites = ['point_tl', 'point_tr', 'point_bl', 'point_br'];
+      for (let i = 0; i < 4; i++) {
+        setSprite(pointSprites[i]);
+        $(`card-${i}`).classList.add('popped');
+        playTone(380 + i * 75, 0.12, 'square', 0.05, 620 + i * 75);
+        if (!(await sleep(720, myRun))) return;
+        setSprite('idle_closed');
+        if (!(await sleep(220, myRun))) return;
+      }
+
+      if (!(await sleep(1300, myRun))) return;
+
+      // ACT 4: GATHER 4 CARDS TO WING & TOSS INTO SACK
+      sackWrap.classList.add('visible');
+      duckActor.style.left = '46%';
+      setSprite('gather');
+      showSpeech('ZRÓBMY TERAZ PODSUMOWANIE!', true);
+      playQuack(true);
+
+      let sq = 0;
+      const squawkTimer = setInterval(() => {
+        setSprite(sq % 2 === 0 ? 'gather' : 'talk_open');
+        sq++;
+      }, 150);
+      activeIntervals.push(squawkTimer);
+
+      if (!(await sleep(550, myRun))) return;
+
+      for (let i = 0; i < 4; i++) {
+        const card = $(`card-${i}`);
+        card.classList.add('to-hand');
+        if (!(await sleep(260, myRun))) return;
+        card.classList.add('in-sack');
+        bumpSack(i + 1);
+        if (!(await sleep(210, myRun))) return;
+      }
+
+      clearIntervals();
+      setSprite('idle_closed');
+      if (!(await sleep(450, myRun))) return;
+
+      // ACT 5: TOSS REMAINING 3 PARTS FROM PHOTO
+      showSpeech('Wrzućmy pozostałe z Twojego zdjęcia', false);
+      playQuack(false);
+
+      for (let j = 0; j < 3; j++) {
+        const ex = $(`extra-${j}`);
+        setSprite('talk_open');
+        ex.classList.add('emerge');
+        if (!(await sleep(320, myRun))) return;
+
+        setSprite('gather');
+        ex.classList.add('to-hand');
+        if (!(await sleep(340, myRun))) return;
+
+        ex.classList.add('in-sack');
+        bumpSack(5 + j);
+        setSprite('idle_closed');
+        if (!(await sleep(260, myRun))) return;
+      }
+
+      mainPhoto.classList.add('fade-out');
+      hideSpeech();
+      if (!(await sleep(350, myRun))) return;
+
+      // ACT 6: SACK ZOOMS FULLSCREEN -> INTERIOR BECOMES BACKGROUND
+      duckActor.style.opacity = '0';
+      sackWrap.classList.add('zoom-fullscreen');
+      playTone(180, 0.55, 'sawtooth', 0.06, 620);
+
+      if (!(await sleep(580, myRun))) return;
+      sackInterior.classList.add('active');
+
+      // ACT 7: SUMMARY REVEAL + HUGE CTA
+      for (let r = 0; r <= 3; r++) {
+        if (!(await sleep(240, myRun))) return;
+        $(`rev-${r}`).classList.add('shown');
+        if (r === 1) {
+          animateCounter($('count-items'), 7, 700);
+          animateCounter($('count-value'), 785, 1100);
+        }
+      }
+    }
+
+    $('btn-replay').addEventListener('click', runSequence);
+    $('btn-theme').addEventListener('click', () => applyTheme(themeIdx + 1));
+    $('btn-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      $('btn-sound').textContent = soundEnabled ? 'AUDIO: ON' : 'AUDIO: OFF';
+      if (soundEnabled) playQuack(false);
+    });
+    $('btn-create-listing').addEventListener('click', () => {
+      playTone(520, 0.12, 'square', 0.06, 880);
+      listingToast.classList.add('show');
+      setTimeout(() => listingToast.classList.remove('show'), 4000);
+    });
+
+    window.addEventListener('load', runSequence);
+  </script>
+</body>
+</html>
