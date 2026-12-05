@@ -1,9 +1,14 @@
 """Prosty skrypt CLI do ręcznego testowania asystenta Q&A na NVIDIA NIM (lub innym API).
 
+Pytanie przechodzi przez pełną ścieżkę serwisu: pre-lookup w danych, prompt, LLM,
+źródła i ostrzeżenia bezpieczeństwa. Zamiast MariaDB używa danych z pliku JSON.
+
 Przykłady:
     uv run python scripts/eval_llm.py "Co mogę odzyskać ze starego zasilacza ATX?"
+    uv run python scripts/eval_llm.py "Do czego NE555?" --demo-data scripts/assistant_demo_data.json
+    uv run python scripts/eval_llm.py "Co z niego odzyskam?" --device-id 10 \\
+        --demo-data scripts/assistant_demo_data.json
     uv run python scripts/eval_llm.py --file pytania.txt --out wyniki.json
-    uv run python scripts/eval_llm.py "Do czego służy NE555?" --context-file kontekst.txt
 """
 
 import argparse
@@ -17,9 +22,16 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(_BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(_BACKEND_ROOT))
 
-from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
-from app.modules.assistant.ai.prompts import PROMPT_VERSION, build_messages
+from app.modules.assistant.ai.prompts import PROMPT_VERSION
 from app.modules.assistant.config import get_assistant_settings
+from app.modules.assistant.knowledge import (
+    ComponentInfo,
+    DeviceInfo,
+    InMemoryKnowledgeLookup,
+    InstructionInfo,
+)
+from app.modules.assistant.schemas import AskRequest
+from app.modules.assistant.service import create_assistant_service
 
 
 def _load_questions(question: str | None, file: Path | None) -> list[str]:
@@ -34,26 +46,34 @@ def _load_questions(question: str | None, file: Path | None) -> list[str]:
     return questions
 
 
-def _parse_thinking(value: str | None) -> bool | None:
-    if value is None:
+def _load_demo_data(path: Path | None) -> InMemoryKnowledgeLookup | None:
+    """Wczytuje JSON {"components": [...], "devices": [...], "instructions": [...]}."""
+    if path is None:
         return None
-    return value == "on"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return InMemoryKnowledgeLookup(
+        components=[ComponentInfo.model_validate(c) for c in data.get("components", [])],
+        devices=[DeviceInfo.model_validate(d) for d in data.get("devices", [])],
+        instructions=[InstructionInfo.model_validate(i) for i in data.get("instructions", [])],
+    )
 
 
 async def _run_eval(
     questions: list[str],
     *,
-    reference_context: str | None,
+    knowledge: InMemoryKnowledgeLookup | None,
+    component_id: int | None,
+    device_id: int | None,
     overrides: dict[str, object],
 ) -> list[dict]:
-    # Skrypt pomija ASSISTANT_ENABLED: służy właśnie do testów przed włączeniem modułu.
-    settings = get_assistant_settings()
-    if overrides:
-        settings = settings.model_copy(update=overrides)
+    # Skrypt sam włącza moduł: służy właśnie do testów przed ustawieniem ASSISTANT_ENABLED.
+    settings = get_assistant_settings().model_copy(
+        update={"assistant_enabled": True, **overrides}
+    )
     if not settings.llm_api_key.strip():
         raise SystemExit("Brak LLM_API_KEY w .env (albo podaj --api-key).")
 
-    provider = OpenAICompatibleLLMProvider(settings)
+    service = create_assistant_service(settings, knowledge=knowledge)
     results: list[dict] = []
     try:
         for question in questions:
@@ -62,18 +82,18 @@ async def _run_eval(
                 "model": settings.llm_model,
                 "prompt_version": PROMPT_VERSION,
             }
-            messages = build_messages(question, reference_context=reference_context)
             start = time.perf_counter()
             try:
-                result = await provider.complete(messages)
+                request = AskRequest(
+                    question=question, component_id=component_id, device_id=device_id
+                )
+                response = await service.ask(request)
                 results.append(
                     {
                         **base,
                         "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
                         "status": "ok",
-                        "answer": result.answer,
-                        "finish_reason": result.finish_reason,
-                        "usage": result.usage.model_dump(),
+                        **response.model_dump(mode="json"),
                     }
                 )
             except Exception as exc:
@@ -86,7 +106,7 @@ async def _run_eval(
                     }
                 )
     finally:
-        await provider.aclose()
+        await service.aclose()
     return results
 
 
@@ -99,11 +119,13 @@ def main() -> int:
         "--file", type=Path, default=None, help="Plik z pytaniami (jedno w linii, # = komentarz)."
     )
     parser.add_argument(
-        "--context-file",
+        "--demo-data",
         type=Path,
         default=None,
-        help="Plik z danymi referencyjnymi (symulacja pre-lookupu z bazy).",
+        help="JSON z komponentami, urządzeniami i instrukcjami zamiast MariaDB.",
     )
+    parser.add_argument("--component-id", type=int, default=None, help="Kontekst: id komponentu.")
+    parser.add_argument("--device-id", type=int, default=None, help="Kontekst: id urządzenia.")
     parser.add_argument("--model", default=None, help="Nadpisz LLM_MODEL z konfiguracji.")
     parser.add_argument("--base-url", default=None, help="Nadpisz LLM_BASE_URL z konfiguracji.")
     parser.add_argument("--api-key", default=None, help="Nadpisz LLM_API_KEY z konfiguracji.")
@@ -128,13 +150,16 @@ def main() -> int:
     if args.api_key:
         overrides["llm_api_key"] = args.api_key
     if args.thinking is not None:
-        overrides["llm_enable_thinking"] = _parse_thinking(args.thinking)
+        overrides["llm_enable_thinking"] = args.thinking == "on"
 
-    reference_context = (
-        args.context_file.read_text(encoding="utf-8") if args.context_file else None
-    )
     output = asyncio.run(
-        _run_eval(questions, reference_context=reference_context, overrides=overrides)
+        _run_eval(
+            questions,
+            knowledge=_load_demo_data(args.demo_data),
+            component_id=args.component_id,
+            device_id=args.device_id,
+            overrides=overrides,
+        )
     )
     rendered = json.dumps(output, ensure_ascii=False, indent=2)
     print(rendered)
