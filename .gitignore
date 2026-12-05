@@ -1,3 +1,5 @@
 .env
 results/
+tools/component_importer/cache/
+
 
