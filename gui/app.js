@@ -237,7 +237,7 @@
           <span class="label">Potrzebne części</span>${partsHtml(month)}
           <div style="margin-top:auto;display:flex;gap:8px"><a class="btn" href="${instrHref(month.id)}">Otwórz instrukcję</a></div></div>
       </section>
-      <div class="section-title"><h3>Z Twojego inventory</h3><span class="line"></span><span class="label">dopasowane do zapasu</span></div>
+      <div class="section-title"><h3>Z Twojego inventory</h3><span class="line"></span></div>
       <div class="crafts">${scored.map((x) => craftCard(x.i)).join('') || '<p class="muted">Brak dopasowań.</p>'}</div>
       <div class="section-title"><h3>Pozostałe projekty</h3><span class="line"></span></div>
       <div class="crafts">${rest.map(craftCard).join('')}</div></div>`;
@@ -305,7 +305,7 @@
     const links = [];
     if (doc) links.push(`<a class="doc" href="${esc(doc)}" target="_blank" rel="noopener noreferrer">${icon('catalog')}<span><b>Dokumentacja producenta</b><small>${esc(new URL(doc).hostname)}</small></span>${icon('arrow')}</a>`);
     if (ads) links.push(`<a class="doc alt" href="${esc(ads)}" target="_blank" rel="noopener noreferrer">${icon('catalog')}<span><b>AllDatasheet</b><small>podgląd zapasowy</small></span>${icon('arrow')}</a>`);
-    return links.length ? `<div class="docs">${links.join('')}</div>` : '<p class="muted small">Brak linków do dokumentacji. Dodaj, jeśli znasz.</p>';
+    return links.length ? `<div class="docs">${links.join('')}</div>` : '<p class="muted small">Brak dokumentacji.</p>';
   }
   function listingMini(l) {
     return `<a class="mini-listing" href="${listingHref(l.id)}">${imgOrEmpty(l.photo, 'thumb')}
@@ -313,7 +313,7 @@
       <small>${icon('user')} ${esc(l.user)} · ${icon('where')} ${distLabel(l.at)}</small></span>${priceHtml(l)}</a>`;
   }
   function holdersHtml(holders) {
-    if (!holders.length) return '<p class="muted small">Nikt nie ma tego w publicznym zapasie.</p>';
+    if (!holders.length) return '<p class="muted small">Brak w zapasach.</p>';
     return `<ul class="holders">${holders
       .map((h) => `<li><a href="${h.user === D.me.nick ? '#/profil' : `#/profil/${encodeURIComponent(h.user)}`}"><span class="ava">${esc(h.user[0].toUpperCase())}</span><b>${esc(h.user)}</b><span class="q">${h.qty} szt.</span></a></li>`)
       .join('')}</ul>`;
@@ -322,7 +322,7 @@
     const listings = D.listings.filter((l) => listingIds.includes(l.id));
     return `<aside class="d-side">
       <div class="section-title"><h3>Na markecie</h3><span class="line"></span></div>
-      ${listings.length ? listings.map(listingMini).join('') : '<p class="muted small">Brak ogłoszeń.</p>'}
+      ${listings.length ? listings.map(listingMini).join('') : '<p class="muted small">Brak w markecie.</p>'}
       <a class="btn ghost wide" href="#/wystaw/${sellKey}">${icon('tag')} Wystaw swój egzemplarz</a>
       <div class="section-title" style="margin-top:28px"><h3>Kto ma</h3><span class="line"></span></div>
       ${holdersHtml(holders)}</aside>`;
@@ -350,7 +350,7 @@
           <h1>${esc(d.name)}</h1>
           <div class="maker">${icon('tag')} ${esc(d.manufacturer)}</div>
           ${trustHtml(d.trust)}
-          <p class="desc">${esc(d.description || 'Opis czeka na uzupełnienie.')}</p>
+          <p class="desc">${esc(d.description || 'Brak opisu.')}</p>
           ${d.tradeNames.length || d.eans.length ? `<dl class="meta">${d.tradeNames.length ? `<dt>Nazwy handlowe</dt><dd>${d.tradeNames.map(esc).join(', ')}</dd>` : ''}${d.eans.length ? `<dt>EAN</dt><dd>${d.eans.map(esc).join(', ')}</dd>` : ''}</dl>` : ''}
           <div class="actions"><button class="btn">${icon('plus')} Mam to</button><a class="btn ghost" href="#/wystaw/urzadzenie-${d.id}">${icon('tag')} Wystaw</a><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
           ${docLinks(d.doc)}
@@ -365,7 +365,7 @@
       ${chartPanels('device:' + d.id, 'device', d, d.listings)}
       <div class="d-cols">
         <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span></div>
-          ${parts || '<p class="muted">Lista części jest pusta. Dodaj, co znalazłeś w środku.</p>'}</section>
+          ${parts || '<p class="muted">Brak części.</p>'}</section>
         ${sideBlocks(d.listings, d.holders, `urzadzenie-${d.id}`)}
       </div></div>`;
   }
@@ -391,7 +391,7 @@
           <div class="sub">${esc(c.name)}</div>
           <div class="maker">${icon('tag')} ${esc(c.maker || 'producent nieznany')}</div>
           ${trustHtml(c.trust)}
-          <p class="desc">${esc(c.description || 'Opis czeka na uzupełnienie.')}</p>
+          <p class="desc">${esc(c.description || 'Brak opisu.')}</p>
           <div class="actions"><button class="btn">${icon('plus')} Mam to</button><a class="btn ghost" href="#/wystaw/komponent-${encodeURIComponent(c.pn)}">${icon('tag')} Wystaw</a><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
           ${docLinks(c.doc, c.ads)}
         </div>
@@ -406,9 +406,9 @@
       <div class="d-cols">
         <section>
           <div class="section-title"><h3>Występuje w urządzeniach</h3><span class="line"></span></div>
-          ${devices ? `<div class="tiles small">${devices}</div>` : '<p class="muted">Nie ma jeszcze urządzeń z tą częścią w katalogu.</p>'}
+          ${devices ? `<div class="tiles small">${devices}</div>` : '<p class="muted">Brak urządzeń.</p>'}
           <div class="section-title" style="margin-top:30px"><h3>Do czego się przyda</h3><span class="line"></span></div>
-          ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze jej nie używa.</p>'}
+          ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Brak instrukcji.</p>'}
         </section>
         ${sideBlocks(c.listings, c.holders, `komponent-${encodeURIComponent(c.pn)}`)}
       </div></div>`;
@@ -428,7 +428,7 @@
   function chatHtml(l) {
     const convs = conversations(l);
     const mine = l.user === D.me.nick;
-    if (!convs.length) return '<p class="muted">Nikt jeszcze nie napisał w sprawie tego ogłoszenia.</p>';
+    if (!convs.length) return '<p class="muted">Brak rozmów.</p>';
     if (!convs.some(([u]) => u === state.chatWith)) state.chatWith = convs[0][0];
     const [withUser, msgs] = convs.find(([u]) => u === state.chatWith);
     const tabs = mine && convs.length > 1
@@ -436,7 +436,7 @@
       : '';
     const body = msgs.length
       ? msgs.map((m) => `<div class="cmsg ${m.from === D.me.nick ? 'mine' : ''}"><span class="who">${esc(m.from)} <em>${dateLabel(m.at)}</em></span>${esc(m.body)}</div>`).join('')
-      : `<p class="muted small">Napisz pierwszą wiadomość do ${esc(withUser)}.</p>`;
+      : '<p class="muted small">Brak wiadomości.</p>';
     return `${tabs}<div class="chat"><div class="chat-msgs">${body}</div>
       <form class="chat-form" data-listing="${l.id}" data-to="${esc(withUser)}">
         <input id="chat-input" placeholder="wiadomość do ${esc(withUser)}…" autocomplete="off" aria-label="Wiadomość">
@@ -446,7 +446,7 @@
     const all = item && item.medians && item.medians.all;
     const med = all && all[0] != null ? all[0] : null;
     if (l.type === 'sell') {
-      if (med == null) return '<span class="muted">Brak mediany do porównania: nikt jeszcze tego nie sprzedał.</span>';
+      if (med == null) return '<span class="muted">brak mediany</span>';
       const d = Math.round(((l.price - med) / med) * 100);
       const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
       return `mediana sprzedaży ${med.toLocaleString('pl-PL')} zł <span class="delta ${cls}">${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${Math.abs(d)}%</span>`;
@@ -521,7 +521,7 @@
           <div class="l-price"><b class="${l.type}">${bigPrice}</b><span>${priceCompare(l, item)}</span></div>
           ${href ? `<a class="item-link" href="${href}">${icon(l.device ? 'device' : 'chip')}<span><small>przedmiot w katalogu</small><b>${esc(item.name || l.item)}</b></span>${icon('arrow')}</a>` : ''}
           ${trustHtml(x.trust)}
-          <p class="desc">${esc(x.description || 'Wystawiający nie dodał opisu.')}</p>
+          <p class="desc">${esc(x.description || 'Brak opisu.')}</p>
           ${faults}
           ${l.closed ? `<div class="closed">${icon('check')} ${l.type === 'give' ? 'Oddane' : `Sprzedane za ${l.closed.price} zł`} · ${esc(l.closed.buyer)}</div>` : `<div class="actions">${actions}</div>`}
         </div>
@@ -612,7 +612,7 @@
         </section>
         <aside class="d-side">
           <div class="section-title"><h3>Kto ma brakujące</h3><span class="line"></span></div>
-          ${missing.length ? who : `<p class="muted small">Masz wszystko w zapasie. Do roboty.</p>`}
+          ${missing.length ? who : `<p class="muted small">Masz wszystko.</p>`}
         </aside>
       </div></div>`;
   }
@@ -706,7 +706,7 @@
           <div class="section-title" style="margin-top:30px"><h3>${mine ? 'Moje instrukcje' : 'Instrukcje'}</h3><span class="line"></span></div>
           ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Brak instrukcji.</p>'}
           ${mine ? '' : `<div class="section-title"><h3>Publiczny zapas</h3><span class="line"></span></div>
-          ${invTiles ? `<div class="tiles small">${invTiles}</div>` : '<p class="muted">Zapas jest prywatny albo pusty.</p>'}`}
+          ${invTiles ? `<div class="tiles small">${invTiles}</div>` : '<p class="muted">Brak publicznego zapasu.</p>'}`}
         </section>
         <aside class="d-side">
           <div class="section-title"><h3>Ranking</h3><span class="line"></span></div>
@@ -715,7 +715,7 @@
           <div class="links">
             <a class="doc" href="#/ustawienia">${icon('server')}<span><b>Zmień serwer</b><small>${esc(D.server.host)}</small></span>${icon('arrow')}</a>
             <a class="doc" href="#/uzytkownik">${icon('user')}<span><b>Zmień użytkownika</b><small>teraz: ${esc(nick)}</small></span>${icon('arrow')}</a>
-            <a class="doc" href="#/ustawienia">${icon('inventory')}<span><b>Pobrane dane</b><small>praca bez internetu</small></span>${icon('arrow')}</a>
+            <a class="doc" href="#/ustawienia">${icon('inventory')}<span><b>Pobrane dane</b><small>${state.offline.catalog ? `pobrane ${state.offline.catalog}` : 'nie pobrano'}</small></span>${icon('arrow')}</a>
           </div>` : ''}
         </aside>
       </div></div>`;
@@ -730,7 +730,7 @@
         <span class="bar"><i style="width:${Math.round((p / max) * 100)}%"></i></span><span class="pts">${p} pkt</span></a>`)
       .join('');
     return `<div class="page">
-      <div class="page-head"><h1>Ranking</h1><span class="grow"></span><span class="muted">punkty za instrukcje, części, ogłoszenia, sprzedaż i posty</span></div>
+      <div class="page-head"><h1>Ranking</h1></div>
       <div class="ranking">${rows}</div></div>`;
   }
 
@@ -748,7 +748,7 @@
     const parts = dd ? dd.components : [];
     const faults = it.faults.length
       ? `<ul class="fault-list">${it.faults.map((f, k) => `<li>${icon('close')}<span>${esc(f.text)}${f.pn ? ` <a href="${compHref(f.pn)}">${esc(f.pn)}</a>` : ''}</span><button class="mini" data-fault-del="${k}" title="Usuń usterkę">usuń</button></li>`).join('')}</ul>`
-      : '<p class="muted">Egzemplarz bez zgłoszonych usterek.</p>';
+      : '<p class="muted">Brak usterek.</p>';
     return `<div class="page detail">
       ${crumbs([['Inventory', '#/inventory'], [it.device ? 'urządzenie' : 'komponent', null], [it.name, null]])}
       <section class="d-hero">
@@ -764,7 +764,6 @@
             <div><span class="label">Widoczność</span>
               <div class="seg vis-seg"><button data-public="1" class="${it.public ? 'on' : ''}">${icon('eye')} publiczne</button><button data-public="0" class="${it.public ? '' : 'on'}">prywatne</button></div></div>
           </div>
-          <p class="muted small">${it.public ? 'Inni widzą tę pozycję w „Kto ma” i na Twoim profilu.' : 'Tylko Ty widzisz tę pozycję.'}</p>
           <div class="actions two"><a class="btn" href="#/wystaw/zapas-${it.id}">${icon('tag')} Wystaw ogłoszenie</a><a class="btn ghost" href="#/crafting">${icon('crafting')} Co z tego zrobię</a></div>
         </div>
       </section>
@@ -779,7 +778,7 @@
           <div class="section-title" style="margin-top:30px"><h3>Co jest w środku</h3><span class="line"></span></div>
           <div class="group">${dd.components.map((c) => `<a class="part-row" href="${compHref(c.pn)}"><span class="pn">${esc(c.pn)}</span><span class="nm">${esc(c.name)}</span><span class="qty">${c.qty * it.qty}×</span>${icon('right')}</a>`).join('')}</div>`
             : `<div class="section-title"><h3>Do czego się przyda</h3><span class="line"></span></div>
-          ${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('') ? `<div class="crafts">${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze go nie używa.</p>'}`}
+          ${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('') ? `<div class="crafts">${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('')}</div>` : '<p class="muted">Brak instrukcji.</p>'}`}
         </section>
         <aside class="d-side">
           <div class="section-title"><h3>Wycena</h3><span class="line"></span></div>
@@ -825,7 +824,7 @@
         <form class="chat-form" data-listing="${open.l.id}" data-to="${esc(open.withUser)}">
           <input id="chat-input" placeholder="wiadomość do ${esc(open.withUser)}…" autocomplete="off" aria-label="Wiadomość">
           <button class="btn" type="submit">${icon('send')} Wyślij</button></form></div>`
-      : '<p class="muted">Nie masz jeszcze żadnych rozmów. Napisz do kogoś z poziomu ogłoszenia.</p>';
+      : '<p class="muted">Brak rozmów.</p>';
     return `<div class="page">
       <div class="page-head"><h1>Rozmowy</h1><span class="grow"></span><a class="btn ghost" href="#/market">${icon('market')} Market</a></div>
       <div class="convs"><nav class="conv-list">${list}</nav><section class="conv-pane">${pane}</section></div></div>`;
@@ -880,7 +879,7 @@
           <div class="field"><span class="label">Opis</span><textarea data-draft="desc" rows="4" placeholder="stan, co działa, odbiór lub wysyłka">${esc(d.desc)}</textarea></div>
           ${d.type === 'sell' ? `<div class="field"><span class="label">Cena</span>
             <div class="price-in"><input data-draft="price" type="number" min="0" step="1" value="${esc(d.price)}" placeholder="0"><span>zł</span></div>
-            <span class="hint">${med ? `mediana sprzedaży: <b>${med[0].toLocaleString('pl-PL')} zł</b> z ${med[1]} sprzedaży <button type="button" class="mini" data-use-median="${med[0]}">użyj</button>` : 'brak sprzedaży tego przedmiotu, cenę ustalasz sam'}</span></div>` : ''}
+            <span class="hint">${med ? `mediana sprzedaży: <b>${med[0].toLocaleString('pl-PL')} zł</b> z ${med[1]} sprzedaży <button type="button" class="mini" data-use-median="${med[0]}">użyj</button>` : 'brak mediany'}</span></div>` : ''}
           ${it && it.device ? `<div class="field"><span class="label">Usterki egzemplarza</span>
             ${d.faults.length ? `<ul class="fault-list">${d.faults.map((f, k) => `<li>${icon('close')}<span>${esc(f)}</span><button type="button" class="mini" data-dfault-del="${k}">usuń</button></li>`).join('')}</ul>` : ''}
             <div class="fault-form"><input id="dfault" placeholder="np. zbity wyświetlacz" autocomplete="off"><button type="button" class="btn ghost" data-dfault-add="1">${icon('plus')} Dodaj</button></div></div>` : ''}
@@ -904,7 +903,6 @@
       ${l.type === 'give' ? '' : `<div class="field"><span class="label">Cena sprzedaży</span><div class="price-in"><input id="sold-price" type="number" min="0" step="1" value="${l.price || ''}" required><span>zł</span></div></div>`}
       <div class="field"><span class="label">${l.type === 'give' ? 'Komu' : 'Kupujący'}</span>
         <select id="sold-buyer">${people.map((u) => `<option>${esc(u)}</option>`).join('')}</select></div>
-      <p class="muted small">Ogłoszenie się zamknie, obie strony dostaną punkty.</p>
       <div class="actions two"><button class="btn" type="submit">${icon('check')} Zatwierdź</button><button class="btn ghost" type="button" data-modal-close="1">Anuluj</button></div>
     </form></div>`;
   }
@@ -1056,7 +1054,7 @@
           <a class="btn ghost" href="#/uzytkownik">${icon('swap')} Zmień użytkownika</a>
         </section>
         <section class="set-card wide">
-          <div class="section-title"><h3>Pobrane dane</h3><span class="line"></span><span class="label">praca bez internetu</span></div>
+          <div class="section-title"><h3>Pobrane dane</h3><span class="line"></span></div>
           <div class="packs">
             <div class="pack ${o.catalog ? 'have' : ''}">
               <div class="pack-top">${icon('catalog')}<div><b>Baza komponentów i urządzeń</b><small>${D.stats.components} komponentów · ${D.stats.devices} urządzeń · ${kb(PACKS.catalog.kb + (o.photos ? PACKS.catalog.photosKb : 0))}</small></div></div>
@@ -1072,7 +1070,6 @@
               <div class="instr-checks">${instrRows}</div>
             </div>
           </div>
-          <p class="muted small">Bez internetu nie działają: Market, mapa, forum i Kaczka AI.</p>
         </section>
       </div></div>`;
   }
@@ -1113,7 +1110,7 @@
       .map(([k, ic, t, sub]) => `<button class="mode ${s.mode === k ? 'on' : ''}" data-scan-mode="${k}">${icon(ic)}<span><b>${t}</b><small>${sub}</small></span></button>`)
       .join('');
     return `<div class="page detail">
-      <div class="page-head"><h1>Skanuj</h1><span class="grow"></span><span class="muted">${icon('duck')} Kaczka AI rozpozna, co masz na zdjęciu</span></div>
+      <div class="page-head"><h1>Skanuj</h1></div>
       <div class="scan">
         <section class="scan-main">
           <div class="modes">${modes}</div>
@@ -1128,7 +1125,7 @@
         <aside class="d-side">
           <div class="section-title"><h3>Historia skanów</h3><span class="line"></span></div>
           ${s.history.length ? s.history.map((h) => `<div class="mini-listing"><img class="thumb" src="${h.photo}" alt=""><span class="t"><b>${h.mode === 'pcb' ? 'Płytka PCB' : 'Urządzenie'}</b><small>${dateLabel(h.at)}</small></span></div>`).join('')
-            : '<p class="muted">Brak skanów na tym komputerze.</p>'}
+            : '<p class="muted">Brak skanów.</p>'}
         </aside>
       </div></div>`;
   }
