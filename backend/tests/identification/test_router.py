@@ -61,10 +61,15 @@ def test_status_endpoint_reflects_enabled_and_disabled_state() -> None:
         "enabled": False,
         "scan_types": ["pcb", "device"],
         "max_image_mb": 8,
+        "provider_type": "local",
     }
 
     enabled_app = create_app(
-        settings=_settings(identification_enabled=True, identification_max_image_mb=12),
+        settings=_settings(
+            identification_enabled=True,
+            identification_max_image_mb=12,
+            vlm_base_url="https://integrate.api.nvidia.com/v1",
+        ),
         provider=_StubProvider(VLMScanResult(summary="ok")),
     )
     with TestClient(enabled_app) as client:
@@ -72,6 +77,7 @@ def test_status_endpoint_reflects_enabled_and_disabled_state() -> None:
     assert resp.status_code == 200
     assert resp.json()["enabled"] is True
     assert resp.json()["max_image_mb"] == 12
+    assert resp.json()["provider_type"] == "cloud"
 
 
 @pytest.mark.parametrize("scan_type", ["pcb", "device"])

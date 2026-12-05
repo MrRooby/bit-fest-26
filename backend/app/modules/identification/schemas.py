@@ -10,18 +10,22 @@ from app.modules.identification.catalog import KnownDeviceComponent
 
 ScanType = Literal["pcb", "device"]
 DocSource = Literal["manufacturer", "alldatasheet", "alldatasheet_search"]
+ProviderType = Literal["local", "cloud"]
 
 # Tolerancja na minimalne wyjście poza zakres przy krawędziach zdjęcia.
 _BBOX_TOLERANCE = 0.05
 # Część modeli (np. rodzina Qwen3-VL, Gemini) natywnie podaje współrzędne w skali 0..1000.
 _BBOX_ALT_SCALE = 1000.0
+_NULL_PLACEHOLDERS = frozenset({"null", "none", "n/a", "brak", "nieznany", "unknown"})
 
 
 def _clean_optional_str(value: Any) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
-    return text or None
+    if not text or text.casefold() in _NULL_PLACEHOLDERS:
+        return None
+    return text
 
 
 def _to_finite_float(value: Any) -> float:
@@ -167,6 +171,7 @@ class IdentificationStatusResponse(BaseModel):
     enabled: bool
     scan_types: list[ScanType] = Field(default_factory=lambda: ["pcb", "device"])
     max_image_mb: int = Field(ge=1)
+    provider_type: ProviderType = "local"
 
 
 class IdentifiedDevice(BaseModel):

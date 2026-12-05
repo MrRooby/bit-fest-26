@@ -66,6 +66,7 @@ async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
     assert captured["url"] == "http://localhost:11434/v1/chat/completions"
     assert captured["body"]["model"] == "qwen3-vl:4b-instruct"
     assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert captured["body"]["chat_template_kwargs"] == {"enable_thinking": False}
     image_url = captured["body"]["messages"][1]["content"][1]["image_url"]["url"]
     assert image_url.startswith("data:image/jpeg;base64,")
     assert result.summary == "Płytka zasilacza 5V."
@@ -222,6 +223,25 @@ async def test_provider_reuses_own_client_and_closes_it() -> None:
 
     await provider.aclose()
     assert client.is_closed
+
+
+async def test_analyze_image_retries_without_chat_template_kwargs_when_unsupported() -> None:
+    calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content.decode("utf-8")))
+        if len(calls) == 1:
+            return httpx.Response(422, text="Extra inputs are not permitted: chat_template_kwargs")
+        return _completion(_VALID_CONTENT)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert len(calls) == 2
+    assert calls[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "chat_template_kwargs" not in calls[1]
+    assert result.summary == "Płytka testowa"
 
 
 async def test_provider_does_not_close_injected_client() -> None:

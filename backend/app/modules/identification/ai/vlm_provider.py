@@ -99,6 +99,7 @@ class OpenAICompatibleVLMProvider:
         image_b64: str,
         scan_type: ScanType,
         include_response_format: bool,
+        include_disable_thinking: bool = False,
     ) -> dict[str, Any]:
         system_prompt, user_prompt = build_prompts(scan_type)
         payload: dict[str, Any] = {
@@ -121,6 +122,8 @@ class OpenAICompatibleVLMProvider:
         }
         if include_response_format:
             payload["response_format"] = {"type": "json_object"}
+        if include_disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         return payload
 
     async def _post_completion(
@@ -136,24 +139,35 @@ class OpenAICompatibleVLMProvider:
             "Content-Type": "application/json",
         }
 
-        payload = self._build_payload(
-            image_b64=image_b64,
-            scan_type=scan_type,
-            include_response_format=True,
-        )
+        include_response_format = True
+        include_disable_thinking = self._settings.vlm_disable_thinking
         timeout = self._settings.vlm_timeout_seconds
-        response = await client.post(url, headers=headers, json=payload, timeout=timeout)
 
-        # Część lokalnych serwerów/modeli odrzuca parametr response_format.
-        if response.status_code in (400, 422) and "response_format" in response.text.lower():
-            fallback_payload = self._build_payload(
+        response: httpx.Response | None = None
+        for _ in range(3):
+            payload = self._build_payload(
                 image_b64=image_b64,
                 scan_type=scan_type,
-                include_response_format=False,
+                include_response_format=include_response_format,
+                include_disable_thinking=include_disable_thinking,
             )
-            response = await client.post(
-                url, headers=headers, json=fallback_payload, timeout=timeout
-            )
+            response = await client.post(url, headers=headers, json=payload, timeout=timeout)
+            if response.status_code not in (400, 422):
+                break
+
+            lowered = response.text.lower()
+            if include_response_format and "response_format" in lowered:
+                include_response_format = False
+                continue
+            if include_disable_thinking and any(
+                kw in lowered
+                for kw in ("chat_template_kwargs", "enable_thinking", "extra", "unknown", "unexpected")
+            ):
+                include_disable_thinking = False
+                continue
+            break
+
+        assert response is not None
 
         if response.status_code >= 400:
             snippet = response.text[:300].strip()

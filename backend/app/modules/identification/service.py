@@ -1,12 +1,14 @@
 """Warstwa serwisowa modułu identyfikacji komponentów i urządzeń."""
 
 import asyncio
+import logging
 
 from app.modules.identification.ai.base import IdentificationProvider
 from app.modules.identification.ai.prompts import PROMPT_VERSION
 from app.modules.identification.catalog import (
     CatalogLookup,
     ComponentMatch,
+    DeviceMatch,
     NullCatalogLookup,
 )
 from app.modules.identification.config import IdentificationSettings
@@ -19,6 +21,8 @@ from app.modules.identification.schemas import (
     IdentifiedDevice,
     ScanType,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class IdentificationDisabledError(Exception):
@@ -63,7 +67,37 @@ class IdentificationService:
             enabled=self._settings.identification_enabled,
             scan_types=["pcb", "device"],
             max_image_mb=self._settings.identification_max_image_mb,
+            provider_type=self._settings.provider_type,
         )
+
+    async def _safe_find_component(
+        self, part_number: str, manufacturer: str | None
+    ) -> ComponentMatch | None:
+        try:
+            return await self._catalog.find_component(part_number, manufacturer)
+        except Exception as exc:
+            logger.warning(
+                "Błąd odczytu komponentu '%s' z katalogu (%s: %s) — degradacja bez dopasowania DB.",
+                part_number,
+                type(exc).__name__,
+                exc,
+            )
+            return None
+
+    async def _safe_find_device(
+        self, manufacturer: str | None, model: str | None
+    ) -> DeviceMatch | None:
+        try:
+            return await self._catalog.find_device(manufacturer, model)
+        except Exception as exc:
+            logger.warning(
+                "Błąd odczytu urządzenia (%s / %s) z katalogu (%s: %s) — degradacja bez dopasowania DB.",
+                manufacturer,
+                model,
+                type(exc).__name__,
+                exc,
+            )
+            return None
 
     async def identify(
         self, raw_image_bytes: bytes, scan_type: ScanType
@@ -87,7 +121,7 @@ class IdentificationService:
         for det in vlm_result.detections:
             comp_match: ComponentMatch | None = None
             if det.part_number:
-                comp_match = await self._catalog.find_component(
+                comp_match = await self._safe_find_component(
                     det.part_number, det.manufacturer
                 )
 
@@ -112,9 +146,9 @@ class IdentificationService:
                 )
             )
 
-        device_match = None
+        device_match: DeviceMatch | None = None
         if vlm_result.device_manufacturer or vlm_result.device_model:
-            device_match = await self._catalog.find_device(
+            device_match = await self._safe_find_device(
                 vlm_result.device_manufacturer, vlm_result.device_model
             )
 

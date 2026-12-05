@@ -2,7 +2,7 @@
 
 from app.modules.identification.schemas import ScanType
 
-PROMPT_VERSION = "v4"
+PROMPT_VERSION = "v5"
 
 # Przykładowe kategorie. Docelowa lista wartości `components.category` jest do ustalenia
 # z zespołem (plan_implementacji_ai.md, sekcja 12).
@@ -29,7 +29,7 @@ _JSON_SCHEMA_SPEC = (
     "o dokładnie takiej strukturze:\n"
     """{"summary":"Krótki opis płytki lub urządzenia po polsku (1-2 zdania).","device_manufacturer":"Producent urządzenia, jeśli widoczny lub pewny, inaczej null","device_model":"Model urządzenia, jeśli widoczny lub pewny, inaczej null","detections":[{"category":"jedna z kategorii: """
     + ", ".join(CATEGORY_HINTS)
-    + """","name":"Czytelna nazwa komponentu po polsku","manufacturer":"Producent konkretnego komponentu lub null","part_number":"Oznaczenie katalogowe odczytane z obudowy elementu lub null","package_type":"Typ obudowy (np. SOIC-8, QFP, TO-220, SMD, THT) lub null","ocr_marking":"Dokładny napis z obudowy elementu lub null","function_description":"Krótki opis funkcji elementu po polsku (max 1 zdanie).","reusability_note":"Krótka uwaga o wartości odzysku lub null.","confidence":0.85,"bbox":{"x":0.10,"y":0.20,"w":0.15,"h":0.12}}]}"""
+    + """","name":"Czytelna nazwa komponentu po polsku","manufacturer":"Producent konkretnego komponentu lub null","part_number":"Oznaczenie katalogowe odczytane z obudowy elementu lub null","package_type":"Typ obudowy (np. SOIC-8, QFP, TO-220, SMD, THT) lub null","ocr_marking":"Dokładny napis z obudowy elementu lub null","function_description":"Krótki opis funkcji elementu po polsku (max 1 zdanie).","reusability_note":"Krótka uwaga o wartości odzysku lub null.","confidence":0.85,"bbox":[100,200,250,320]}]}"""
 )
 
 _COMMON_RULES = """Zasady bezwzględne:
@@ -38,7 +38,7 @@ _COMMON_RULES = """Zasady bezwzględne:
 3. Pole "ocr_marking" dotyczy WYŁĄCZNIE napisu fizycznie nadrukowanego na obudowie samego komponentu. NIE wpisuj tam oznaczeń montażowych z laminatu ani nazw portów czy napięć (np. R1, C1, D1, HDMI, USB, 110V, 220V).
 4. NIE generuj żadnych adresów URL ani linków.
 5. Wartości "confidence" muszą być liczbą z przedziału 0.0 do 1.0.
-6. Podaj "bbox" jako znormalizowane współrzędne 0.0..1.0 względem wymiarów zdjęcia (x, y = lewy górny róg, w = szerokość, h = wysokość). Jeśli element jest niewidoczny lub niepewny, ustaw "bbox": null.
+6. Podaj "bbox" jako tablicę 4 liczb całkowitych [x1, y1, x2, y2] w skali 0..1000 względem wymiarów zdjęcia (x1, y1 = lewy górny róg; x2, y2 = prawy dolny róg; x od 0 z lewej do 1000 z prawej, y od 0 u góry do 1000 u dołu; x2 > x1, y2 > y1). Ramka ma ciasno obejmować cały widoczny komponent. Jeśli element jest niewidoczny lub niepewny położenia, ustaw "bbox": null.
 7. "manufacturer" to producent konkretnego KOMPONENTU (np. Texas Instruments, STMicroelectronics, Espressif, Broadcom), NIGDY nazwa producenta całego urządzenia (np. Sony, Fluke, RIGOL, Seagate, Arduino). Jeśli producent komponentu nie jest znany lub widoczny na samym komponencie, ustaw null."""
 
 _PCB_SYSTEM_PROMPT = (

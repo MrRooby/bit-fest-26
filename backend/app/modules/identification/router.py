@@ -13,6 +13,7 @@ from app.modules.identification.ai.base import (
     VLMResponseParseError,
     VLMTimeoutError,
 )
+from app.modules.identification.ai.fallback_provider import FallbackVLMProvider
 from app.modules.identification.ai.vlm_provider import OpenAICompatibleVLMProvider
 from app.modules.identification.catalog import CatalogLookup, NullCatalogLookup
 from app.modules.identification.config import (
@@ -24,6 +25,7 @@ from app.modules.identification.image_utils import (
     ImageValidationError,
     UnsupportedImageFormatError,
 )
+from app.modules.identification.mariadb_catalog import MariaDBCatalogLookup
 from app.modules.identification.schemas import (
     IdentificationErrorResponse,
     IdentificationResponse,
@@ -79,16 +81,35 @@ def setup_identification(
     provider: IdentificationProvider | None = None,
     catalog: CatalogLookup | None = None,
 ) -> None:
-    """Rejestruje singleton providera VLM oraz serwis identyfikacji w `app.state`."""
+    """Rejestruje singleton providera VLM, katalog oraz serwis identyfikacji w `app.state`."""
     resolved_settings = settings or get_identification_settings()
     owns_provider = provider is None
-    resolved_provider: IdentificationProvider = (
-        provider if provider is not None else OpenAICompatibleVLMProvider(resolved_settings)
-    )
-    resolved_catalog: CatalogLookup = catalog if catalog is not None else NullCatalogLookup()
+    if provider is not None:
+        resolved_provider: IdentificationProvider = provider
+    else:
+        primary = OpenAICompatibleVLMProvider(resolved_settings)
+        fallback_settings = resolved_settings.build_fallback_settings()
+        if fallback_settings is not None:
+            fallback = OpenAICompatibleVLMProvider(fallback_settings)
+            resolved_provider = FallbackVLMProvider(
+                primary,
+                fallback,
+                primary_model=resolved_settings.vlm_model,
+                fallback_model=fallback_settings.vlm_model,
+            )
+        else:
+            resolved_provider = primary
+
+    if catalog is not None:
+        resolved_catalog: CatalogLookup = catalog
+    elif resolved_settings.database_url:
+        resolved_catalog = MariaDBCatalogLookup.from_url(resolved_settings.database_url)
+    else:
+        resolved_catalog = NullCatalogLookup()
 
     app.state.identification_provider = resolved_provider
     app.state.identification_owns_provider = owns_provider
+    app.state.identification_catalog = resolved_catalog
     app.state.identification_service = IdentificationService(
         settings=resolved_settings,
         provider=resolved_provider,
@@ -97,12 +118,16 @@ def setup_identification(
 
 
 async def shutdown_identification(app: FastAPI) -> None:
-    """Zwalnia zasoby providera VLM przy zamykaniu aplikacji FastAPI."""
+    """Zwalnia zasoby providera VLM oraz katalogu przy zamykaniu aplikacji FastAPI."""
     provider: IdentificationProvider | None = getattr(
         app.state, "identification_provider", None
     )
     if provider is not None:
         await provider.aclose()
+
+    catalog = getattr(app.state, "identification_catalog", None)
+    if catalog is not None and hasattr(catalog, "aclose"):
+        await catalog.aclose()
 
 
 def get_identification_service(request: Request) -> IdentificationService:
