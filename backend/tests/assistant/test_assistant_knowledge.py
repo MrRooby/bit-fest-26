@@ -37,6 +37,13 @@ async def test_search_components_ignores_case_and_separators() -> None:
     assert await kb.search_components(["xyz123"], limit=5) == []
 
 
+async def test_search_components_matches_part_number_prefix() -> None:
+    short = ComponentInfo(id=3, part_number="555", name="Krótki")
+    kb = InMemoryKnowledgeLookup(components=[NE555, short])
+    assert await kb.search_components(["NE555P"], limit=5) == [NE555]
+    assert await kb.search_components(["555P"], limit=5) == []
+
+
 async def test_search_devices_matches_model_and_trade_name() -> None:
     kb = _kb()
     assert await kb.search_devices(["suv500"], limit=5) == [AMP]

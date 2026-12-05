@@ -377,12 +377,23 @@ async def test_aclose_respects_pool_ownership_and_lazy_init_lock(
     assert create_calls[0]["port"] == 3308
     assert create_calls[0]["minsize"] == 2
     assert create_calls[0]["maxsize"] == 6
+    assert create_calls[0]["autocommit"] is True
+    assert create_calls[0]["pool_recycle"] == 1800
+    assert create_calls[0]["connect_timeout"] == 5
+    assert create_calls[0]["init_command"] == "SET SESSION TRANSACTION READ ONLY"
 
     await owned_lookup.aclose()
     assert created_pools[0].closed is True
     assert created_pools[0].wait_closed_called is True
     # Drugie wywołanie aclose() jest bezpieczne (idempotentne).
     await owned_lookup.aclose()
+
+    # Po zamknięciu kolejne zapytania rzucają RuntimeError zamiast reaktywować pulę.
+    with pytest.raises(RuntimeError, match="zamknięty"):
+        await owned_lookup.find_component("LM7805")
+    with pytest.raises(RuntimeError, match="zamknięty"):
+        await owned_lookup.find_device("TP-Link", "TL-WR740N")
+    assert len(create_calls) == 1
 
 
 @pytest.mark.skipif(

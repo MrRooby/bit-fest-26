@@ -75,7 +75,7 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `summary` | `string` | nie | Krótki opis płytki lub urządzenia po polsku (1–2 zdania). |
 | `scan_type` | `"pcb" \| "device"` | nie | Tryb użyty podczas analizy. |
 | `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v5"`). |
-| `model` | `string` | nie | Identyfikator głównego modelu VLM z konfiguracji serwera. |
+| `model` | `string` | nie | Identyfikator modelu VLM użytego do analizy (głównego lub zapasowego). |
 | `device` | `IdentifiedDevice` | nie | Rozpoznane urządzenie i jego znane podzespoły z bazy. |
 | `detections` | `IdentifiedDetection[]` | nie | Lista wykrytych lub spodziewanych komponentów (może być `[]`). |
 
@@ -250,6 +250,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 | `413` | `image_too_large` | — | Plik przekracza `max_image_mb` (odrzucane strumieniowo podczas odczytu). |
 | `415` | `unsupported_image` | — | Format inny niż JPEG / PNG / WEBP lub uszkodzony plik obrazu. |
 | `422` | `validation_error` | — | Pusty plik, brak pola `file` lub `scan_type` spoza `{"pcb", "device"}`. |
+| `429` | `rate_limited` | `Retry-After: <sekundy>` | Przekroczono limit zapytań per IP w oknie 60 s (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`). |
 | `502` | `ai_upstream_error` | — | Błąd HTTP dostawcy VLM, niedostępna Ollama (bez fallbacku) lub niepoprawny JSON po 2 próbach. |
 | `503` | `ai_disabled` | — | Moduł AI wyłączony na serwerze (`IDENTIFICATION_ENABLED=false`). |
 | `503` | `ai_busy` | `Retry-After: <sekundy>` | Wszystkie sloty modelu zajęte dłużej niż `VLM_QUEUE_TIMEOUT_SECONDS`. |

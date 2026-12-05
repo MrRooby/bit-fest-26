@@ -1,6 +1,11 @@
 """Router FastAPI oraz helpery cyklu życia dla modułu identyfikacji VLM."""
 
+from collections import deque
 import logging
+import math
+from pathlib import Path
+import tempfile
+import time
 from typing import cast
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Request, UploadFile, status
@@ -40,6 +45,7 @@ from app.modules.identification.service import (
 logger = logging.getLogger(__name__)
 
 _READ_CHUNK_BYTES = 64 * 1024
+_RATE_LIMIT_WINDOW_SECONDS = 60.0
 
 router = APIRouter(prefix="/api/identification", tags=["identification"])
 
@@ -52,6 +58,44 @@ def _error_response(
 ) -> JSONResponse:
     body = IdentificationErrorResponse(error=code, message=message).model_dump()
     return JSONResponse(status_code=status_code, content=body, headers=headers)
+
+
+def _check_rate_limit(request: Request, limit_per_minute: int) -> int | None:
+    """Sprawdza limit zapytań w oknie 60 s per IP; zwraca Retry-After (s) przy przekroczeniu."""
+    if limit_per_minute <= 0:
+        return None
+
+    buckets: dict[str, deque[float]] | None = getattr(
+        request.app.state, "identification_rate_limiter", None
+    )
+    if buckets is None:
+        buckets = {}
+        request.app.state.identification_rate_limiter = buckets
+
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    cutoff = now - _RATE_LIMIT_WINDOW_SECONDS
+
+    stale_ips = [
+        ip for ip, timestamps in buckets.items()
+        if not timestamps or timestamps[-1] <= cutoff
+    ]
+    for ip in stale_ips:
+        del buckets[ip]
+
+    timestamps = buckets.get(client_ip)
+    if timestamps is None:
+        timestamps = deque()
+        buckets[client_ip] = timestamps
+
+    while timestamps and timestamps[0] <= cutoff:
+        timestamps.popleft()
+
+    if len(timestamps) >= limit_per_minute:
+        return max(1, math.ceil(_RATE_LIMIT_WINDOW_SECONDS - (now - timestamps[0])))
+
+    timestamps.append(now)
+    return None
 
 
 async def _read_upload_with_limit(file: UploadFile, max_size_mb: int) -> bytes:
@@ -83,7 +127,14 @@ def setup_identification(
 ) -> None:
     """Rejestruje singleton providera VLM, katalog oraz serwis identyfikacji w `app.state`."""
     resolved_settings = settings or get_identification_settings()
+    temp_dir = (resolved_settings.identification_temp_dir or "").strip()
+    if temp_dir:
+        temp_path = Path(temp_dir)
+        temp_path.mkdir(parents=True, exist_ok=True)
+        tempfile.tempdir = str(temp_path)
+
     owns_provider = provider is None
+    owns_catalog = catalog is None
     if provider is not None:
         resolved_provider: IdentificationProvider = provider
     else:
@@ -110,6 +161,8 @@ def setup_identification(
     app.state.identification_provider = resolved_provider
     app.state.identification_owns_provider = owns_provider
     app.state.identification_catalog = resolved_catalog
+    app.state.identification_owns_catalog = owns_catalog
+    app.state.identification_rate_limiter = {}
     app.state.identification_service = IdentificationService(
         settings=resolved_settings,
         provider=resolved_provider,
@@ -122,12 +175,16 @@ async def shutdown_identification(app: FastAPI) -> None:
     provider: IdentificationProvider | None = getattr(
         app.state, "identification_provider", None
     )
-    if provider is not None:
-        await provider.aclose()
-
+    owns_provider: bool = getattr(app.state, "identification_owns_provider", True)
     catalog = getattr(app.state, "identification_catalog", None)
-    if catalog is not None and hasattr(catalog, "aclose"):
-        await catalog.aclose()
+    owns_catalog: bool = getattr(app.state, "identification_owns_catalog", True)
+
+    try:
+        if provider is not None and owns_provider:
+            await provider.aclose()
+    finally:
+        if catalog is not None and owns_catalog and hasattr(catalog, "aclose"):
+            await catalog.aclose()
 
 
 def get_identification_service(request: Request) -> IdentificationService:
@@ -161,6 +218,7 @@ async def get_identification_status(
         413: {"model": IdentificationErrorResponse, "description": "Plik zbyt duży"},
         415: {"model": IdentificationErrorResponse, "description": "Nieobsługiwany format obrazu"},
         422: {"model": IdentificationErrorResponse, "description": "Błąd walidacji żądania"},
+        429: {"model": IdentificationErrorResponse, "description": "Przekroczono limit zapytań"},
         502: {"model": IdentificationErrorResponse, "description": "Błąd dostawcy VLM"},
         503: {"model": IdentificationErrorResponse, "description": "Moduł wyłączony lub zajęty"},
         504: {"model": IdentificationErrorResponse, "description": "Przekroczono czas odpowiedzi VLM"},
@@ -168,6 +226,7 @@ async def get_identification_status(
     summary="Rozpoznaj komponenty PCB lub urządzenie ze zdjęcia",
 )
 async def identify_image(
+    request: Request,
     file: UploadFile = File(...),
     scan_type: str = Form("pcb"),
     service: IdentificationService = Depends(get_identification_service),
@@ -179,6 +238,17 @@ async def identify_image(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
                 "ai_disabled",
                 "Moduł identyfikacji AI jest wyłączony na tym serwerze.",
+            )
+
+        retry_after = _check_rate_limit(
+            request, service.settings.identification_rate_limit_per_minute
+        )
+        if retry_after is not None:
+            return _error_response(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "rate_limited",
+                "Zbyt wiele zapytań. Spróbuj ponownie za chwilę.",
+                headers={"Retry-After": str(retry_after)},
             )
 
         if scan_type not in ("pcb", "device"):

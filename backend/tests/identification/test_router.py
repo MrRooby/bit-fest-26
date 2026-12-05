@@ -1,8 +1,11 @@
 """Testy endpointów HTTP modułu identyfikacji przez FastAPI TestClient."""
 
 from io import BytesIO
+from pathlib import Path
+import tempfile
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -21,6 +24,7 @@ from app.modules.identification.catalog import (
     KnownDeviceComponent,
 )
 from app.modules.identification.config import IdentificationSettings
+from app.modules.identification.router import setup_identification, shutdown_identification
 from app.modules.identification.schemas import BBox, ScanType, VLMDetectionItem, VLMScanResult
 
 
@@ -153,7 +157,8 @@ def test_identify_endpoint_returns_200_with_catalog_enrichment(scan_type: ScanTy
         assert det["doc_url"] == "https://example.com/ar9331.pdf"
         assert det["bbox"] == {"x": 0.2, "y": 0.3, "w": 0.1, "h": 0.1}
 
-    assert provider.closed is True
+    # Wstrzyknięty provider nie jest własnością routera i nie jest zamykany przy shutdown.
+    assert provider.closed is False
 
 
 def test_identify_returns_503_ai_disabled_when_disabled() -> None:
@@ -286,3 +291,101 @@ def test_openapi_schema_exposes_identification_endpoints_and_health() -> None:
         schema = client.get("/openapi.json").json()
         assert "/api/identification/status" in schema["paths"]
         assert "/api/identification/identify" in schema["paths"]
+
+
+def test_identify_rate_limiter_enforces_limit_and_can_be_disabled() -> None:
+    limited_app = create_app(
+        settings=_settings(identification_rate_limit_per_minute=2),
+        provider=_StubProvider(VLMScanResult(summary="ok")),
+    )
+    with TestClient(limited_app) as client:
+        for _ in range(2):
+            resp = client.post(
+                "/api/identification/identify",
+                files={"file": ("board.jpg", _sample_jpeg(), "image/jpeg")},
+            )
+            assert resp.status_code == 200
+
+        blocked = client.post(
+            "/api/identification/identify",
+            files={"file": ("board.jpg", _sample_jpeg(), "image/jpeg")},
+        )
+        assert blocked.status_code == 429
+        assert blocked.json()["error"] == "rate_limited"
+        assert int(blocked.headers["Retry-After"]) >= 1
+
+    unlimited_app = create_app(
+        settings=_settings(identification_rate_limit_per_minute=0),
+        provider=_StubProvider(VLMScanResult(summary="ok")),
+    )
+    with TestClient(unlimited_app) as client:
+        for _ in range(4):
+            resp = client.post(
+                "/api/identification/identify",
+                files={"file": ("board.jpg", _sample_jpeg(), "image/jpeg")},
+            )
+            assert resp.status_code == 200
+
+
+def test_setup_identification_sets_tempdir_when_configured(tmp_path: Path) -> None:
+    target_dir = tmp_path / "upload-tmp"
+    previous_tempdir = tempfile.tempdir
+    app = FastAPI()
+    try:
+        setup_identification(
+            app,
+            settings=_settings(identification_temp_dir=str(target_dir)),
+            provider=_StubProvider(VLMScanResult(summary="ok")),
+        )
+        assert target_dir.is_dir()
+        assert tempfile.tempdir == str(target_dir)
+    finally:
+        tempfile.tempdir = previous_tempdir
+
+
+async def test_shutdown_identification_closes_owned_resources_independently() -> None:
+    class _FailingProvider(_StubProvider):
+        async def aclose(self) -> None:
+            self.closed = True
+            raise RuntimeError("Błąd zamykania providera")
+
+    class _ClosingCatalog:
+        def __init__(self) -> None:
+            self.closed = False
+
+        async def find_component(self, part_number: str, manufacturer: str | None = None):
+            return None
+
+        async def find_device(self, manufacturer: str | None, model: str | None):
+            return None
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    app = FastAPI()
+    provider = _FailingProvider(VLMScanResult(summary="ok"))
+    catalog = _ClosingCatalog()
+    app.state.identification_provider = provider
+    app.state.identification_owns_provider = True
+    app.state.identification_catalog = catalog
+    app.state.identification_owns_catalog = True
+
+    with pytest.raises(RuntimeError, match="Błąd zamykania providera"):
+        await shutdown_identification(app)
+
+    assert provider.closed is True
+    assert catalog.closed is True
+
+    # Zasoby niebędące własnością routera nie są zamykane.
+    app2 = FastAPI()
+    injected_provider = _StubProvider(VLMScanResult(summary="ok"))
+    injected_catalog = _ClosingCatalog()
+    setup_identification(
+        app2,
+        settings=_settings(),
+        provider=injected_provider,
+        catalog=injected_catalog,
+    )
+    await shutdown_identification(app2)
+    assert injected_provider.closed is False
+    assert injected_catalog.closed is False

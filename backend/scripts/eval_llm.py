@@ -17,11 +17,13 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(_BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(_BACKEND_ROOT))
 
+from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
 from app.modules.assistant.ai.prompts import PROMPT_VERSION
 from app.modules.assistant.config import get_assistant_settings
 from app.modules.assistant.knowledge import (
@@ -30,8 +32,8 @@ from app.modules.assistant.knowledge import (
     InMemoryKnowledgeLookup,
     InstructionInfo,
 )
-from app.modules.assistant.schemas import AskRequest
-from app.modules.assistant.service import create_assistant_service
+from app.modules.assistant.schemas import AskRequest, LLMResult
+from app.modules.assistant.service import AssistantService
 
 
 def _load_questions(question: str | None, file: Path | None) -> list[str]:
@@ -58,6 +60,20 @@ def _load_demo_data(path: Path | None) -> InMemoryKnowledgeLookup | None:
     )
 
 
+class _UsageCapturingProvider:
+    def __init__(self, inner: OpenAICompatibleLLMProvider) -> None:
+        self._inner = inner
+        self.last_result: LLMResult | None = None
+
+    async def complete(self, messages: list[dict[str, Any]]) -> LLMResult:
+        result = await self._inner.complete(messages)
+        self.last_result = result
+        return result
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
 async def _run_eval(
     questions: list[str],
     *,
@@ -70,10 +86,11 @@ async def _run_eval(
     settings = get_assistant_settings().model_copy(
         update={"assistant_enabled": True, **overrides}
     )
-    if not settings.llm_api_key.strip():
-        raise SystemExit("Brak LLM_API_KEY w .env (albo podaj --api-key).")
+    if settings.provider_type == "cloud" and not settings.llm_api_key.strip():
+        raise SystemExit("Brak LLM_API_KEY w .env (albo podaj --api-key) dla zdalnego providera.")
 
-    service = create_assistant_service(settings, knowledge=knowledge)
+    provider = _UsageCapturingProvider(OpenAICompatibleLLMProvider(settings))
+    service = AssistantService(settings, provider, knowledge=knowledge)
     results: list[dict] = []
     try:
         for question in questions:
@@ -82,18 +99,27 @@ async def _run_eval(
                 "model": settings.llm_model,
                 "prompt_version": PROMPT_VERSION,
             }
+            provider.last_result = None
             start = time.perf_counter()
             try:
                 request = AskRequest(
                     question=question, component_id=component_id, device_id=device_id
                 )
                 response = await service.ask(request)
+                extra: dict[str, Any] = {}
+                if provider.last_result is not None:
+                    usage = provider.last_result.usage.model_dump(mode="json", exclude_none=True)
+                    if usage:
+                        extra["usage"] = usage
+                    if provider.last_result.finish_reason is not None:
+                        extra["finish_reason"] = provider.last_result.finish_reason
                 results.append(
                     {
                         **base,
                         "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
                         "status": "ok",
                         **response.model_dump(mode="json"),
+                        **extra,
                     }
                 )
             except Exception as exc:
@@ -131,9 +157,9 @@ def main() -> int:
     parser.add_argument("--api-key", default=None, help="Nadpisz LLM_API_KEY z konfiguracji.")
     parser.add_argument(
         "--thinking",
-        choices=("on", "off"),
+        choices=("on", "off", "none"),
         default=None,
-        help="Wyślij chat_template_kwargs.enable_thinking (nadpisuje LLM_ENABLE_THINKING).",
+        help="Wyślij chat_template_kwargs.enable_thinking (on/off) albo pomiń parametr (none).",
     )
     parser.add_argument("--out", type=Path, default=None, help="Opcjonalny plik wyjściowy JSON.")
     args = parser.parse_args()
@@ -149,7 +175,9 @@ def main() -> int:
         overrides["llm_base_url"] = args.base_url
     if args.api_key:
         overrides["llm_api_key"] = args.api_key
-    if args.thinking is not None:
+    if args.thinking == "none":
+        overrides["llm_enable_thinking"] = None
+    elif args.thinking is not None:
         overrides["llm_enable_thinking"] = args.thinking == "on"
 
     output = asyncio.run(

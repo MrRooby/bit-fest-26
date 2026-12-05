@@ -5,6 +5,7 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+MAX_IMAGE_PIXELS = 25_000_000
 
 
 class ImageValidationError(ValueError):
@@ -36,6 +37,7 @@ def prepare_image_bytes(
     *,
     max_size_mb: int,
     max_dimension_px: int,
+    max_pixels: int = MAX_IMAGE_PIXELS,
     jpeg_quality: int = 85,
 ) -> bytes:
     """Waliduje obraz, koryguje orientację, usuwa EXIF, skaluje i zapisuje jako JPEG."""
@@ -55,8 +57,17 @@ def prepare_image_bytes(
                 raise UnsupportedImageFormatError(
                     f"Nieobsługiwany format obrazu: {img_format or 'nieznany'}."
                 )
+            w, h = probe.size
+            if w * h > max_pixels:
+                raise ImageTooLargeError(
+                    "Obraz przekracza dopuszczalną liczbę pikseli."
+                )
             probe.verify()
-    except UnsupportedImageFormatError:
+    except Image.DecompressionBombError as exc:
+        raise ImageTooLargeError(
+            "Obraz przekracza dopuszczalną liczbę pikseli."
+        ) from exc
+    except (ImageTooLargeError, UnsupportedImageFormatError):
         raise
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise UnsupportedImageFormatError("Plik nie jest poprawnym obrazem.") from exc
@@ -80,5 +91,9 @@ def prepare_image_bytes(
             # Brak parametru exif= gwarantuje zapis czystego JPEG bez metadanych EXIF/GPS.
             rgb_img.save(output, format="JPEG", quality=jpeg_quality, optimize=True)
             return output.getvalue()
+    except Image.DecompressionBombError as exc:
+        raise ImageTooLargeError(
+            "Obraz przekracza dopuszczalną liczbę pikseli."
+        ) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise UnsupportedImageFormatError("Nie udało się przetworzyć obrazu.") from exc

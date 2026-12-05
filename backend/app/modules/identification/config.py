@@ -1,5 +1,6 @@
 """Konfiguracja modułu identyfikacji komponentów."""
 
+import ipaddress
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -7,6 +8,20 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "ollama", "host.docker.internal"})
+
+
+def _is_local_url(url: str) -> bool:
+    """Sprawdza, czy URL wskazuje na lokalny/prywatny host lub adres pętli zwrotnej."""
+    host = (urlparse(url).hostname or "").strip().lower()
+    if not host:
+        return False
+    if host in _LOCAL_HOSTS or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
 
 
 class IdentificationSettings(BaseSettings):
@@ -29,6 +44,7 @@ class IdentificationSettings(BaseSettings):
     vlm_api_key: str = "ollama"
     vlm_model: str = "qwen3-vl:4b-instruct"
     vlm_timeout_seconds: float = Field(default=60.0, gt=0.0)
+    vlm_total_timeout_seconds: float = Field(default=70.0, gt=0.0)
     vlm_max_concurrency: int = Field(default=1, ge=1)
     # Ile żądanie czeka na wolny slot modelu, zanim backend odpowie "zajęte".
     vlm_queue_timeout_seconds: float = Field(default=30.0, gt=0.0)
@@ -46,14 +62,18 @@ class IdentificationSettings(BaseSettings):
 
     identification_max_image_mb: int = Field(default=10, ge=1)
     identification_max_image_px: int = Field(default=1280, ge=256)
+    identification_temp_dir: str | None = None
+    identification_rate_limit_per_minute: int = Field(default=30, ge=0)
 
     @property
     def provider_type(self) -> Literal["local", "cloud"]:
-        """Określa, czy główny model działa lokalnie czy w zewnętrznej chmurze."""
-        host = (urlparse(self.vlm_base_url).hostname or "").strip().lower()
-        if host in _LOCAL_HOSTS or host.endswith(".local"):
-            return "local"
-        return "cloud"
+        """Określa, czy główny model lub skonfigurowany fallback działa w zewnętrznej chmurze."""
+        if not _is_local_url(self.vlm_base_url):
+            return "cloud"
+        if (fallback := self.build_fallback_settings()) is not None:
+            if not _is_local_url(fallback.vlm_base_url):
+                return "cloud"
+        return "local"
 
     def build_fallback_settings(self) -> "IdentificationSettings | None":
         """Buduje konfigurację zapasowego providera VLM, jeśli podano oba wymagane pola."""

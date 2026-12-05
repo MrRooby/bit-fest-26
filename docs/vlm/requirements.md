@@ -61,8 +61,8 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 ### Zasada opcjonalności i degradacji
 - Domyślnie `IDENTIFICATION_ENABLED=false` — community serwer bez GPU i klucza API uruchamia się normalnie; pozostałe endpointy działają bez zmian, a `/api/identification/identify` zwraca `503 ai_disabled`.
-- Brak uruchomionej Ollamy przy `IDENTIFICATION_ENABLED=true` **nie** blokuje startu backendu ani `/health` (zależność w `docker-compose.yml` dotyczy tylko `mariadb`).
-- Obecnie endpointy `/api/identification/*` nie wymagają tokenu JWT (brak zależności auth); ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
+- Brak uruchomionej Ollamy przy `IDENTIFICATION_ENABLED=true` **nie** blokuje startu backendu ani `/health` (zależność w `docker-compose.yml` dotyczy tylko `db`).
+- Obecnie endpointy `/api/identification/*` nie wymagają tokenu JWT (brak zależności auth); endpoint `/api/identification/identify` jest chroniony wbudowanym limiterem zapytań per IP (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`, domyślnie `30`/min, `0` wyłącza limiter). Ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
 
 ---
 
@@ -94,24 +94,26 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 ### Pełna lista zmiennych środowiskowych modułu
 - `IDENTIFICATION_ENABLED` (domyślnie `false`)
-- `DATABASE_URL` (opcjonalnie; brak = `NullCatalogLookup`)
+- `DATABASE_URL` (opcjonalnie; brak = `NullCatalogLookup`; w Docker Compose np. `mysql://elektro:haslo@db:3306/elektro`)
 - `VLM_PROVIDER` (`openai_compatible`)
 - `VLM_BASE_URL`, `VLM_API_KEY`, `VLM_MODEL`
-- `VLM_TIMEOUT_SECONDS` (`60`), `VLM_MAX_CONCURRENCY` (`1`), `VLM_QUEUE_TIMEOUT_SECONDS` (`30`)
+- `VLM_TIMEOUT_SECONDS` (`60`), `VLM_TOTAL_TIMEOUT_SECONDS` (`70`), `VLM_MAX_CONCURRENCY` (`1`), `VLM_QUEUE_TIMEOUT_SECONDS` (`30`)
 - `VLM_TEMPERATURE` (`0.1`), `VLM_MAX_TOKENS` (`1500`), `VLM_DISABLE_THINKING` (`true`)
 - `VLM_FALLBACK_BASE_URL`, `VLM_FALLBACK_API_KEY`, `VLM_FALLBACK_MODEL`, `VLM_FALLBACK_TIMEOUT_SECONDS` (`60`), `VLM_FALLBACK_MAX_CONCURRENCY` (`2`)
 - `IDENTIFICATION_MAX_IMAGE_MB` (`10`), `IDENTIFICATION_MAX_IMAGE_PX` (`1280`)
+- `IDENTIFICATION_TEMP_DIR` (opcjonalnie; ścieżka na większym dysku ustawiana jako `tempfile.tempdir` dla uploadów multipart > 1 MB)
+- `IDENTIFICATION_RATE_LIMIT_PER_MINUTE` (domyślnie `30`; `0` wyłącza limiter per IP na `POST /api/identification/identify`)
 
 ---
 
 ## 4. Wymagania Docker Compose i self-hosting (`docker-compose.yml`)
 
-- Start bez AI: `docker compose up -d` uruchamia wyłącznie `mariadb` + `backend`.
-- Start z lokalnym VLM: `docker compose --profile ai-local up -d` uruchamia dodatkowo kontener `ollama` z `OLLAMA_CONTEXT_LENGTH=8192`.
+- Start bez AI: `docker compose up -d` uruchamia wyłącznie `db` + `backend`.
+- Start z lokalnym VLM: `docker compose --profile ai-local up -d` uruchamia dodatkowo kontener `ollama` (zbindowany do `127.0.0.1:11434`) z `OLLAMA_CONTEXT_LENGTH=8192`.
 - Przy pierwszym uruchomieniu z lokalną Ollamą należy pobrać model:
   `docker compose exec ollama ollama pull qwen3-vl:4b-instruct`.
-- Po dostarczeniu docelowego pliku `db/schema.sql` należy odkomentować jego montowanie w serwisie `mariadb` w `docker-compose.yml`.
-- MariaDB musi startować z `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max-allowed-packet=32M` (zgodnie z `DB.md`).
+- Schemat bazy `./db/schema.sql` jest montowany w serwisie `db` w `docker-compose.yml`.
+- MariaDB (`db`) startuje z `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --max-allowed-packet=64M` (zgodnie z `DB.md` i obsługą zdjęć w pozostałych modułach).
 
 ---
 

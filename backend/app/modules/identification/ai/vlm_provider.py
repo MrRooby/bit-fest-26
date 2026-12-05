@@ -81,6 +81,8 @@ class OpenAICompatibleVLMProvider:
         self._http_client = http_client
         self._owns_http_client = http_client is None
         self._semaphore = asyncio.Semaphore(settings.vlm_max_concurrency)
+        self._supports_response_format = True
+        self._supports_disable_thinking = settings.vlm_disable_thinking
 
     def _get_http_client(self) -> httpx.AsyncClient:
         if self._http_client is None:
@@ -134,13 +136,13 @@ class OpenAICompatibleVLMProvider:
         scan_type: ScanType,
     ) -> dict[str, Any]:
         url = f"{self._settings.vlm_base_url.rstrip('/')}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {self._settings.vlm_api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = {"Content-Type": "application/json"}
+        api_key = self._settings.vlm_api_key.strip()
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
 
-        include_response_format = True
-        include_disable_thinking = self._settings.vlm_disable_thinking
+        include_response_format = self._supports_response_format
+        include_disable_thinking = self._supports_disable_thinking
         timeout = self._settings.vlm_timeout_seconds
 
         response: httpx.Response | None = None
@@ -158,12 +160,14 @@ class OpenAICompatibleVLMProvider:
             lowered = response.text.lower()
             if include_response_format and "response_format" in lowered:
                 include_response_format = False
+                self._supports_response_format = False
                 continue
             if include_disable_thinking and any(
                 kw in lowered
                 for kw in ("chat_template_kwargs", "enable_thinking", "extra", "unknown", "unexpected")
             ):
                 include_disable_thinking = False
+                self._supports_disable_thinking = False
                 continue
             break
 
@@ -210,10 +214,8 @@ class OpenAICompatibleVLMProvider:
 
     async def _acquire_slot(self) -> None:
         try:
-            await asyncio.wait_for(
-                self._semaphore.acquire(),
-                timeout=self._settings.vlm_queue_timeout_seconds,
-            )
+            async with asyncio.timeout(self._settings.vlm_queue_timeout_seconds):
+                await self._semaphore.acquire()
         except TimeoutError as exc:
             raise VLMBusyError(
                 "Model AI jest zajęty innymi analizami. Spróbuj ponownie za chwilę."
@@ -238,7 +240,10 @@ class OpenAICompatibleVLMProvider:
                 except VLMResponseParseError as exc:
                     last_error = exc
                     continue
-                return enrich_scan_result_links(parsed)
+                enriched = enrich_scan_result_links(parsed)
+                return enriched.model_copy(
+                    update={"model_used": self._settings.vlm_model}
+                )
         finally:
             self._semaphore.release()
 

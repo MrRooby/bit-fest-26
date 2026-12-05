@@ -158,6 +158,7 @@ class VLMScanResult(BaseModel):
     device_manufacturer: str | None = None
     device_model: str | None = None
     detections: list[VLMDetectionItem] = Field(default_factory=list)
+    model_used: str | None = None
 
     @field_validator("device_manufacturer", "device_model", mode="before")
     @classmethod

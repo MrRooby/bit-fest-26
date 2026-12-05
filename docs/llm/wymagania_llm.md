@@ -2,6 +2,15 @@
 
 Dla zespołu, a zwłaszcza osoby lub agenta pracującego na `kamil_ai` (moduł VLM i `backend/app/main.py`). Opisuje, co jest gotowe po stronie LLM i co jest wymagane, żeby po scaleniu `kamil_llm` asystent działał w tej samej aplikacji FastAPI. Kontrakt endpointów: [`api_contract.md`](./api_contract.md).
 
+## Do zrobienia po powstaniu głównego backendu
+
+Poniższe prace integracyjne są celowo odłożone do momentu powstania docelowego `main.py` i spięcia modułów:
+
+1. Dodanie `backend/app/modules/assistant/router.py` (`GET /api/assistant/status`, `POST /api/assistant/ask`) i podpięcie modułu w docelowym `main.py` (`lifespan` z niezależnym zamykaniem zasobów w `try/finally`, obsługa `RequestValidationError` dla `/api/assistant`).
+2. Implementacja `MariaDBKnowledgeLookup` na `aiomysql` (z `autocommit=True`, `pool_recycle=1800`, `init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"`, `deleted_at IS NULL` na 6 tabelach z `db/schema.sql`, `aclose()`).
+3. Rate limiting per-IP na `POST /api/assistant/ask` oraz rozdzielenie klucza API NVIDIA NIM od VLM.
+4. **Proponowanie projektów DIY z zapasu użytkownika (Etap 5):** przekazanie uwierzytelnionego `user_id` z JWT do warstwy serwisowej oraz rozszerzenie read-only zapytań o agregację `inventory_items` + `device_components` przeciwko `instructions` / `instruction_components` (podział na projekty 100% wykonalne oraz z brakiem 1–2 części, z zachowaniem reguł widoczności `is_public` i opcjonalnym wskazaniem publicznych `listings`).
+
 ## 0. Podsumowanie
 
 **Strona LLM dostarcza (branch `kamil_llm`):**
@@ -303,7 +312,7 @@ Backendowego połączenia między modułami nie ma i nie jest potrzebne. Aplikac
 
 ## 6. Warstwa MariaDB (wspólna dla obu modułów)
 
-Asystent ma `AssistantKnowledgeLookup` (`knowledge.py`), a VLM ma `CatalogLookup`. Obie implementacje dla MariaDB czekają na wybór sterownika lub ORM przez zespół. Ustalenia z testu na działającej bazie (`baza-bit-fest-repo`, MariaDB 11.4):
+Asystent ma `AssistantKnowledgeLookup` (`knowledge.py`), a VLM ma `CatalogLookup`. Obie implementacje dla MariaDB czekają na spięcie z docelowym backendem; sterownik `aiomysql` jest już w `backend/pyproject.toml`. Ustalenia z testu na działającej bazie (`baza-bit-fest-repo`, MariaDB 11.4):
 
 - **Kolacja połączenia.** Tabele mają `utf8mb4_unicode_ci`, a domyślna kolacja klienta MariaDB 11.4 to `utf8mb4_uca1400_ai_ci`. Porównanie parametru z kolumną (`INSTR`, `LOCATE`) kończy się błędem `1267 Illegal mix of collations`. Połączenie musi ustawić `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci` albo odpowiednią opcję sterownika.
 - **Tylko odczyt.** Użytkownik `roman` ma `ALL PRIVILEGES`. Plan obu modułów zakłada tylko odczyt, więc warto rozważyć osobnego użytkownika z samym `SELECT`.

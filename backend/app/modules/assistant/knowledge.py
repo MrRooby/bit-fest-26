@@ -126,12 +126,16 @@ class InMemoryKnowledgeLookup:
 
     async def search_components(self, terms: Sequence[str], limit: int) -> list[ComponentInfo]:
         keys = [normalize_term(t) for t in terms if normalize_term(t)]
-        found = [
-            c
-            for c in self._components.values()
-            if any(_matches(k, (c.part_number, c.name)) for k in keys)
-        ]
-        return found[:limit]
+        exact: list[ComponentInfo] = []
+        prefix: list[ComponentInfo] = []
+        for c in self._components.values():
+            if any(_matches(k, (c.part_number, c.name)) for k in keys):
+                exact.append(c)
+                continue
+            norm_part = normalize_term(c.part_number)
+            if len(norm_part) >= 4 and any(k.startswith(norm_part) for k in keys):
+                prefix.append(c)
+        return (exact + prefix)[:limit]
 
     async def search_devices(
         self, terms: Sequence[str], limit: int, *, text: str = ""

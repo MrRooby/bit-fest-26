@@ -9,7 +9,7 @@ Plan wdrożenia opcjonalnego modułu **tekstowego asystenta Q&A (LLM)** dla apli
 Moduł umożliwia użytkownikowi zadawanie pytań tekstowych o:
 - komponenty elektroniczne (zastosowanie, typowe zamienniki, interpretacja oznaczeń, sprawdzanie dokumentacji),
 - urządzenia (co wartościowego można z nich odzyskać, na co uważać przy rozbiórce),
-- dopasowanie do własnego zapasu i instrukcji craftowania znajdujących się w bazie Elektroświadomości.
+- dopasowanie do własnego zapasu i instrukcji craftowania znajdujących się w bazie Elektroświadomości, w tym **proponowanie projektów DIY z dostępnych części użytkownika** (instrukcje wykonalne w 100%, projekty z brakiem 1–2 elementów oraz propozycje zamienników i adaptacji).
 
 ### Zasady architektoniczne (zgodne z `PLAN.md` i `DB.md`)
 - **Pełna niezależność od VLM:** osobny moduł `backend/app/modules/assistant/` (nie dotyka `identification/`).
@@ -83,6 +83,19 @@ Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLo
 - **`instructions` + `instruction_components`** (`WHERE deleted_at IS NULL`) — podpowiadanie instrukcji craftowania powiązanych z elementami.
 - **`inventory_items`** (opcjonalnie) — odczyt zapasu **wyłącznie zalogowanego użytkownika**, gdzie `user_id` pochodzi z uwierzytelnionej sesji/JWT (nigdy z treści pytania użytkownika ani z parametru wygenerowanego przez model).
 
+### Proponowanie projektów DIY z dostępnych części użytkownika (Priorytet #1)
+
+Kluczowa funkcja asystenta łącząca **deterministyczne dopasowanie SQL** z **rozumowaniem LLM** (bez halucynowania stanu magazynu przez model):
+1. **Rozwinięcie zapasu użytkownika (SQL):**
+   - Pobierane są pozycje `inventory_items` dla `user_id` z uwierzytelnionego JWT (z uwzględnieniem prywatnych wpisów `is_public = FALSE` wyłącznie dla właściciela; brak dostępu do prywatnych zapasów innych użytkowników).
+   - Urządzenia znajdujące się w zapasie użytkownika mogą być rozwijane przez `device_components`, aby uwzględnić części możliwe do odzyskania z posiadanego sprzętu.
+2. **Dopasowanie do instrukcji z bazy (`instructions` + `instruction_components`):**
+   - **Wykonalne w 100%:** wszystkie wymagane komponenty znajdują się w zapasie (lub w posiadanych urządzeniach do rozbiórki).
+   - **Prawie wykonalne (brak 1–2 elementów):** lista brakujących części wraz z opcją podpowiedzi aktywnych ogłoszeń (`listings` / publicznych zapasów) lub wskazaniem zamienników.
+3. **Warstwa LLM:**
+   - Tłumaczy, jak zaadaptować instrukcję przy drobnych brakach (np. bezpieczne zamienniki o zbliżonych parametrach), wskazuje priorytet kroków i ostrzeżenia bezpieczeństwa (wysokie napięcie, kondensatory, Li-Ion).
+   - Jeśli w bazie brak gotowej instrukcji dla danej kombinacji części, proponuje **dodatkowe pomysły DIY**, wyraźnie odróżniając instrukcje potwierdzone w bazie Elektroświadomości (`sources`) od autorskich propozycji modelu.
+
 ---
 
 ## 5. Kontrakt API i reguły bezpieczeństwa odpowiedzi
@@ -114,6 +127,7 @@ Moduł korzysta wyłącznie z abstrakcji tylko do odczytu (`AssistantKnowledgeLo
 | **Etap 2 — Warstwa serwisowa i endpointy API** | `knowledge.py` (`Protocol` + fake), `service.py` (ekstrakcja słów kluczowych/MPN + ostrzeżenia bezpieczeństwa), `router.py` (`/status`, `/ask`), testy API `TestClient`. | Endpointy działają w `/docs`, wyłączony moduł zwraca `503`, a błędy `429`/`410`/`5xx`/timeout są obsłużone. |
 | **Etap 3 — Integracja `AssistantKnowledgeLookup` z MariaDB** | Podpięcie zapytań read-only pod warstwę DB zespołu (`components`, `devices`, `instructions`, opcjonalnie `inventory_items` po `user_id` z auth). | Pytania o elementy z bazy zwracają realne rekordy w `sources` i linki dokumentacji. |
 | **Etap 4 — Konfiguracja Docker Compose i testy degradacji** | Dodanie zmiennych `ASSISTANT_*` / `LLM_*` do `.env.example` i dokumentacji uruchomienia; weryfikacja pracy serwera bez klucza API. | Reszta aplikacji działa w 100% niezależnie przy wyłączonym lub niedostępnym NIM. |
+| **Etap 5 — Proponowanie projektów DIY z zapasu użytkownika** | Tryb/endpoint z `user_id` z JWT, odczyt `inventory_items` + `device_components` + `instructions` + `instruction_components`, podział na projekty 100% i brak 1–2 części, podpowiedzi zamienników i adaptacji przez LLM, testy prywatności (`is_public`). | Użytkownik dostaje listę projektów wykonalnych ze swojego zapasu (z poszanowaniem `is_public`) oraz propozycje zamienników, z wyraźnym rozróżnieniem rekordów DB i sugestii LLM. |
 
 ---
 
