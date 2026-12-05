@@ -89,7 +89,7 @@ a { color: inherit; }
 
 .status {
   display: flex; align-items: center; gap: 10px;
-  height: 42px; padding: 0 16px;
+  height: 42px; padding: 0 16px; margin-right: 4px;
   border: 1px solid var(--line); background: transparent;
   font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text);
 }
@@ -97,8 +97,7 @@ a { color: inherit; }
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-hi); box-shadow: 0 0 8px var(--green); }
 .status.off .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
 .head .spacer { flex: 1; }
-.head-tools { width: var(--nav-w); height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-left: 1px solid var(--line); }
-.head-tools .status { flex: 1; margin: 0; }
+.head-tools { display: flex; gap: 6px; padding: 0 16px; }
 .icon-btn {
   width: 42px; height: 42px; display: grid; place-items: center;
   border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 20px;
