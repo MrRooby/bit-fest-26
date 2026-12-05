@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11111b" />
+  <title>ELEKTROŚWIADOMOŚĆ // CZAT Z KACZKĄ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════════
+       AWERNASA / NOSTROMO COCKPIT TERMINAL DESIGN SYSTEM
+       - JetBrains Mono everywhere, 14px, tabular-nums, no ligatures
+       - border-radius: 0, no box-shadow, no decorative gradients
+       - 1px var(--border) frames with 2px corner brackets [ TITLE ] ─── meta
+       - [ BUTTON ] bracket controls with inverse-video hover
+       ═══════════════════════════════════════════════════════════════════════ */
+    :root {
+      --bg: #11111b;
+      --panel: #181825;
+      --raised: #1e1e2e;
+      --border: #7a4526;
+      --fg: #d8cab8;
+      --dim: #9b9b9b;
+      --accent: #CE6B29;
+      --accent-bright: #e07b3a;
+      --accent-dim: #7a4526;
+      --ok: #57AE3A;
+      --caution: #D4A93F;
+      --alert: #C4402B;
+      --info: #5285AD;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-size: 14px;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      font-variant-ligatures: none;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      width: 100vw;
+      height: 100vh;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--border) 10%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--border) 10%, transparent) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Subtle CRT scanlines */
+    #app::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 120;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.14) 2px,
+        rgba(0, 0, 0, 0.14) 3px
+      );
+    }
+
+    /* ================= AWERNASA COMPONENT KIT ================= */
+    .btn {
+      --btn: var(--accent);
+      display: inline-block;
+      padding: 2px 4px;
+      color: var(--btn);
+      background: transparent;
+      border: 0;
+      font: inherit;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn::before { content: '[\00a0'; }
+    .btn::after  { content: '\00a0]'; }
+    .btn:hover, .btn:active, .btn.is-active {
+      color: var(--bg);
+      background: var(--btn);
+    }
+    .btn:disabled { color: var(--dim); background: transparent; cursor: not-allowed; }
+    .btn-primary { --btn: var(--accent-bright); font-weight: 700; }
+    .btn-ok { --btn: var(--ok); }
+
+    .panel {
+      --tone: var(--accent);
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .panel::before, .panel::after,
+    .panel-corners::before, .panel-corners::after {
+      content: '';
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border: 0 solid var(--tone);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+    .panel::after  { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
+    .panel-corners::before { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; }
+    .panel-corners::after  { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+    }
+    .panel-title { color: var(--tone); font-weight: 700; white-space: nowrap; }
+    .panel-title::before { content: '[\00a0'; }
+    .panel-title::after  { content: '\00a0]'; }
+    .panel-rule { flex: 1; height: 0; border-top: 1px solid var(--border); }
+    .panel-meta { color: var(--dim); font-size: 11px; white-space: nowrap; }
+
+    /* ================= TOP COCKPIT BAR ================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 8px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      z-index: 20;
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-logo {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent-bright);
+      text-transform: uppercase;
+    }
+
+    .brand-ver {
+      color: var(--dim);
+      font-size: 12px;
+    }
+
+    .brand-sub {
+      color: var(--fg);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .cursor-block {
+      display: inline-block;
+      width: 7px;
+      height: 12px;
+      background: var(--accent-bright);
+      vertical-align: -1px;
+      margin-left: 4px;
+      animation: blinkCursor 1s steps(1) infinite;
+    }
+
+    @keyframes blinkCursor {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .live-status {
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ok);
+    }
+
+    /* ================= MAIN SPLIT LAYOUT ================= */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(280px, 340px) 1fr;
+      gap: 12px;
+      padding: 12px;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* LEFT: DUCK TERMINAL PANEL */
+    .duck-panel {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .duck-panel-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .duck-status-line {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ok);
+      text-align: center;
+    }
+
+    .duck-stage-box {
+      position: relative;
+      width: 235px;
+      height: 235px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: grid;
+      place-items: center;
+    }
+
+    .duck-crosshair {
+      position: absolute;
+      inset: 8px;
+      border: 1px dashed var(--accent-dim);
+      pointer-events: none;
+    }
+
+    .duck-crosshair.scanning {
+      border-color: var(--ok);
+      animation: pulseFrame 0.7s steps(2) infinite;
+    }
+
+    @keyframes pulseFrame {
+      0%   { border-color: var(--ok); }
+      100% { border-color: var(--accent-bright); }
+    }
+
+    #duck-sprite {
+      position: relative;
+      z-index: 2;
+      width: 220px;
+      height: 220px;
+      object-fit: contain;
+      transition: transform 0.2s cubic-bezier(0.34, 1.5, 0.64, 1);
+    }
+
+    #duck-sprite.bob {
+      transform: translateY(-5px) scale(1.03);
+    }
+
+    .duck-mini-bubble {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--raised);
+      border: 1px solid var(--accent);
+      color: var(--fg);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .duck-mini-bubble::before {
+      content: '> ';
+      color: var(--accent-bright);
+    }
+
+    .duck-caption {
+      font-size: 11px;
+      color: var(--dim);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    /* RIGHT: CHAT TERMINAL PANEL */
+    .chat-panel {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .messages {
+      overflow-y: auto;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+
+    .messages::-webkit-scrollbar { width: 6px; }
+    .messages::-webkit-scrollbar-thumb { background: var(--accent-dim); }
+
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      animation: msgIn 0.3s ease forwards;
+    }
+
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.duck { align-items: flex-start; }
+
+    .msg-sender {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--dim);
+      margin-bottom: 4px;
+    }
+
+    .msg-bubble {
+      padding: 10px 14px;
+      max-width: 720px;
+      font-size: 13px;
+      line-height: 1.5;
+      border: 1px solid var(--border);
+    }
+
+    .msg-row.duck .msg-bubble {
+      background: var(--bg);
+      border-left: 3px solid var(--accent-bright);
+      color: var(--fg);
+    }
+
+    .msg-row.user .msg-bubble {
+      background: var(--raised);
+      border-right: 3px solid var(--ok);
+      color: var(--fg);
+    }
+
+    /* Terminal typing dots */
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      margin-right: 8px;
+    }
+    .typing-dots span {
+      display: inline-block;
+      width: 6px;
+      height: 12px;
+      background: var(--ok);
+      animation: termBlink 0.75s steps(2) infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+
+    @keyframes termBlink {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 1; }
+    }
+
+    /* ================= LISTING CARDS (POP FROM SCALE 0) ================= */
+    .listings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 10px;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    .listing-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transform: scale(0);
+      opacity: 0;
+      transition:
+        transform 0.5s cubic-bezier(0.34, 1.5, 0.64, 1),
+        opacity 0.32s ease,
+        border-color 0.15s ease;
+    }
+
+    .listing-card.popped {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    .listing-card:hover {
+      border-color: var(--accent-bright);
+    }
+
+    .listing-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .listing-seller { color: var(--accent-bright); font-weight: 700; }
+    .listing-dist   { color: var(--dim); }
+
+    .listing-img-wrap {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .listing-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .listing-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .listing-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--fg);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .listing-price-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+    }
+
+    .price-label {
+      font-size: 10px;
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .price-range {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-bright);
+    }
+
+    .cond-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .cond-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .cond-good { color: var(--ok); font-weight: 700; }
+    .cond-mid  { color: var(--caution); font-weight: 700; }
+
+    /* Analog segmented bar (ISA-101 / AWERNASA style) */
+    .cond-bar {
+      width: 100%;
+      height: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      padding: 1px;
+    }
+
+    .cond-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .cond-fill.good { background: var(--ok); }
+    .cond-fill.mid  { background: var(--caution); }
+
+    .listing-cta {
+      margin-top: auto;
+      width: 100%;
+      padding: 7px 10px;
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent-bright);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+
+    .listing-cta:hover {
+      background: var(--accent-bright);
+      color: var(--bg);
+    }
+
+    .listing-cta.reserved {
+      border-color: var(--ok);
+      background: var(--ok);
+      color: var(--bg);
+    }
+
+    /* ================= INPUT BAR ================= */
+    .composer-wrap {
+      padding: 10px 14px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .chip-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--dim);
+      padding: 3px 8px;
+      font: inherit;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+    }
+
+    .chip-btn:hover {
+      border-color: var(--accent-bright);
+      color: var(--accent-bright);
+    }
+
+    .composer {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 6px 8px 6px 12px;
+    }
+
+    .composer:focus-within {
+      border-color: var(--accent-bright);
+    }
+
+    .prompt-prefix {
+      color: var(--accent-bright);
+      font-weight: 700;
+    }
+
+    #chat-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--fg);
+      font: inherit;
+      font-size: 14px;
+    }
+
+    #chat-input::placeholder { color: var(--dim); }
+
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 95;
+      background: var(--panel);
+      border: 1px solid var(--ok);
+      color: var(--ok);
+      padding: 10px 16px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      transform: translateY(70px);
+      opacity: 0;
+      transition: all 0.3s ease;
+    }
+
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    @media (max-width: 820px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+      }
+      .duck-panel-body {
+        flex-direction: row;
+        padding: 8px 12px;
+      }
+      .duck-stage-box { width: 84px; height: 84px; flex-shrink: 0; }
+      #duck-sprite { width: 78px; height: 78px; }
+      .duck-caption, .duck-status-line { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand-block">
+        <span class="brand-logo">ELEKTROŚWIADOMOŚĆ</span>
+        <span class="brand-ver">v1.0</span>
+        <span class="brand-sub">&gt; TERMINAL CZATU ZŁOMIARZA<span class="cursor-block"></span></span>
+      </div>
+      <div class="top-actions">
+        <span class="live-status">■ LIVE · DUCK-AI</span>
+        <a href="index.html" class="btn">SKANER</a>
+        <button id="btn-theme" class="btn">MOTYW: NOSTROMO</button>
+        <button id="btn-reset" class="btn btn-primary">NOWA ROZMOWA</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- LEFT: Duck Terminal Unit -->
+      <aside class="duck-panel panel">
+        <div class="panel-corners"></div>
+        <div class="panel-head">
+          <span class="panel-title">AGENT KACZKA</span>
+          <span class="panel-rule"></span>
+          <span class="panel-meta">AI-01</span>
+        </div>
+
+        <div class="duck-panel-body">
+          <div class="duck-status-line" id="duck-status">■ ONLINE · GOTOWY</div>
+
+          <div class="duck-stage-box">
+            <div class="duck-crosshair" id="duck-ring"></div>
+            <img id="duck-sprite" src="assets/duck/idle_closed.png" alt="Kaczka Złomiarz" />
+          </div>
+
+          <div class="duck-mini-bubble" id="duck-bubble">
+            Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?
+          </div>
+
+          <p class="duck-caption">
+            WPISZ DOWOLNE ZAPYTANIE I WCIŚNIJ [ENTER] — SYSTEM PRZESZUKA LOKALNE OGŁOSZENIA.
+          </p>
+        </div>
+      </aside>
+
+      <!-- RIGHT: Chat Terminal -->
+      <section class="chat-panel panel">
+        <div class="panel-corners"></div>
+        <div class="panel-head">
+          <span class="panel-title">KANAŁ KOMUNIKACJI</span>
+          <span class="panel-rule"></span>
+          <span class="panel-meta">GIEŁDA GLIWICE</span>
+        </div>
+
+        <div class="messages" id="messages"></div>
+
+        <div class="composer-wrap">
+          <div class="quick-chips">
+            <button class="chip-btn" data-q="Szukam taniej karty graficznej do starego PC">&gt; TANIA KARTA GPU</button>
+            <button class="chip-btn" data-q="Potrzebuję pamięci RAM DDR4 i dysku SSD">&gt; RAM DDR4 + SSD</button>
+            <button class="chip-btn" data-q="Masz jakiś procesor do reanimacji kompa?">&gt; CZĘŚCI DO REANIMACJI PC</button>
+          </div>
+          <form class="composer" id="chat-form">
+            <span class="prompt-prefix">&gt;</span>
+            <input
+              id="chat-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Wpisz cokolwiek i naciśnij Enter..."
+            />
+            <button id="btn-send" class="btn btn-primary" type="submit">WYŚLIJ</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast"></div>
+  </div>
+
+  <script>
+    const THEMES = [
+      {
+        name: 'NOSTROMO',
+        vars: {
+          '--bg': '#11111b', '--panel': '#181825', '--raised': '#1e1e2e', '--border': '#7a4526',
+          '--fg': '#d8cab8', '--dim': '#9b9b9b', '--accent': '#CE6B29', '--accent-bright': '#e07b3a',
+          '--accent-dim': '#7a4526', '--ok': '#57AE3A', '--caution': '#D4A93F', '--alert': '#C4402B', '--info': '#5285AD'
+        }
+      },
+      {
+        name: 'PHOSPHOR CRT',
+        vars: {
+          '--bg': '#050a07', '--panel': '#08110c', '--raised': '#0c1a12', '--border': '#1f6b45',
+          '--fg': '#7df0a8', '--dim': '#3f9a68', '--accent': '#4dff9a', '--accent-bright': '#9dffc6',
+          '--accent-dim': '#1f6b45', '--ok': '#4dff9a', '--caution': '#e6d94a', '--alert': '#ff5a4d', '--info': '#5ad1ff'
+        }
+      },
+      {
+        name: 'CATPPUCCIN',
+        vars: {
+          '--bg': '#1e1e2e', '--panel': '#181825', '--raised': '#313244', '--border': '#45475a',
+          '--fg': '#cdd6f4', '--dim': '#7f849c', '--accent': '#b4befe', '--accent-bright': '#89b4fa',
+          '--accent-dim': '#585b70', '--ok': '#a6e3a1', '--caution': '#f9e2af', '--alert': '#f38ba8', '--info': '#74c7ec'
+        }
+      }
+    ];
+    let themeIdx = 0;
+    function applyTheme(idx) {
+      themeIdx = idx % THEMES.length;
+      const t = THEMES[themeIdx];
+      Object.entries(t.vars).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+      document.getElementById('btn-theme').textContent = `MOTYW: ${t.name}`;
+    }
+
+    ['idle_closed', 'talk_open', 'point_tl', 'point_tr', 'point_br', 'gather'].forEach(n => {
+      const i = new Image(); i.src = `assets/duck/${n}.png`;
+    });
+
+    const LISTINGS_DEMO = [
+      {
+        title: 'Karta GPU GTX 1060 Dual',
+        seller: '@Marek_Gliwice',
+        dist: '1.2 KM',
+        img: 'assets/parts/gpu.jpg',
+        estMin: 240,
+        estMax: 310,
+        condition: '■ SPRAWNY (86%)',
+        condPct: 86,
+        condType: 'good'
+      },
+      {
+        title: 'Procesor Intel Core',
+        seller: '@Kasia_Lutownica',
+        dist: '2.8 KM',
+        img: 'assets/parts/cpu.jpg',
+        estMin: 165,
+        estMax: 215,
+        condition: '■ B. DOBRY (92%)',
+        condPct: 92,
+        condType: 'good'
+      },
+      {
+        title: 'RAM DDR4 2x8GB Ripjaws',
+        seller: '@Bartek_PolSl',
+        dist: '0.9 KM',
+        img: 'assets/parts/ram.jpg',
+        estMin: 95,
+        estMax: 125,
+        condition: '■ SPRAWNY (88%)',
+        condPct: 88,
+        condType: 'good'
+      },
+      {
+        title: 'Dysk SSD NVMe M.2 512G',
+        seller: '@ZlomMaster99',
+        dist: '4.1 KM',
+        img: 'assets/parts/ssd.jpg',
+        estMin: 110,
+        estMax: 145,
+        condition: '▲ UŻYWANY (74%)',
+        condPct: 74,
+        condType: 'mid'
+      }
+    ];
+
+    const $ = id => document.getElementById(id);
+    const messagesEl = $('messages');
+    const chatForm = $('chat-form');
+    const chatInput = $('chat-input');
+    const btnSend = $('btn-send');
+    const duckSprite = $('duck-sprite');
+    const duckRing = $('duck-ring');
+    const duckStatus = $('duck-status');
+    const duckBubble = $('duck-bubble');
+    const toastEl = $('toast');
+
+    let isBusy = false;
+    let chatterTimer = null;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function setDuck(name) { duckSprite.src = `assets/duck/${name}.png`; }
+
+    function startTalking(spriteA = 'talk_open', spriteB = 'idle_closed', interval = 145) {
+      stopTalking();
+      let flip = false;
+      chatterTimer = setInterval(() => {
+        flip = !flip;
+        setDuck(flip ? spriteA : spriteB);
+        duckSprite.classList.toggle('bob', flip);
+      }, interval);
+    }
+
+    function stopTalking(finalSprite = 'idle_closed') {
+      if (chatterTimer) clearInterval(chatterTimer);
+      chatterTimer = null;
+      duckSprite.classList.remove('bob');
+      setDuck(finalSprite);
+    }
+
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 3200);
+    }
+
+    function scrollBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+    function appendMessage(role, text) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${role}`;
+      row.innerHTML = `
+        <div class="msg-sender">${role === 'duck' ? '[ KACZKA-AI ]' : '[ NACZELNY ZŁOMIARZ ]'}</div>
+        <div class="msg-bubble"></div>
+      `;
+      const bubble = row.querySelector('.msg-bubble');
+      bubble.textContent = text;
+      messagesEl.appendChild(row);
+      scrollBottom();
+      return { row, bubble };
+    }
+
+    async function typeIntoBubble(bubbleEl, fullText, speed = 20) {
+      bubbleEl.textContent = '';
+      startTalking('talk_open', 'idle_closed', 145);
+      for (let i = 0; i < fullText.length; i++) {
+        bubbleEl.textContent += fullText[i];
+        if (i % 6 === 0) scrollBottom();
+        await sleep(speed);
+      }
+      stopTalking('idle_closed');
+      scrollBottom();
+    }
+
+    async function initGreeting() {
+      isBusy = true;
+      btnSend.disabled = true;
+      messagesEl.innerHTML = '';
+      duckStatus.textContent = '■ ONLINE · PRZYWITANIE';
+      duckBubble.textContent = 'Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?';
+
+      const { bubble } = appendMessage('duck', '');
+      await typeIntoBubble(bubble, 'Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?', 22);
+      duckStatus.textContent = '■ ONLINE · OCZEKIWANIE';
+      isBusy = false;
+      btnSend.disabled = false;
+      chatInput.focus();
+    }
+
+    async function handleUserQuery(rawText) {
+      const query = rawText.trim();
+      if (!query || isBusy) return;
+
+      isBusy = true;
+      btnSend.disabled = true;
+      chatInput.value = '';
+
+      appendMessage('user', query);
+
+      duckRing.classList.add('scanning');
+      duckStatus.textContent = '▲ SKANOWANIE BAZY OGŁOSZEŃ...';
+      duckBubble.textContent = 'Kwa! Przeszukuję lokalną bazę elektrośmieci...';
+      setDuck('gather');
+
+      const thinkingRow = document.createElement('div');
+      thinkingRow.className = 'msg-row duck';
+      thinkingRow.innerHTML = `
+        <div class="msg-sender">[ KACZKA-AI ]</div>
+        <div class="msg-bubble">
+          <span class="typing-dots"><span></span><span></span><span></span></span>
+          <span style="color:var(--dim);">PRZESZUKIWANIE OGŁOSZEŃ I LICZENIE ESTYMACJI CENOWYCH...</span>
+        </div>
+      `;
+      messagesEl.appendChild(thinkingRow);
+      scrollBottom();
+
+      await sleep(1100);
+      thinkingRow.remove();
+      duckRing.classList.remove('scanning');
+
+      duckStatus.textContent = '■ ZNALEZIONO 4 OFERTY';
+      duckBubble.textContent = 'Mam perełki! Sprawdź widełki cenowe i stan:';
+
+      const { row, bubble } = appendMessage('duck', '');
+      await typeIntoBubble(
+        bubble,
+        'Znalazłem 4 dopasowane ogłoszenia od innych złomiarzy — z estymacją cenową (od–do) oraz oceną stanu:',
+        15
+      );
+
+      const grid = document.createElement('div');
+      grid.className = 'listings-grid';
+      row.appendChild(grid);
+
+      const pointPoses = ['point_tr', 'point_br', 'point_tl', 'point_tr'];
+
+      for (let idx = 0; idx < LISTINGS_DEMO.length; idx++) {
+        const item = LISTINGS_DEMO[idx];
+        const card = document.createElement('article');
+        card.className = 'listing-card';
+        card.innerHTML = `
+          <div class="listing-head">
+            <span class="listing-seller">${item.seller}</span>
+            <span class="listing-dist">⌖ ${item.dist}</span>
+          </div>
+          <div class="listing-img-wrap">
+            <img src="${item.img}" alt="${item.title}" />
+          </div>
+          <div class="listing-body">
+            <div class="listing-title">${item.title}</div>
+            <div class="listing-price-box">
+              <span class="price-label">ESTYMACJA</span>
+              <span class="price-range">${item.estMin}–${item.estMax} PLN</span>
+            </div>
+            <div class="cond-wrap">
+              <div class="cond-head">
+                <span style="color:var(--dim);">STAN</span>
+                <span class="${item.condType === 'good' ? 'cond-good' : 'cond-mid'}">${item.condition}</span>
+              </div>
+              <div class="cond-bar">
+                <div class="cond-fill ${item.condType}"></div>
+              </div>
+            </div>
+            <button class="listing-cta" type="button">[ ZAREZERWUJ / ZAPYTAJ ]</button>
+          </div>
+        `;
+
+        const ctaBtn = card.querySelector('.listing-cta');
+        ctaBtn.addEventListener('click', () => {
+          ctaBtn.classList.add('reserved');
+          ctaBtn.textContent = '■ WYSŁANO ZAPYTANIE';
+          showToast(`■ WYSŁANO ZAPYTANIE DO ${item.seller} (${item.title})`);
+        });
+
+        grid.appendChild(card);
+
+        setDuck(pointPoses[idx % pointPoses.length]);
+        await sleep(80);
+        card.classList.add('popped');
+        scrollBottom();
+
+        setTimeout(() => {
+          const fill = card.querySelector('.cond-fill');
+          if (fill) fill.style.width = `${item.condPct}%`;
+        }, 180);
+
+        await sleep(400);
+      }
+
+      stopTalking('idle_closed');
+      duckStatus.textContent = '■ ONLINE · GOTOWY';
+      duckBubble.textContent = 'Kliknij ofertę albo wpisz kolejne zapytanie!';
+      isBusy = false;
+      btnSend.disabled = false;
+      chatInput.focus();
+    }
+
+    chatForm.addEventListener('submit', e => {
+      e.preventDefault();
+      handleUserQuery(chatInput.value);
+    });
+
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => handleUserQuery(btn.dataset.q));
+    });
+
+    $('btn-theme').addEventListener('click', () => applyTheme(themeIdx + 1));
+    $('btn-reset').addEventListener('click', () => { if (!isBusy) initGreeting(); });
+
+    window.addEventListener('load', initGreeting);
+  </script>
+</body>
+</html>
