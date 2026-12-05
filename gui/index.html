@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bimity</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="head">
+      <a class="brand" href="#/" aria-label="Bimity – strona główna"><b>BIMITY</b><span class="cursor"></span></a>
+      <button class="status" id="status-btn" type="button" title="Zmień serwer">
+        <span class="dot"></span><span>serwer online</span><span class="host" id="status-host"></span>
+      </button>
+      <span class="spacer"></span>
+      <div class="head-tools">
+        <button class="icon-btn" type="button" title="Powiadomienia"><i class="i" aria-hidden="true">&#xf009a;</i></button>
+        <button class="icon-btn" type="button" title="Ustawienia"><i class="i" aria-hidden="true">&#xf0493;</i></button>
+      </div>
+    </header>
+
+    <main class="main" id="main"></main>
+
+    <aside class="nav" aria-label="Nawigacja">
+      <div class="me">
+        <div class="avatar" id="me-avatar"></div>
+        <div class="who">
+          <div class="name" id="me-name"></div>
+          <div class="nick" id="me-nick"></div>
+          <div class="rank" id="me-rank"></div>
+        </div>
+      </div>
+      <ul class="menu">
+        <li><a href="#/market" data-route="market"><i class="i" aria-hidden="true">&#xf07c7;</i><span>Market</span><span class="badge">7</span></a></li>
+        <li><a href="#/inventory" data-route="inventory"><i class="i" aria-hidden="true">&#xf03d7;</i><span>Inventory</span><span class="badge">5</span></a></li>
+        <li><a href="#/crafting" data-route="crafting"><i class="i" aria-hidden="true">&#xf1323;</i><span>Crafting</span></a></li>
+        <li><a href="#/katalog" data-route="katalog"><i class="i" aria-hidden="true">&#xf05da;</i><span>Katalog</span></a></li>
+        <li><a href="#/forum" data-route="forum"><i class="i" aria-hidden="true">&#xf028c;</i><span>Forum</span></a></li>
+      </ul>
+      <button class="duck" id="duck-btn" type="button" aria-controls="drawer">
+        <img src="img/idle_closed.png" alt="">
+        <div><b>Kaczka AI</b><span>zapytaj o części</span></div>
+      </button>
+    </aside>
+  </div>
+
+  <section class="drawer" id="drawer" aria-label="Kaczka AI">
+    <div class="top">
+      <img id="duck-face" src="img/idle_closed.png" alt="">
+      <div class="grow"><span class="kicker">Kaczka AI</span><div class="muted" style="font-size:11px">asystent warsztatu</div></div>
+      <button class="icon-btn" id="duck-close" type="button" title="Zamknij"><i class="i" aria-hidden="true">&#xf0156;</i></button>
+    </div>
+    <div class="msgs" id="duck-msgs">
+      <div class="msg"><span class="who">AI Kaczka</span>Kwa! Jestem AI Kaczką. Pogadajmy o odzysku elektroniki. Co dziś rozbierasz?</div>
+    </div>
+    <form id="duck-form">
+      <input id="duck-input" placeholder="zapytaj kaczkę…" autocomplete="off" aria-label="Pytanie do kaczki">
+      <button type="submit" title="Wyślij"><i class="i" aria-hidden="true">&#xf048a;</i></button>
+    </form>
+  </section>
+
+  <div class="pop" id="server-pop" role="dialog" aria-label="Serwer">
+    <span class="kicker">Serwer</span>
+    <div class="field"><input id="server-input" aria-label="Adres serwera"></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn" id="server-close" type="button">Połącz</button>
+      <span class="note">Serwer zmienia się tutaj, nie na starcie aplikacji.</span>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
