@@ -30,8 +30,11 @@
   let user = localStorage.getItem('elektro_user') || 'samara_morgaan';
   let view = 'home';
   let tab = 'catalog';
-  let stack = [];
   const windowState = { id: null };
+  let navHistory = [];
+  let navIndex = -1;
+  let currentBreadcrumbs = [];
+  let navDetailSeq = 0;
 
   let catalogType = 'component';
   let category = 'Wszystkie';
@@ -119,33 +122,350 @@
   $('mode-mobile-btn').addEventListener('click', () => setAppMode('mobile'));
   $('mode-desktop-btn').addEventListener('click', () => setAppMode('desktop'));
 
-  // ── Nawigacja ──
-  async function go(name, props = {}) {
-    if (view !== name || props.id !== undefined) stack.push({ view, tab, id: windowState.id });
-    view = name;
-    activeDetail = null;
-    Object.assign(windowState, props);
-    render();
-    if (API.live && props.id && ['component', 'device', 'listing', 'guide', 'thread'].includes(name)) {
-      const det = await API.getDetail(name, props.id);
-      if (det && view === name && String(windowState.id) === String(props.id)) {
-        activeDetail = det;
-        render();
-      }
-    }
-  }
-  function back() {
-    const prev = stack.pop();
-    if (prev) { view = prev.view; tab = prev.tab; windowState.id = prev.id; render(); }
-  }
-  function home() { if (view !== 'home') go('home'); else render(); }
-  function switchTab(name) {
-    if (view !== name) stack.push({ view, tab, id: windowState.id });
-    tab = name; view = name; windowState.id = null;
-    render();
+  // =========================================================================
+  // ARCHITEKTURA NAWIGACJI SPA (History API + Hash Routing + Scroll + Breadcrumbs)
+  // =========================================================================
+  if ('scrollRestoration' in history) {
+    try { history.scrollRestoration = 'manual'; } catch (_) {}
   }
 
-  // ── Synchronizacja HUD kokpitu ──
+  function snapshotSubState() {
+    return {
+      catalogType,
+      category,
+      verifiedOnly,
+      search,
+      stockMode,
+      communityMode,
+      marketMode,
+      marketType,
+      marketItem,
+    };
+  }
+
+  function applySubState(sub) {
+    if (!sub) return;
+    if (sub.catalogType !== undefined) catalogType = sub.catalogType;
+    if (sub.category !== undefined) category = sub.category;
+    if (sub.verifiedOnly !== undefined) verifiedOnly = sub.verifiedOnly;
+    if (sub.search !== undefined) search = sub.search;
+    if (sub.stockMode !== undefined) stockMode = sub.stockMode;
+    if (sub.communityMode !== undefined) communityMode = sub.communityMode;
+    if (sub.marketMode !== undefined) marketMode = sub.marketMode;
+    if (sub.marketType !== undefined) marketType = sub.marketType;
+    if (sub.marketItem !== undefined) marketItem = sub.marketItem;
+  }
+
+  function getOwnerNav(v, fk = formKind) {
+    if (v === 'home' || v === 'conversation') return 'home';
+    if (['catalog', 'component', 'device', 'guide'].includes(v)) return 'catalog';
+    if (v === 'stock') return 'stock';
+    if (['market', 'listing'].includes(v)) return 'market';
+    if (['community', 'chats', 'thread', 'person'].includes(v)) return 'community';
+    if (v === 'profile') return 'profile';
+    if (['settings', 'start', 'notifications'].includes(v)) return 'settings';
+    if (v === 'form') {
+      if (fk === 'component') return 'catalog';
+      if (fk === 'thread') return 'community';
+      return 'market';
+    }
+    return 'home';
+  }
+
+  function getParentRoute(v, fk = formKind) {
+    if (v === 'home') return null;
+    if (v === 'component') return { view: 'catalog', sub: { catalogType: 'component' } };
+    if (v === 'device') return { view: 'catalog', sub: { catalogType: 'device' } };
+    if (v === 'guide') return { view: 'catalog', sub: { catalogType: 'guide' } };
+    if (v === 'listing') return { view: 'market' };
+    if (v === 'thread') return { view: 'community', sub: { communityMode: 'forum' } };
+    if (v === 'person') return { view: 'community', sub: { communityMode: 'chat' } };
+    if (v === 'chats') return { view: 'community', sub: { communityMode: 'forum' } };
+    if (v === 'form') {
+      if (fk === 'component') return { view: 'catalog', sub: { catalogType: 'component' } };
+      if (fk === 'thread') return { view: 'community', sub: { communityMode: 'forum' } };
+      return { view: 'market' };
+    }
+    return { view: 'home' };
+  }
+
+  function routeToHash(entry) {
+    const v = entry.view;
+    const id = entry.id != null ? encodeURIComponent(String(entry.id)) : '';
+    const sub = entry.sub || {};
+    if (v === 'home') return '#/';
+    if (v === 'catalog') {
+      if (sub.catalogType === 'device') return '#/catalog/devices';
+      if (sub.catalogType === 'guide') return '#/catalog/guides';
+      return '#/catalog';
+    }
+    if (v === 'component') return `#/catalog/component/${id}`;
+    if (v === 'device') return `#/catalog/device/${id}`;
+    if (v === 'guide') return `#/catalog/guide/${id}`;
+    if (v === 'stock') return sub.stockMode === 'make' ? '#/stock/make' : '#/stock';
+    if (v === 'market') return sub.marketMode === 'map' ? '#/market/map' : '#/market';
+    if (v === 'listing') return `#/market/listing/${id}`;
+    if (v === 'community') return sub.communityMode === 'chat' ? '#/community/chat' : '#/community';
+    if (v === 'chats') return '#/community/chat';
+    if (v === 'thread') return `#/community/thread/${id}`;
+    if (v === 'person') return `#/community/user/${id}`;
+    if (v === 'conversation') return '#/assistant';
+    if (v === 'profile') return '#/profile';
+    if (v === 'settings' || v === 'start') return '#/settings';
+    if (v === 'notifications') return '#/notifications';
+    if (v === 'form') return `#/new/${encodeURIComponent(entry.formKind || 'listing')}`;
+    return '#/';
+  }
+
+  function parseHashRoute(hashStr) {
+    const raw = String(hashStr || '').replace(/^#\/?/, '').trim();
+    if (!raw || raw === 'scanner') return { view: 'home', id: null, formKind: '', sub: {} };
+    const parts = raw.split('/').map(p => { try { return decodeURIComponent(p); } catch (_) { return p; } });
+    const [a, b, c] = parts;
+    if (a === 'catalog') {
+      if (b === 'component' && c) return { view: 'component', id: c, formKind: '', sub: { catalogType: 'component' } };
+      if (b === 'device' && c) return { view: 'device', id: c, formKind: '', sub: { catalogType: 'device' } };
+      if (b === 'guide' && c) return { view: 'guide', id: c, formKind: '', sub: { catalogType: 'guide' } };
+      if (b === 'devices') return { view: 'catalog', id: null, formKind: '', sub: { catalogType: 'device' } };
+      if (b === 'guides') return { view: 'catalog', id: null, formKind: '', sub: { catalogType: 'guide' } };
+      return { view: 'catalog', id: null, formKind: '', sub: { catalogType: 'component' } };
+    }
+    if (a === 'stock') return { view: 'stock', id: null, formKind: '', sub: { stockMode: b === 'make' ? 'make' : 'items' } };
+    if (a === 'market') {
+      if (b === 'listing' && c) return { view: 'listing', id: c, formKind: '', sub: {} };
+      return { view: 'market', id: null, formKind: '', sub: { marketMode: b === 'map' ? 'map' : 'list' } };
+    }
+    if (a === 'community') {
+      if (b === 'thread' && c) return { view: 'thread', id: c, formKind: '', sub: { communityMode: 'forum' } };
+      if (b === 'user' && c) return { view: 'person', id: c, formKind: '', sub: { communityMode: 'chat' } };
+      if (b === 'chat') return { view: 'community', id: null, formKind: '', sub: { communityMode: 'chat' } };
+      return { view: 'community', id: null, formKind: '', sub: { communityMode: 'forum' } };
+    }
+    if (a === 'assistant') return { view: 'conversation', id: 'AI Kaczka', formKind: '', sub: {} };
+    if (a === 'profile') return { view: 'profile', id: null, formKind: '', sub: {} };
+    if (a === 'settings') return { view: 'settings', id: null, formKind: '', sub: {} };
+    if (a === 'notifications') return { view: 'notifications', id: null, formKind: '', sub: {} };
+    if (a === 'new') return { view: 'form', id: null, formKind: b || 'listing', sub: {} };
+    return { view: 'home', id: null, formKind: '', sub: {} };
+  }
+
+  function routeKey(entry) {
+    const sub = entry.sub || {};
+    const subKey = entry.view === 'catalog' ? sub.catalogType
+      : entry.view === 'stock' ? sub.stockMode
+      : entry.view === 'community' ? sub.communityMode
+      : entry.view === 'market' ? sub.marketMode
+      : '';
+    return `${entry.view}|${entry.id ?? ''}|${entry.formKind || ''}|${subKey || ''}`;
+  }
+
+  function getEntityTitle(v, id) {
+    const det = (activeDetail && String(activeDetail.id) === String(id)) ? activeDetail : null;
+    if (v === 'component') {
+      const c = det || findComponent(id);
+      return c ? (c.name || c.part_number) : `KOMPONENT #${id}`;
+    }
+    if (v === 'device') {
+      const d = det || findDevice(id);
+      return d ? `${d.manufacturer} ${d.model}`.trim() : `URZĄDZENIE #${id}`;
+    }
+    if (v === 'guide') {
+      const g = det || instructions.find(x => String(x.id) === String(id));
+      return g ? g.title : `INSTRUKCJA #${id}`;
+    }
+    if (v === 'listing') {
+      const l = det || listings.find(x => String(x.id) === String(id));
+      return l ? l.title : `OGŁOSZENIE #${id}`;
+    }
+    if (v === 'thread') {
+      const t = det || threads.find(x => String(x.id) === String(id));
+      return t ? t.title : `WĄTEK #${id}`;
+    }
+    if (v === 'person') return `@${id}`;
+    return String(id || '');
+  }
+
+  function buildBreadcrumbs() {
+    const start = { label: 'START', target: { view: 'home' } };
+    if (view === 'home') return [{ label: 'START // KOKPIT', target: null }];
+    if (view === 'catalog') {
+      const subLabel = catalogType === 'device' ? 'URZĄDZENIA' : catalogType === 'guide' ? 'INSTRUKCJE' : 'KOMPONENTY';
+      return [start, { label: 'KATALOG', target: { view: 'catalog', sub: { catalogType: 'component' } } }, { label: subLabel, target: null }];
+    }
+    if (view === 'component') {
+      return [start, { label: 'KATALOG', target: { view: 'catalog', sub: { catalogType: 'component' } } }, { label: getEntityTitle('component', windowState.id), target: null }];
+    }
+    if (view === 'device') {
+      return [start, { label: 'KATALOG', target: { view: 'catalog', sub: { catalogType: 'device' } } }, { label: getEntityTitle('device', windowState.id), target: null }];
+    }
+    if (view === 'guide') {
+      return [start, { label: 'INSTRUKCJE', target: { view: 'catalog', sub: { catalogType: 'guide' } } }, { label: getEntityTitle('guide', windowState.id), target: null }];
+    }
+    if (view === 'stock') {
+      if (stockMode === 'make') return [start, { label: 'ZAPAS', target: { view: 'stock', sub: { stockMode: 'items' } } }, { label: 'CO MOGĘ ZROBIĆ', target: null }];
+      return [start, { label: 'MÓJ ZAPAS', target: null }];
+    }
+    if (view === 'market') {
+      if (marketMode === 'map') return [start, { label: 'MARKET', target: { view: 'market', sub: { marketMode: 'list' } } }, { label: 'MAPA', target: null }];
+      return [start, { label: 'MARKET', target: null }];
+    }
+    if (view === 'listing') {
+      return [start, { label: 'MARKET', target: { view: 'market' } }, { label: getEntityTitle('listing', windowState.id), target: null }];
+    }
+    if (view === 'community' || view === 'chats') {
+      const isChat = view === 'chats' || communityMode === 'chat';
+      return [start, { label: 'SPOŁECZNOŚĆ', target: { view: 'community', sub: { communityMode: 'forum' } } }, { label: isChat ? 'CZAT' : 'FORUM', target: null }];
+    }
+    if (view === 'thread') {
+      return [start, { label: 'SPOŁECZNOŚĆ', target: { view: 'community', sub: { communityMode: 'forum' } } }, { label: getEntityTitle('thread', windowState.id), target: null }];
+    }
+    if (view === 'person') {
+      return [start, { label: 'SPOŁECZNOŚĆ', target: { view: 'community', sub: { communityMode: 'chat' } } }, { label: getEntityTitle('person', windowState.id), target: null }];
+    }
+    if (view === 'conversation') return [start, { label: 'AI KACZKA // CZAT', target: null }];
+    if (view === 'profile') return [start, { label: 'PROFIL', target: null }];
+    if (view === 'settings' || view === 'start') return [start, { label: 'USTAWIENIA', target: null }];
+    if (view === 'notifications') return [start, { label: 'POWIADOMIENIA', target: null }];
+    if (view === 'form') {
+      const parent = getParentRoute('form', formKind);
+      const pLabel = formKind === 'component' ? 'KATALOG' : formKind === 'thread' ? 'SPOŁECZNOŚĆ' : 'MARKET';
+      const fLabel = formKind === 'component' ? 'NOWY KOMPONENT' : formKind === 'thread' ? 'NOWY WĄTEK' : 'NOWE OGŁOSZENIE';
+      return [start, { label: pLabel, target: parent }, { label: fLabel, target: null }];
+    }
+    return [start];
+  }
+
+  function saveCurrentScroll() {
+    const mainEl = $('content');
+    if (mainEl && navIndex >= 0 && navHistory[navIndex]) {
+      navHistory[navIndex].scrollTop = mainEl.scrollTop;
+    }
+  }
+
+  async function hydrateCurrentDetail() {
+    if (!API.live || !windowState.id || !['component', 'device', 'listing', 'guide', 'thread'].includes(view)) return;
+    const seq = ++navDetailSeq;
+    const targetView = view;
+    const targetId = windowState.id;
+    const det = await API.getDetail(targetView, targetId).catch(() => null);
+    if (det && seq === navDetailSeq && view === targetView && String(windowState.id) === String(targetId)) {
+      activeDetail = det;
+      render({ preserveScroll: true, skipAnim: true });
+    }
+  }
+
+  function applyEntry(entry, { restoreScroll = false, focusMain = true } = {}) {
+    view = entry.view;
+    windowState.id = entry.id ?? null;
+    if (entry.formKind !== undefined) formKind = entry.formKind;
+    applySubState(entry.sub);
+    const owner = getOwnerNav(view, formKind);
+    if (['catalog', 'stock', 'market', 'community', 'profile'].includes(owner)) tab = owner;
+    activeDetail = null;
+    render({ restoreScrollTop: restoreScroll ? (entry.scrollTop || 0) : 0, focusMain });
+    hydrateCurrentDetail();
+  }
+
+  function navigate(name, opts = {}) {
+    const { id = null, sub = null, replace = false, formKind: nextFormKind } = opts;
+    saveCurrentScroll();
+    if (sub) applySubState(sub);
+    if (nextFormKind !== undefined) formKind = nextFormKind;
+    else if (name !== 'form') formKind = '';
+
+    const nextEntry = {
+      view: name,
+      id: id !== undefined ? id : null,
+      formKind: name === 'form' ? formKind : '',
+      sub: snapshotSubState(),
+      scrollTop: 0,
+    };
+
+    const currentEntry = navHistory[navIndex];
+    const isDuplicate = currentEntry && routeKey(currentEntry) === routeKey(nextEntry);
+    const hash = routeToHash(nextEntry);
+    const replacingScanner = Boolean(history.state?.scanner);
+
+    if (replace || isDuplicate || navIndex < 0) {
+      if (navIndex < 0) {
+        navHistory = [nextEntry];
+        navIndex = 0;
+      } else {
+        navHistory[navIndex] = nextEntry;
+      }
+      try { history.replaceState({ navIdx: navIndex, scanner: false }, '', hash); } catch (_) {}
+    } else {
+      navHistory = navHistory.slice(0, navIndex + 1);
+      navHistory.push(nextEntry);
+      navIndex = navHistory.length - 1;
+      try {
+        if (replacingScanner) history.replaceState({ navIdx: navIndex, scanner: false }, '', hash);
+        else history.pushState({ navIdx: navIndex, scanner: false }, '', hash);
+      } catch (_) {}
+    }
+
+    applyEntry(nextEntry, { restoreScroll: false, focusMain: true });
+  }
+
+  // Kompatybilne wrappery dla całego kodu
+  function go(name, props = {}) {
+    navigate(name, { id: props.id ?? null, sub: props.sub || null, replace: Boolean(props.replace) });
+  }
+  function home() {
+    if (view !== 'home') navigate('home');
+    else render({ preserveScroll: true, skipAnim: true });
+  }
+  function switchTab(name) {
+    tab = name;
+    navigate(name, { id: null });
+  }
+  function back() {
+    const overlay = $('duck-scanner-overlay');
+    if (overlay && overlay.classList.contains('open')) {
+      closeDuckScanner();
+      return;
+    }
+    if (navIndex > 0) {
+      saveCurrentScroll();
+      history.back();
+      return;
+    }
+    const parent = getParentRoute(view, formKind);
+    if (parent) {
+      navigate(parent.view, { id: parent.id ?? null, sub: parent.sub || null });
+    }
+  }
+  function forward() {
+    if (navIndex < navHistory.length - 1) {
+      saveCurrentScroll();
+      history.forward();
+    }
+  }
+
+  window.addEventListener('popstate', e => {
+    const overlay = $('duck-scanner-overlay');
+    const st = e.state;
+    // Jeśli zamykamy nakładkę skanera przyciskiem Wstecz przeglądarki
+    if (overlay && overlay.classList.contains('open') && !st?.scanner) {
+      closeDuckScanner(true);
+      return;
+    }
+    if (st?.scanner) {
+      openDuckScanner(true);
+      return;
+    }
+    if (st && typeof st.navIdx === 'number' && navHistory[st.navIdx]) {
+      saveCurrentScroll();
+      navIndex = st.navIdx;
+      applyEntry(navHistory[navIndex], { restoreScroll: true, focusMain: false });
+      return;
+    }
+    // Ręczna zmiana hasha w pasku adresu
+    const parsed = parseHashRoute(location.hash);
+    navigate(parsed.view, { id: parsed.id, formKind: parsed.formKind, sub: parsed.sub, replace: true });
+  });
+
+  // ── Synchronizacja HUD kokpitu (Topbar + Subbar Wstecz/Dalej + Breadcrumbs + Sidebar) ──
   function syncDesktopHud() {
     const liveEl = $('desk-live-badge');
     if (liveEl) {
@@ -158,11 +478,46 @@
     const kl = $('kpi-listings'); if (kl) kl.textContent = listings.filter(l => l.is_active !== false).length;
     const ks = $('kpi-stock');    if (ks) ks.textContent = inventory.length;
 
+    const ownerNav = getOwnerNav(view, formKind);
     document.querySelectorAll('[data-desk-nav]').forEach(b => {
       const target = b.dataset.deskNav;
-      const isActive = view === target || (target === tab && !['home', 'settings', 'notifications', 'start'].includes(view));
+      const isActive = target === ownerNav;
       b.classList.toggle('active', isActive);
+      b.setAttribute('aria-current', isActive ? 'page' : 'false');
     });
+
+    // Przyciski Wstecz / Dalej w subbarze
+    const backBtn = $('desk-nav-back');
+    const fwdBtn = $('desk-nav-fwd');
+    const canGoBack = navIndex > 0 || Boolean(getParentRoute(view, formKind));
+    const canGoFwd = navIndex >= 0 && navIndex < navHistory.length - 1;
+    if (backBtn) {
+      backBtn.disabled = !canGoBack;
+      backBtn.title = navIndex > 0 ? 'Wstecz do poprzedniego ekranu (Alt+←)' : (canGoBack ? 'Wróć do sekcji nadrzędnej (Alt+←)' : 'Jesteś na początku historii');
+    }
+    if (fwdBtn) fwdBtn.disabled = !canGoFwd;
+
+    // Okruszki hierarchiczne (Breadcrumbs) + tytuł karty przeglądarki
+    currentBreadcrumbs = buildBreadcrumbs();
+    const bcEl = $('desk-breadcrumbs');
+    if (bcEl) {
+      bcEl.innerHTML = currentBreadcrumbs.map((c, idx) => {
+        const sep = idx > 0 ? '<span class="desk-crumb-sep" aria-hidden="true">/</span>' : '';
+        if (c.target) {
+          return `${sep}<button type="button" class="desk-crumb-link" data-crumb-idx="${idx}">${safe(c.label)}</button>`;
+        }
+        return `${sep}<span class="desk-crumb-current" aria-current="page">${safe(c.label)}</span>`;
+      }).join('');
+    }
+    const lastCrumb = currentBreadcrumbs[currentBreadcrumbs.length - 1]?.label || 'START';
+    document.title = view === 'home' ? 'NOSTROMO // ELEKTROŚWIADOMOŚĆ' : `${lastCrumb} // NOSTROMO`;
+
+    const hintEl = $('desk-nav-hint');
+    if (hintEl) {
+      hintEl.textContent = ['component', 'device', 'listing', 'guide', 'thread', 'person', 'form', 'conversation'].includes(view)
+        ? 'ESC: WRÓĆ · ALT+← / →'
+        : 'ALT+← WSTECZ · ALT+→ DALEJ';
+    }
 
     // Dynamiczne klikalne alerty w prawym panelu z prawdziwych ogłoszeń
     const alertsBox = $('sidebar-alerts');
@@ -197,7 +552,8 @@
         ? `Połączono z backendem: ${API.serverInfo.name} (v${API.serverInfo.version})`
         : 'Backend niedostępny — pracujesz na pełnych danych z db/seed_*.sql.');
     }
-    render();
+    render({ preserveScroll: true, skipAnim: true });
+    hydrateCurrentDetail();
   }
 
   // =========================================================================
@@ -786,7 +1142,10 @@
           <input id="f-price" name="price" class="input" type="number" min="0" step="1" value="${safe(pre.price ?? '')}" placeholder="np. 120">
           <label class="field" for="f-body">Opis</label>
           <textarea id="f-body" name="body" placeholder="Opisz stan i listę elementów...">${safe(pre.description || '')}</textarea>
-          <div class="actions"><button type="submit" class="btn">Opublikuj ogłoszenie</button></div>
+          <div class="actions">
+            <button type="submit" class="btn">Opublikuj ogłoszenie</button>
+            <button type="button" class="btn secondary" data-action="nav-back">← Anuluj / Wróć</button>
+          </div>
         </form>`;
     }
     if (formKind === 'component') {
@@ -802,7 +1161,10 @@
           <input id="f-cat" name="category" class="input" value="Układy scalone">
           <label class="field" for="f-body">Opis</label>
           <textarea id="f-body" name="body"></textarea>
-          <div class="actions"><button type="submit" class="btn">Dodaj komponent</button></div>
+          <div class="actions">
+            <button type="submit" class="btn">Dodaj komponent</button>
+            <button type="button" class="btn secondary" data-action="nav-back">← Anuluj / Wróć</button>
+          </div>
         </form>`;
     }
     return `${heading('Nowy wątek na forum')}
@@ -811,7 +1173,10 @@
         <input id="f-title" name="title" class="input" required>
         <label class="field" for="f-body">Pierwszy post</label>
         <textarea id="f-body" name="body" required></textarea>
-        <div class="actions"><button type="submit" class="btn">Utwórz wątek</button></div>
+        <div class="actions">
+          <button type="submit" class="btn">Utwórz wątek</button>
+          <button type="button" class="btn secondary" data-action="nav-back">← Anuluj / Wróć</button>
+        </div>
       </form>`;
   }
 
@@ -861,7 +1226,8 @@
   }
 
   // ── Główny render ──
-  function render() {
+  function render(opts = {}) {
+    const { preserveScroll = false, restoreScrollTop = null, skipAnim = false, focusMain = false } = opts;
     stopDuckChatter();
     for (const name of ['phosphor', 'mocha', 'macchiato', 'frappe', 'latte']) {
       document.body.classList.toggle('theme-' + name, theme === name);
@@ -887,15 +1253,23 @@
     else html = homePage();
 
     const mainEl = $('content');
+    const prevScroll = mainEl.scrollTop;
     mainEl.innerHTML = html;
-    mainEl.scrollTop = 0;
-    if (appMode === 'desktop') {
+
+    const targetScroll = preserveScroll ? prevScroll : (restoreScrollTop !== null ? restoreScrollTop : 0);
+    mainEl.scrollTop = targetScroll;
+    if (targetScroll > 0) {
+      requestAnimationFrame(() => { mainEl.scrollTop = targetScroll; });
+    }
+
+    if (appMode === 'desktop' && !skipAnim) {
       mainEl.classList.remove('view-animate');
       void mainEl.offsetWidth;
       mainEl.classList.add('view-animate');
     }
 
-    $('back').hidden = view === 'home' || !stack.length;
+    const canGoBack = navIndex > 0 || Boolean(getParentRoute(view, formKind));
+    $('back').hidden = view === 'home' || !canGoBack;
     $('home').hidden = view === 'home';
     document.querySelectorAll('[data-tab]').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === tab);
@@ -903,6 +1277,14 @@
     });
     syncDesktopHud();
     if (window.lucide) lucide.createIcons();
+
+    if (focusMain) {
+      const h1 = mainEl.querySelector('h1');
+      if (h1) {
+        h1.setAttribute('tabindex', '-1');
+        h1.focus({ preventScroll: true });
+      }
+    }
 
     if (view === 'conversation') renderDuckChatTurns();
     if (view === 'market' && marketMode === 'map') setTimeout(() => makeMap('market-map', true), 20);
@@ -933,7 +1315,7 @@
 
   function clearScTimers() { scTimers.forEach(clearInterval); scTimers = []; }
 
-  function openDuckScanner() {
+  function openDuckScanner(fromPopstate = false) {
     resetDuckScanner();
     const badge = $('sc-backend-badge');
     if (badge) {
@@ -942,12 +1324,20 @@
         : '▲ TRYB DEMO + LOKALNA WYCENA (URUCHOM BACKEND Z IDENTIFICATION_ENABLED=true DLA VLM)';
     }
     $('duck-scanner-overlay').classList.add('open');
+    if (!fromPopstate && !history.state?.scanner) {
+      try { history.pushState({ navIdx: navIndex, scanner: true }, '', '#/scanner'); } catch (_) {}
+    }
   }
 
-  function closeDuckScanner() {
+  function closeDuckScanner(fromPopstate = false) {
     scanRunId++;
     clearScTimers();
-    $('duck-scanner-overlay').classList.remove('open');
+    const overlay = $('duck-scanner-overlay');
+    const wasOpen = overlay && overlay.classList.contains('open');
+    if (overlay) overlay.classList.remove('open');
+    if (!fromPopstate && wasOpen && history.state?.scanner) {
+      history.back();
+    }
   }
 
   function resetDuckScanner() {
@@ -1256,9 +1646,9 @@
           await API.uploadImage(lastScanFile, 'listing', created.id, user).catch(() => {});
         }
         toast(`■ Utworzono prawdziwe ogłoszenie #${created.id} w MariaDB!`);
-        closeDuckScanner();
+        closeDuckScanner(true);
         await syncFromBackend(false);
-        switchTab('market');
+        navigate('market', { id: null });
         return;
       } catch (err) {
         toast(`Nie udało się wysłać do API (${err.message}) — otwieram formularz.`);
@@ -1266,26 +1656,65 @@
     }
     // Tryb lokalny lub pre-fill formularza
     editTarget = { type: 'sell', title, price, description };
-    formKind = 'listing';
-    closeDuckScanner();
-    go('form');
+    closeDuckScanner(true);
+    navigate('form', { formKind: 'listing' });
   });
 
   // =========================================================================
-  // GLOBALNE ZDARZENIA UI
+  // GLOBALNE ZDARZENIA UI + SKRÓTY KLAWISZOWE NAWIGACJI
   // =========================================================================
   document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   document.querySelectorAll('[data-desk-nav]').forEach(b => b.addEventListener('click', () => {
     const t = b.dataset.deskNav;
-    if (['home', 'settings', 'notifications'].includes(t)) go(t);
+    if (['home', 'settings', 'notifications'].includes(t)) navigate(t);
     else switchTab(t);
   }));
+  $('desk-brand-home')?.addEventListener('click', home);
+  $('desk-nav-back')?.addEventListener('click', back);
+  $('desk-nav-fwd')?.addEventListener('click', forward);
   $('back').addEventListener('click', back);
   $('home').addEventListener('click', home);
-  $('settings-button').addEventListener('click', () => go('settings'));
-  $('notifications-button').addEventListener('click', () => go('notifications'));
+  $('settings-button').addEventListener('click', () => navigate('settings'));
+  $('notifications-button').addEventListener('click', () => navigate('notifications'));
+
+  document.addEventListener('keydown', e => {
+    const overlayOpen = $('duck-scanner-overlay')?.classList.contains('open');
+    if (e.altKey && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      back();
+      return;
+    }
+    if (e.altKey && e.key === 'ArrowRight') {
+      e.preventDefault();
+      forward();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (overlayOpen) {
+        e.preventDefault();
+        closeDuckScanner();
+        return;
+      }
+      const tag = document.activeElement?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (!inInput && ['component', 'device', 'listing', 'guide', 'thread', 'person', 'form', 'conversation'].includes(view)) {
+        e.preventDefault();
+        back();
+      }
+    }
+  });
 
   document.addEventListener('click', async e => {
+    const crumb = e.target.closest('[data-crumb-idx]');
+    if (crumb) {
+      const idx = Number(crumb.dataset.crumbIdx);
+      const item = currentBreadcrumbs[idx];
+      if (item?.target) {
+        navigate(item.target.view, { id: item.target.id ?? null, sub: item.target.sub || null });
+      }
+      return;
+    }
+
     const mapOpen = e.target.closest('[data-map-open]');
     if (mapOpen) { go('listing', { id: mapOpen.dataset.mapOpen }); return; }
 
@@ -1296,13 +1725,13 @@
     if (open) { go(open.dataset.open, { id: open.dataset.id }); return; }
 
     const mtype = e.target.closest('[data-market-type]');
-    if (mtype) { marketType = mtype.dataset.marketType; render(); return; }
+    if (mtype) { marketType = mtype.dataset.marketType; render({ preserveScroll: true, skipAnim: true }); return; }
 
     const pal = e.target.closest('[data-palette]');
     if (pal) {
       theme = pal.dataset.palette;
       localStorage.setItem('elektro_theme', theme);
-      render();
+      render({ preserveScroll: true, skipAnim: true });
       return;
     }
 
@@ -1310,6 +1739,7 @@
     if (!a) return;
     const act = a.dataset.action, id = a.dataset.id, kind = a.dataset.kind;
 
+    if (act === 'nav-back') { back(); return; }
     if (act === 'open-duck-scanner') { openDuckScanner(); return; }
     if (act === 'reset-duck-chat') {
       duckChatHistory = [];
@@ -1317,19 +1747,34 @@
       renderDuckChatTurns();
       return;
     }
-    if (act === 'type-component' || act === 'type-device' || act === 'type-guide') { catalogType = act.split('-')[1]; category = 'Wszystkie'; render(); return; }
-    if (act === 'stock-items' || act === 'stock-make') { stockMode = act === 'stock-make' ? 'make' : 'items'; render(); return; }
-    if (act === 'community-forum' || act === 'community-chat') { communityMode = act.split('-')[1]; render(); return; }
-    if (act === 'market-list' || act === 'market-map') { marketMode = act.split('-')[1]; render(); return; }
-    if (act === 'add-listing' || act === 'add-component' || act === 'add-thread') { formKind = act.slice(4); editTarget = null; go('form'); return; }
+    if (act === 'type-component' || act === 'type-device' || act === 'type-guide') {
+      navigate('catalog', { sub: { catalogType: act.split('-')[1], category: 'Wszystkie' } });
+      return;
+    }
+    if (act === 'stock-items' || act === 'stock-make') {
+      navigate('stock', { sub: { stockMode: act === 'stock-make' ? 'make' : 'items' } });
+      return;
+    }
+    if (act === 'community-forum' || act === 'community-chat') {
+      navigate('community', { sub: { communityMode: act.split('-')[1] } });
+      return;
+    }
+    if (act === 'market-list' || act === 'market-map') {
+      navigate('market', { sub: { marketMode: act.split('-')[1] } });
+      return;
+    }
+    if (act === 'add-listing' || act === 'add-component' || act === 'add-thread') {
+      editTarget = null;
+      navigate('form', { formKind: act.slice(4) });
+      return;
+    }
     if (act === 'listing-from') {
       const obj = kind === 'device' ? findDevice(id) : findComponent(id);
       editTarget = { type: 'sell', title: obj ? (obj.name || `${obj.manufacturer} ${obj.model}`) : '', price: obj?.median_price || '' };
-      formKind = 'listing';
-      go('form');
+      navigate('form', { formKind: 'listing' });
       return;
     }
-    if (act === 'start') { go('settings'); return; }
+    if (act === 'start') { navigate('settings'); return; }
     if (act === 'choose-user') {
       user = id;
       localStorage.setItem('elektro_user', user);
@@ -1370,13 +1815,13 @@
           if (res?.items) {
             if (catalogType === 'device') devices = res.items;
             else components = res.items;
-            render();
+            render({ preserveScroll: true, skipAnim: true });
             const inp2 = $('catalog-search');
             if (inp2) { inp2.focus(); inp2.setSelectionRange(pos, pos); }
           }
         }, 220);
       } else {
-        render();
+        render({ preserveScroll: true, skipAnim: true });
         const inp = $('catalog-search');
         if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
       }
@@ -1384,8 +1829,8 @@
   });
 
   document.addEventListener('change', e => {
-    if (e.target.id === 'category-filter') { category = e.target.value; render(); }
-    if (e.target.id === 'verified-filter') { verifiedOnly = e.target.checked; render(); }
+    if (e.target.id === 'category-filter') { category = e.target.value; render({ preserveScroll: true, skipAnim: true }); }
+    if (e.target.id === 'verified-filter') { verifiedOnly = e.target.checked; render({ preserveScroll: true, skipAnim: true }); }
   });
 
   document.addEventListener('submit', async e => {
@@ -1467,9 +1912,15 @@
     }
   });
 
-  // Start natychmiastowy + cicha synchronizacja z backendem w tle
+  // Start natychmiastowy z przywróceniem trasy z URL (#/...) + cicha synchronizacja z backendem w tle
   setAppMode(appMode);
-  render();
+  const initialRoute = parseHashRoute(location.hash);
+  navigate(initialRoute.view, {
+    id: initialRoute.id,
+    formKind: initialRoute.formKind,
+    sub: initialRoute.sub,
+    replace: true,
+  });
   syncFromBackend(false);
 
   window.addEventListener('load', () => {
