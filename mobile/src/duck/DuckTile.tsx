@@ -1,21 +1,34 @@
 /**
- * Kafelek „AI Kaczka” z Home (`.duck-tile` z projektu). Zamiast emoji z projektu kaczka
- * ze sprite'ów wersji webowej; w etapie 6 dochodzi animacja.
+ * Kafelek „AI Kaczka” z Home (`.duck-tile` z projektu). Zamiast emoji animowana kaczka:
+ * spokojny oddech, co kilka sekund kłapnięcie dziobem albo krok w miejscu.
+ * Animacja działa tylko, gdy Home jest widoczny i system nie ogranicza ruchu.
  */
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, StyleSheet } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet } from 'react-native';
+import Animated, { useSharedValue } from 'react-native-reanimated';
 
 import { useT } from '@/i18n/useT';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
-const DUCK_IDLE = require('../../assets/duck/idle_closed.png');
+import { useBreathStyle, useFrameLoop, useMotionAllowed } from './animation';
+import { DuckSprite } from './DuckSprite';
+import { poseIndex, TILE_FRAMES, tileLoopSteps } from './frames';
 
 type Props = { onPress: () => void };
+
+const IDLE = poseIndex(TILE_FRAMES, 'idle_closed');
 
 export function DuckTile({ onPress }: Props) {
   const { colors } = useAppTheme();
   const t = useT();
+  const active = useMotionAllowed();
+  const frame = useSharedValue(IDLE);
+  const steps = useMemo(() => tileLoopSteps(), []);
+  useFrameLoop(frame, steps, active, IDLE);
+  const breath = useBreathStyle(active);
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -29,7 +42,9 @@ export function DuckTile({ onPress }: Props) {
         end={{ x: 1, y: 1 }}
         style={[styles.tile, { borderColor: colors.accent }]}
       >
-        <Image source={DUCK_IDLE} style={styles.duck} resizeMode="contain" accessibilityIgnoresInvertColors />
+        <Animated.View style={breath}>
+          <DuckSprite frames={TILE_FRAMES} frame={frame} size={150} />
+        </Animated.View>
         <AppText bold color={colors.accent} style={styles.title}>
           AI Kaczka
         </AppText>
@@ -51,7 +66,6 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 24,
   },
-  duck: { width: 150, height: 150 },
   title: { fontSize: 19 },
   subtitle: { fontSize: 11, textAlign: 'center' },
 });

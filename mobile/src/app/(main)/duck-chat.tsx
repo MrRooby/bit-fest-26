@@ -1,5 +1,6 @@
-import { StagePlaceholder } from '@/ui/StagePlaceholder';
+/** Czat z AI Kaczką (z kafelka na Home). */
+import { DuckChatView } from '@/features/assistant/DuckChatView';
 
 export default function DuckChatScreen() {
-  return <StagePlaceholder title="AI Kaczka" description="Kwa! Porozmawiajmy o elektronice." stage={6} requiresServer />;
+  return <DuckChatView />;
 }
