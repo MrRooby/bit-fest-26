@@ -813,3 +813,19 @@ a.mini { text-decoration: none; }
 .modal h2 { margin: 0; font-size: 28px; }
 .modal .actions.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .modal .actions .btn { justify-content: center; padding: 14px; }
+
+/* ---------- edytor instrukcji ---------- */
+.instr-form { display: flex; flex-direction: column; gap: 22px; padding: 26px 28px; border: 1px solid var(--line); background: var(--panel); }
+.instr-form.invalid { border-color: var(--red); }
+.md-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.md-edit textarea { font-size: 15px !important; line-height: 1.6; min-height: 460px; }
+.md-edit .md { min-height: 460px; margin: 0; }
+.parts-edit { display: flex; flex-direction: column; border: 1px solid var(--line); }
+.part-edit { display: grid; grid-template-columns: 200px 1fr auto auto; gap: 16px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg2); }
+.part-edit:first-child { border-top: 0; }
+.part-edit .pn { font-size: 17px; font-weight: 700; color: var(--mustard); }
+.part-edit .nm { color: var(--muted); }
+.stepper.small button { width: 36px; font-size: 20px; }
+.stepper.small b { min-width: 48px; font-size: 18px; }
+.form-foot { display: flex; justify-content: flex-end; gap: 10px; }
+.form-foot .btn { min-width: 200px; justify-content: center; }

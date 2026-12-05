@@ -53,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null };
 
   // ---------- pomocnicze ----------
 
@@ -228,7 +228,7 @@
       .sort((a, b) => b.p.got / b.p.need - a.p.got / a.p.need);
     const rest = list.filter((i) => progress(i).got === 0);
     return `<div class="page">
-      <div class="page-head"><h1>Crafting</h1>${searchBar('szukaj projektu albo części', false)}</div>
+      <div class="page-head"><h1>Crafting</h1>${searchBar('szukaj projektu albo części', false)}<span class="grow"></span><a class="btn" href="#/nowa-instrukcja">${icon('plus')} Dodaj instrukcję</a></div>
       <section class="feature">
         <div class="art"><span class="tag sell badge-month">${icon('star')} craft miesiąca</span><span class="glyphs">${icon('chip')}</span></div>
         <div class="info"><span class="kicker">Craft of the month</span><h2>${esc(month.title)}</h2>
@@ -591,7 +591,7 @@
           <span class="kicker">${i.id === D.craftOfMonth ? `${icon('star')} craft miesiąca` : 'instrukcja'}</span>
           <h1>${esc(i.title)}</h1>
           ${userCard(i.author, `dodano ${dateLabel(x.created)}`)}
-          <div class="actions">${mine ? `<button class="btn">Edytuj</button>` : ''}<button class="btn ${mine ? 'ghost' : ''}">${icon('arrow')} Pobierz offline</button></div>
+          <div class="actions">${mine ? `<a class="btn" href="#/nowa-instrukcja/${i.id}">${icon('pencil')} Edytuj</a>` : ''}<button class="btn ${mine ? 'ghost' : ''}">${icon('arrow')} Pobierz offline</button></div>
         </div>
         <div class="i-progress ${p.got === p.need ? 'full' : ''}">
           <span class="label">z Twojego inventory</span>
@@ -904,6 +904,42 @@
     </form></div>`;
   }
 
+  // ---------- dodawanie i edycja instrukcji ----------
+
+  function instrDraft(id) {
+    const i = id && D.instructions.find((x) => x.id === Number(id));
+    if (i) return { from: id, title: i.title, body: CT.instructions[i.id].body, parts: i.parts.map((pn) => ({ pn, qty: CT.instructions[i.id].qty[pn] || 1 })) };
+    return { from: '', title: '', body: '## Co potrzebujesz\n- \n\n## Kroki\n1. ', parts: [] };
+  }
+  function instructionFormView(id) {
+    id = id || '';
+    if (!state.idraft || state.idraft.from !== id) state.idraft = instrDraft(id);
+    const d = state.idraft;
+    const comps = Object.values(DT.components).sort((a, b) => a.pn.localeCompare(b.pn));
+    const parts = d.parts
+      .map((p, k) => `<div class="part-edit"><span class="pn">${esc(p.pn)}</span><span class="nm">${esc((DT.components[p.pn] || {}).name || '')}</span>
+        <div class="stepper small"><button type="button" data-ipart-qty="${k}:-1">−</button><b>${p.qty}</b><button type="button" data-ipart-qty="${k}:1">+</button></div>
+        <button type="button" class="mini" data-ipart-del="${k}">usuń</button></div>`)
+      .join('');
+    return `<div class="page detail">
+      ${crumbs([['Crafting', '#/crafting'], [id ? 'Edycja instrukcji' : 'Nowa instrukcja', null]])}
+      <div class="page-head"><h1>${id ? 'Edytuj instrukcję' : 'Nowa instrukcja'}</h1></div>
+      <form class="instr-form">
+        <div class="field"><span class="label">Tytuł</span><input data-idraft="title" value="${esc(d.title)}" placeholder="np. Migacz LED na NE555" autocomplete="off"></div>
+        <div class="field"><span class="label">Potrzebne części</span>
+          ${parts ? `<div class="parts-edit">${parts}</div>` : ''}
+          <div class="fault-form"><select id="ipart" aria-label="Komponent"><option value="">dodaj komponent z katalogu…</option>${comps.map((c) => `<option value="${esc(c.pn)}">${esc(c.pn)} · ${esc(c.name)}</option>`).join('')}</select>
+            <button type="button" class="btn ghost" data-ipart-add="1">${icon('plus')} Dodaj</button></div></div>
+        <div class="md-edit">
+          <div class="field"><span class="label">Treść · Markdown</span><textarea data-idraft="body" rows="18" spellcheck="false">${esc(d.body)}</textarea></div>
+          <div class="field"><span class="label">Podgląd</span><article class="md" id="md-preview">${markdown(d.body)}</article></div>
+        </div>
+        <div class="field"><span class="label">Zdjęcia</span>
+          <label class="drop">${icon('image')}<span><b>Przeciągnij zdjęcia</b> albo kliknij, żeby wybrać</span><input type="file" accept="image/*" multiple hidden></label></div>
+        <div class="form-foot"><a class="btn ghost" href="${id ? instrHref(id) : '#/crafting'}">Anuluj</a><button class="btn big" type="submit">${icon('check')} ${id ? 'Zapisz zmiany' : 'Opublikuj instrukcję'}</button></div>
+      </form></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -917,9 +953,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting' };
 
   // ---------- render ----------
 
@@ -981,6 +1017,9 @@
       keepScroll();
       return;
     }
+    if (t.dataset.ipartQty) { const [k, dq] = t.dataset.ipartQty.split(':').map(Number); const p = state.idraft.parts[k]; p.qty = Math.max(1, p.qty + dq); keepScroll(); return; }
+    if (t.dataset.ipartDel) { state.idraft.parts.splice(Number(t.dataset.ipartDel), 1); keepScroll(); return; }
+    if (t.dataset.ipartAdd) { const pn = $('#ipart').value; if (pn && !state.idraft.parts.some((p) => p.pn === pn)) { state.idraft.parts.push({ pn, qty: 1 }); keepScroll(); } return; }
     if (t.dataset.dtype) { state.draft.type = t.dataset.dtype; keepScroll(); return; }
     if (t.dataset.useMedian) { state.draft.price = t.dataset.useMedian; keepScroll(); return; }
     if (t.dataset.dfaultDel) { state.draft.faults.splice(Number(t.dataset.dfaultDel), 1); keepScroll(); return; }
@@ -998,6 +1037,10 @@
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
+    if (e.target.dataset.idraft) {
+      state.idraft[e.target.dataset.idraft] = e.target.value;
+      if (e.target.dataset.idraft === 'body') $('#md-preview').innerHTML = markdown(e.target.value);
+    }
     if (e.target.dataset.draft && ['title', 'desc', 'price'].includes(e.target.dataset.draft)) state.draft[e.target.dataset.draft] = e.target.value;
   });
   // Zmiana w panelu wykresu nie przewija okna na górę.
@@ -1046,6 +1089,23 @@
       CT.users[D.me.nick] += 5;
       state.draft = null;
       location.hash = listingHref(id);
+    } else if (f.matches('.instr-form')) {
+      e.preventDefault();
+      const d = state.idraft;
+      if (!d.title.trim() || !d.body.trim()) { f.classList.add('invalid'); return; }
+      const qty = Object.fromEntries(d.parts.map((p) => [p.pn, p.qty]));
+      let id = Number(d.from);
+      if (id) {
+        Object.assign(D.instructions.find((x) => x.id === id), { title: d.title.trim(), parts: d.parts.map((p) => p.pn) });
+        Object.assign(CT.instructions[id], { body: d.body, qty });
+      } else {
+        id = Math.max(...D.instructions.map((x) => x.id)) + 1;
+        D.instructions.push({ id, title: d.title.trim(), author: D.me.nick, parts: d.parts.map((p) => p.pn) });
+        CT.instructions[id] = { created: new Date().toISOString().slice(0, 10), body: d.body, qty };
+        CT.users[D.me.nick] += 20;
+      }
+      state.idraft = null;
+      location.hash = instrHref(id);
     } else if (f.matches('.sold-form')) {
       e.preventDefault();
       const l = D.listings.find((x) => x.id === Number(f.dataset.listing));
