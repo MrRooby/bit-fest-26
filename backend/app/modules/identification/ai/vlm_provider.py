@@ -1,0 +1,191 @@
+"""Adapter OpenAI-compatible VLM (Ollama, vLLM w Colabie, OpenRouter, Gemini)."""
+
+import asyncio
+import base64
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import httpx
+from pydantic import ValidationError
+
+from app.modules.identification.ai.base import (
+    VLMProviderError,
+    VLMResponseParseError,
+    VLMTimeoutError,
+)
+from app.modules.identification.ai.datasheet import enrich_scan_result_links
+from app.modules.identification.ai.prompts import build_prompts
+from app.modules.identification.config import IdentificationSettings
+from app.modules.identification.schemas import ScanType, VLMScanResult
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
+
+
+def _extract_json_payload(raw_content: str) -> str:
+    """Czyści odpowiedź modelu z tagów <think>, bloków markdown i otaczającego tekstu."""
+    cleaned = _THINK_BLOCK_RE.sub("", raw_content).strip()
+
+    fence_match = _CODE_FENCE_RE.search(cleaned)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return cleaned[start : end + 1]
+    return cleaned
+
+
+def _extract_message_text(response_data: dict[str, Any]) -> str:
+    """Wyciąga treść tekstową pierwszej odpowiedzi modelu ze struktury OpenAI."""
+    try:
+        message = response_data["choices"][0]["message"]
+        content = message["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise VLMResponseParseError("Nieoczekiwana struktura odpowiedzi z API VLM.") from exc
+
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ]
+        joined = "\n".join(p for p in parts if p).strip()
+        if joined:
+            return joined
+
+    raise VLMResponseParseError("Brak treści tekstowej w odpowiedzi modelu VLM.")
+
+
+class OpenAICompatibleVLMProvider:
+    """Klient VLM wykorzystujący wspólny endpoint /v1/chat/completions."""
+
+    def __init__(
+        self,
+        settings: IdentificationSettings,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        self._settings = settings
+        self._http_client = http_client
+        self._semaphore = asyncio.Semaphore(settings.vlm_max_concurrency)
+
+    def _build_payload(
+        self,
+        *,
+        image_b64: str,
+        scan_type: ScanType,
+        include_response_format: bool,
+    ) -> dict[str, Any]:
+        system_prompt, user_prompt = build_prompts(scan_type)
+        payload: dict[str, Any] = {
+            "model": self._settings.vlm_model,
+            "temperature": self._settings.vlm_temperature,
+            "max_tokens": self._settings.vlm_max_tokens,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": user_prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                        },
+                    ],
+                },
+            ],
+        }
+        if include_response_format:
+            payload["response_format"] = {"type": "json_object"}
+        return payload
+
+    async def _post_completion(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        image_b64: str,
+        scan_type: ScanType,
+    ) -> dict[str, Any]:
+        url = f"{self._settings.vlm_base_url.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self._settings.vlm_api_key}",
+            "Content-Type": "application/json",
+        }
+
+        payload = self._build_payload(
+            image_b64=image_b64,
+            scan_type=scan_type,
+            include_response_format=True,
+        )
+        response = await client.post(url, headers=headers, json=payload)
+
+        # Część lokalnych serwerów/modeli odrzuca parametr response_format.
+        if response.status_code in (400, 422) and "response_format" in response.text.lower():
+            fallback_payload = self._build_payload(
+                image_b64=image_b64,
+                scan_type=scan_type,
+                include_response_format=False,
+            )
+            response = await client.post(url, headers=headers, json=fallback_payload)
+
+        if response.status_code >= 400:
+            snippet = response.text[:300].strip()
+            raise VLMProviderError(
+                f"Serwer VLM zwrócił błąd HTTP {response.status_code}: {snippet}"
+            )
+
+        try:
+            data = response.json()
+        except json.JSONDecodeError as exc:
+            raise VLMResponseParseError("Odpowiedź HTTP z serwera VLM nie jest poprawnym JSON.") from exc
+
+        if not isinstance(data, dict):
+            raise VLMResponseParseError("Odpowiedź HTTP z serwera VLM musi być obiektem JSON.")
+        return data
+
+    async def analyze_image(self, image_path: Path, scan_type: ScanType) -> VLMScanResult:
+        """Wysyła przygotowany obraz JPEG do VLM i zwraca zwalidowany wynik z linkami."""
+        image_bytes = image_path.read_bytes()
+        image_b64 = base64.b64encode(image_bytes).decode("ascii")
+
+        async with self._semaphore:
+            try:
+                if self._http_client is not None:
+                    raw_response = await self._post_completion(
+                        self._http_client,
+                        image_b64=image_b64,
+                        scan_type=scan_type,
+                    )
+                else:
+                    async with httpx.AsyncClient(
+                        timeout=self._settings.vlm_timeout_seconds
+                    ) as client:
+                        raw_response = await self._post_completion(
+                            client,
+                            image_b64=image_b64,
+                            scan_type=scan_type,
+                        )
+            except httpx.TimeoutException as exc:
+                raise VLMTimeoutError(
+                    f"Przekroczono czas oczekiwania ({self._settings.vlm_timeout_seconds} s) na VLM."
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise VLMProviderError(f"Błąd połączenia z serwerem VLM: {exc}") from exc
+
+        content = _extract_message_text(raw_response)
+        json_payload = _extract_json_payload(content)
+
+        try:
+            parsed = VLMScanResult.model_validate_json(json_payload)
+        except ValidationError as exc:
+            raise VLMResponseParseError(
+                f"Model VLM zwrócił JSON niezgodny ze schematem: {exc}"
+            ) from exc
+
+        return enrich_scan_result_links(parsed)
+

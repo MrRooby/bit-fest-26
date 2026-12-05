@@ -1,0 +1,2 @@
+"""Warstwa AI modułu identyfikacji."""
+
