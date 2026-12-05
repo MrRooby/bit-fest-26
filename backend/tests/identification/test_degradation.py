@@ -100,7 +100,7 @@ def test_degradation_uses_fallback_when_primary_ollama_unreachable() -> None:
                 "summary": "Zasilacz z układu zapasowego.",
                 "detections": [
                     {
-                        "category": "regulator napięcia",
+                        "category": "zasilanie",
                         "name": "Stabilizator 5V",
                         "part_number": "LM7805",
                         "function_description": "Stabilizuje napięcie.",

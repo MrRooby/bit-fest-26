@@ -34,7 +34,7 @@ NE555 = ComponentInfo(
     category="układ scalony",
     description="Popularny układ czasowy.",
     manufacturer_doc_url="https://www.ti.com/lit/ds/symlink/ne555.pdf",
-    is_verified=True,
+    trust_points=120,
 )
 LM7805 = ComponentInfo(
     id=2,
@@ -169,10 +169,10 @@ def test_context_text_and_sources() -> None:
 
     assert text is not None
     assert "[Komponent #1] NE555 — Timer" in text
-    assert "zweryfikowane przez społeczność" in text
+    assert "ranga zaufania: Zweryfikowane" in text
     assert "https://www.ti.com/lit/ds/symlink/ne555.pdf" in text
     assert "[Urządzenie #10] Chieftec GPA-500S" in text
-    assert "jeszcze niezweryfikowane" in text
+    assert "ranga zaufania: Nowe" in text
     assert "LM7805 (#2) x2" in text
     assert "[Instrukcja #100] Zasilacz warsztatowy 5V" in text
 

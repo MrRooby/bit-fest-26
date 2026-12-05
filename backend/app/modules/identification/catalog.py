@@ -22,7 +22,7 @@ class KnownDeviceComponent(BaseModel):
     manufacturer: str | None = None
     category: str | None = None
     quantity: int = Field(default=1, ge=1)
-    is_verified: bool = False
+    trust_points: int = Field(default=0, ge=0)
 
 
 class ComponentMatch(BaseModel):
@@ -35,8 +35,7 @@ class ComponentMatch(BaseModel):
     category: str | None = None
     manufacturer_doc_url: str | None = None
     alldatasheet_url: str | None = None
-    is_verified: bool = False
-    vote_count: int = 0
+    trust_points: int = Field(default=0, ge=0)
 
 
 class DeviceMatch(BaseModel):
@@ -47,8 +46,7 @@ class DeviceMatch(BaseModel):
     model: str
     category: str | None = None
     manufacturer_doc_url: str | None = None
-    is_verified: bool = False
-    vote_count: int = 0
+    trust_points: int = Field(default=0, ge=0)
     known_components: list[KnownDeviceComponent] = Field(default_factory=list)
 
 
@@ -82,9 +80,9 @@ class NullCatalogLookup:
         return None
 
 
-def _rank_key(item: ComponentMatch | DeviceMatch) -> tuple[bool, int, int]:
-    # Sortowanie malejące wg is_verified, następnie vote_count, przy remisie niższe id.
-    return (item.is_verified, item.vote_count, -item.id)
+def _rank_key(item: ComponentMatch | DeviceMatch) -> tuple[int, int]:
+    # Sortowanie malejące wg trust_points, przy remisie niższe id.
+    return (item.trust_points, -item.id)
 
 
 class InMemoryCatalogLookup:

@@ -21,36 +21,33 @@ async def test_in_memory_find_component_picks_best_single_record_and_prefers_man
             ComponentMatch(
                 id=1,
                 part_number="LM7805",
-                name="Stabilizator 5V (niezweryfikowany)",
+                name="Stabilizator 5V (nowy)",
                 manufacturer="ST",
-                is_verified=False,
-                vote_count=20,
+                trust_points=20,
             ),
             ComponentMatch(
                 id=2,
                 part_number="LM7805",
                 name="Stabilizator 5V TI",
                 manufacturer="Texas Instruments",
-                is_verified=True,
-                vote_count=3,
+                trust_points=105,
             ),
             ComponentMatch(
                 id=3,
                 part_number="LM7805",
                 name="Stabilizator 5V ST (zweryfikowany)",
                 manufacturer="ST",
-                is_verified=True,
-                vote_count=10,
+                trust_points=120,
             ),
         ]
     )
 
-    # Gdy producent jest znany i istnieje w bazie — wygrywa jego rekord.
+    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg trust_points DESC.
     match_ti = await catalog.find_component(" lm7805 ", " texas instruments ")
     assert match_ti is not None
     assert match_ti.id == 2
 
-    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg (is_verified DESC, vote_count DESC).
+    # Gdy producent nie pasuje do żadnego rekordu — fallback po part_number wg trust_points DESC.
     match_fallback = await catalog.find_component("lm7805", "OnSemi")
     assert match_fallback is not None
     assert match_fallback.id == 3
@@ -69,7 +66,7 @@ async def test_in_memory_find_device_matches_direct_and_trade_names() -> None:
             manufacturer="Qualcomm Atheros",
             category="układ scalony",
             quantity=1,
-            is_verified=True,
+            trust_points=100,
         )
     ]
     router_dev = DeviceMatch(
@@ -77,8 +74,7 @@ async def test_in_memory_find_device_matches_direct_and_trade_names() -> None:
         manufacturer="TP-Link",
         model="TL-WR740N",
         category="router",
-        is_verified=True,
-        vote_count=7,
+        trust_points=120,
         known_components=known,
     )
     catalog = InMemoryCatalogLookup(

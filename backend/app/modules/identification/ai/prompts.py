@@ -4,12 +4,17 @@ from app.modules.identification.schemas import ScanType
 
 PROMPT_VERSION = "v5"
 
-# Przykładowe kategorie. Docelowa lista wartości `components.category` jest do ustalenia
-# z zespołem (plan_implementacji_ai.md, sekcja 12).
+# Wspólny słownik kategorii z `DB.md` (używany przez seedy, importer, VLM i LLM).
 CATEGORY_HINTS = (
-    "układ scalony",
     "mikrokontroler",
-    "regulator napięcia",
+    "procesor",
+    "pamięć",
+    "wzmacniacz",
+    "zasilanie",
+    "interfejs",
+    "audio",
+    "moduł radiowy",
+    "układ scalony",
     "tranzystor",
     "dioda",
     "kondensator",
@@ -17,9 +22,9 @@ CATEGORY_HINTS = (
     "cewka",
     "transformator",
     "przekaźnik",
-    "złącze",
     "czujnik",
     "wyświetlacz",
+    "złącze",
     "silnik",
     "moduł",
 )

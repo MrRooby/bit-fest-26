@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, Field
 
+from app.core.trust import TRUST_RANK_LABELS, trust_rank
 from app.modules.assistant.ai.base import LLMProvider
 from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
 from app.modules.assistant.ai.prompts import build_messages, trim_history
@@ -257,8 +258,8 @@ def _truncate(text: str | None, limit: int = MAX_DESCRIPTION_CHARS) -> str | Non
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _verified_label(is_verified: bool) -> str:
-    return "zweryfikowane przez społeczność" if is_verified else "jeszcze niezweryfikowane"
+def _trust_label(trust_points: int) -> str:
+    return f"ranga zaufania: {TRUST_RANK_LABELS[trust_rank(trust_points)]}"
 
 
 def _component_title(c: ComponentInfo) -> str:
@@ -290,7 +291,7 @@ class KnowledgeContext(BaseModel):
             meta = [
                 f"producent: {_single_line(c.manufacturer)}" if _single_line(c.manufacturer) else None,
                 f"kategoria: {_single_line(c.category)}" if _single_line(c.category) else None,
-                _verified_label(c.is_verified),
+                _trust_label(c.trust_points),
             ]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(c.description):
@@ -317,7 +318,7 @@ class KnowledgeContext(BaseModel):
             meta = [
                 f"nazwy handlowe: {trade_names}" if trade_names else None,
                 f"kategoria: {_single_line(d.category)}" if _single_line(d.category) else None,
-                _verified_label(d.is_verified),
+                _trust_label(d.trust_points),
             ]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(d.description):

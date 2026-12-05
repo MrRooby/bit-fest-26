@@ -62,7 +62,7 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 ### Zasada opcjonalności i degradacji
 - Domyślnie `IDENTIFICATION_ENABLED=false` — community serwer bez GPU i klucza API uruchamia się normalnie; pozostałe endpointy działają bez zmian, a `/api/identification/identify` zwraca `503 ai_disabled`.
 - Brak uruchomionej Ollamy przy `IDENTIFICATION_ENABLED=true` **nie** blokuje startu backendu ani `/health` (zależność w `docker-compose.yml` dotyczy tylko `db`).
-- Obecnie endpointy `/api/identification/*` nie wymagają tokenu JWT (brak zależności auth); endpoint `/api/identification/identify` jest chroniony wbudowanym limiterem zapytań per IP (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`, domyślnie `30`/min, `0` wyłącza limiter). Ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
+- Obecnie endpointy `/api/identification/*` nie wymagają logowania (brak zależności `CurrentUser` / nagłówka `X-User` z `app.core.deps`); endpoint `/api/identification/identify` jest chroniony wbudowanym limiterem zapytań per IP (`IDENTIFICATION_RATE_LIMIT_PER_MINUTE`, domyślnie `30`/min, `0` wyłącza limiter). Ewentualne podpięcie auth można dodać przez `dependencies=[Depends(...)]` przy `include_router`.
 
 ---
 
@@ -70,14 +70,14 @@ async def validation_handler(request: Request, exc: RequestValidationError):
 
 - **Brak nowych tabel i brak migracji:** zgodnie z `DB.md` (*„Asystent AI: na razie bez tabel”*), moduł VLM **nie** tworzy żadnych tabel i **nie** wykonuje zapisów (`INSERT`/`UPDATE`/`DELETE`).
 - **Wyłącznie odczyt z istniejących tabel (`DB.md`):**
-  - `components` (`id`, `part_number`, `name`, `manufacturer`, `category`, `manufacturer_doc_url`, `alldatasheet_url`, `is_verified`, `vote_count`, `deleted_at`) — wymagany indeks `(part_number, manufacturer)`.
-  - `devices` (`id`, `manufacturer`, `model`, `category`, `manufacturer_doc_url`, `is_verified`, `vote_count`, `deleted_at`) — wymagany indeks `UNIQUE (manufacturer, model)`.
+  - `components` (`id`, `part_number`, `name`, `manufacturer`, `category`, `manufacturer_doc_url`, `alldatasheet_url`, `trust_points`, `deleted_at`) — wymagany indeks `(part_number, manufacturer)`.
+  - `devices` (`id`, `manufacturer`, `model`, `category`, `manufacturer_doc_url`, `trust_points`, `deleted_at`) — wymagany indeks `UNIQUE (manufacturer, model)`.
   - `device_trade_names` (`device_id`, `trade_name`, `deleted_at`) — wymagany indeks `(trade_name)`.
   - `device_components` (`device_id`, `component_id`, `quantity`, `deleted_at`).
 - **Wymagania techniczne SQL:**
   - Silnik InnoDB, kodowanie `utf8mb4` i kolacja case-insensitive (np. `utf8mb4_unicode_ci`).
   - Każde zapytanie filtruje `WHERE deleted_at IS NULL`.
-  - Dopasowanie komponentów zwraca **1 najlepszy rekord** (`ORDER BY is_verified DESC, vote_count DESC, id ASC LIMIT 1`).
+  - Dopasowanie komponentów zwraca **1 najlepszy rekord** (`ORDER BY trust_points DESC, id ASC LIMIT 1`).
 - **Podłączenie puli:** przez `DATABASE_URL` (`mysql://`, `mariadb://` lub `mysql+aiomysql://`) w `.env` albo przez przekazanie istniejącej puli `aiomysql.Pool` do `MariaDBCatalogLookup(pool=app_pool)`.
 - **Awaria bazy:** w razie wyjątku połączenia/SQL podczas wyszukiwania w katalogu `IdentificationService` loguje ostrzeżenie i zwraca wynik VLM + deterministyczne linki AllDatasheet/SMD bez dopasowań z DB (`matched_component_id: null`), zamiast zwracać `500`.
 
