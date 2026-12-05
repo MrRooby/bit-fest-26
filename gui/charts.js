@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  // Kolory typów ogłoszeń: zwalidowane (dataviz validate_palette.js, tryb ciemny, tło #181825, wszystkie pary).
+  // Kolory typów ogłoszeń: zwalidowane (dataviz validate_palette.js, tryb ciemny, tło #1b1b1b, wszystkie pary).
   const TYPES = [
     { key: 'give', label: 'oddam', color: '#27a88f' },
     { key: 'sell', label: 'sprzedam', color: '#e0702a' },

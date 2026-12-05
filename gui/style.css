@@ -5,25 +5,25 @@
 @font-face { font-family: 'Symbols Nerd Font'; src: url('fonts/SymbolsNerdFont-Regular.ttf') format('truetype'); font-display: block; }
 
 :root {
-  /* Paleta Nostromo z dotfiles (waybar/themes/nostromo.css, kitty/nostromo.conf). */
-  --crust: #11111b;
-  --mantle: #181825;
-  --base: #1e1e2e;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --surface2: #585b70;
+  /* Akcenty z palety Nostromo (dotfiles); tła neutralnie szare, bez fioletowego odcienia. */
+  --crust: #141414;
+  --mantle: #1b1b1b;
+  --base: #222222;
+  --surface0: #343434;
+  --surface1: #484848;
+  --surface2: #5e5e5e;
 
   --bg: var(--crust);           /* tło aplikacji */
   --bg2: var(--mantle);         /* elementy statyczne: nagłówek, menu */
-  --content: var(--base);       /* okno z treścią (fioletowe na szkicu) */
+  --content: var(--base);       /* okno z treścią */
   --panel: var(--mantle);       /* karty w treści */
-  --panel2: #232336;
+  --panel2: #292929;
   --line: var(--surface0);
   --line2: var(--surface1);
 
   --text: #d8cab8;              /* dirty-fg */
   --muted: #9b9b9b;             /* dirty-dim */
-  --dim: #6c7086;               /* overlay0 */
+  --dim: #737373;
 
   --accent: #CE6B29;            /* dirty-orange: elementy statyczne, akcje */
   --accent-hi: #e07b3a;
@@ -167,7 +167,7 @@ a { color: inherit; }
 .duck .hud b { color: var(--accent); letter-spacing: 0.16em; font-size: 15px; text-transform: uppercase; }
 .duck .hud .live { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green); letter-spacing: 0.12em; text-transform: uppercase; }
 .duck .hud .live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
-.duck .say { position: absolute; left: 14px; right: 14px; bottom: 12px; padding: 7px 10px; border: 1px solid var(--line2); background: rgba(17,17,27,0.85); font-size: 14px; color: var(--muted); }
+.duck .say { position: absolute; left: 14px; right: 14px; bottom: 12px; padding: 7px 10px; border: 1px solid var(--line2); background: rgba(20,20,20,0.85); font-size: 14px; color: var(--muted); }
 .duck:hover .say, .duck.on .say { color: var(--text); border-color: var(--accent-line); }
 .duck::after { content: ''; position: absolute; inset: 0; border: 1px solid transparent; pointer-events: none; }
 .duck:hover::after, .duck.on::after { border-color: var(--accent-line); }
@@ -256,13 +256,13 @@ a { color: inherit; }
 .slide img { width: 100%; height: 100%; object-fit: cover; }
 .slide::after {
   content: ''; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(17,17,27,0.88) 0%, rgba(17,17,27,0.55) 38%, rgba(17,17,27,0) 70%), linear-gradient(0deg, rgba(17,17,27,0.6) 0%, rgba(17,17,27,0) 35%);
+  background: linear-gradient(90deg, rgba(20,20,20,0.88) 0%, rgba(20,20,20,0.55) 38%, rgba(20,20,20,0) 70%), linear-gradient(0deg, rgba(20,20,20,0.6) 0%, rgba(20,20,20,0) 35%);
 }
 .slide .copy { position: absolute; z-index: 3; left: 64px; bottom: 74px; max-width: 560px; }
 .slide h2 { margin: 12px 0 18px; font-size: 50px; line-height: 1.12; letter-spacing: -0.01em; }
 .slide .big { display: flex; align-items: baseline; gap: 14px; }
 .slide .big b { font-size: 58px; color: var(--accent-hi); }
-.slide .credit { position: absolute; z-index: 3; right: 0; bottom: 0; padding: 5px 10px; font-size: 12px; color: var(--muted); background: rgba(17,17,27,0.82); }
+.slide .credit { position: absolute; z-index: 3; right: 0; bottom: 0; padding: 5px 10px; font-size: 12px; color: var(--muted); background: rgba(20,20,20,0.82); }
 
 .netgrid { position: absolute; inset: 0; z-index: 3; padding: 64px; display: flex; flex-direction: column; justify-content: flex-end; }
 .netgrid .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 26px; }
@@ -275,7 +275,7 @@ a { color: inherit; }
 .hero .arrow {
   position: absolute; z-index: 4; top: 50%; transform: translateY(-50%);
   width: 44px; height: 44px; display: grid; place-items: center;
-  background: rgba(17,17,27,0.6); border: 1px solid var(--line2); color: var(--text); font-size: 28px;
+  background: rgba(20,20,20,0.6); border: 1px solid var(--line2); color: var(--text); font-size: 28px;
 }
 .hero .arrow:hover { color: var(--violet); border-color: var(--violet-line); }
 .hero .prev { left: 14px; }
@@ -441,7 +441,7 @@ a { color: inherit; }
 .d-photo { margin: 0; position: relative; min-height: 420px; border-right: 1px solid var(--line); background: var(--crust); }
 .d-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .d-photo .empty-photo { position: absolute; inset: 0; font-size: 110px; }
-.d-photo figcaption { position: absolute; right: 0; bottom: 0; padding: 6px 12px; font-size: 13px; color: var(--muted); background: rgba(17,17,27,0.85); }
+.d-photo figcaption { position: absolute; right: 0; bottom: 0; padding: 6px 12px; font-size: 13px; color: var(--muted); background: rgba(20,20,20,0.85); }
 
 .chip-art { display: grid; place-items: center; align-content: center; gap: 18px; overflow: hidden;
   background:
@@ -624,7 +624,7 @@ a.btn { text-decoration: none; justify-content: center; }
 .mini-map .tiles-layer img { position: absolute; width: 256px; height: 256px; }
 .mini-map .pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -92%); font-size: 46px; line-height: 1; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.7)); }
 .mini-map .pin.sell { color: #e0702a; } .mini-map .pin.give { color: #27a88f; } .mini-map .pin.seek { color: #4a90e2; } .mini-map .pin.trade { color: #c75fc0; }
-.mini-map .osm { position: absolute; right: 0; bottom: 0; padding: 3px 8px; font-size: 12px; color: var(--muted); background: rgba(17,17,27,0.85); text-decoration: none; }
+.mini-map .osm { position: absolute; right: 0; bottom: 0; padding: 3px 8px; font-size: 12px; color: var(--muted); background: rgba(20,20,20,0.85); text-decoration: none; }
 
 /* ---------- okno instrukcji ---------- */
 .i-hero { display: grid; grid-template-columns: minmax(0, 1fr) 380px; border: 1px solid var(--violet-line); background: var(--panel); margin-bottom: 22px; }
