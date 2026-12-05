@@ -12,6 +12,8 @@
     left: 'f0141', right: 'f0142', bell: 'f009a', cog: 'f0493', chip: 'f061a', device: 'f0322',
     user: 'f0004', eye: 'f0208', plus: 'f0415', send: 'f048a', close: 'f0156', tag: 'f04f9',
     star: 'f04ce', check: 'f012c', arrow: 'f0054', recycle: 'f044c', message: 'f0369', home: 'f02dc',
+    map: 'f034d', gps: 'f01a4', upload: 'f0552', camera: 'f0100', image: 'f087c', download: 'f01da', trash: 'f01b4',
+    scan: 'f1276', pencil: 'f03eb', swap: 'f0019', refresh: 'f0450',
   };
   const icon = (name, cls = '') => `<i class="i ${cls}" aria-hidden="true">&#x${I[name]};</i>`;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null };
 
   // ---------- pomocnicze ----------
 
@@ -88,7 +90,8 @@
     const v = viewOf();
     return `<div class="seg" role="group" aria-label="Widok">
       <button data-view="list" class="${v === 'list' ? 'on' : ''}" title="Lista">${icon('list')}</button>
-      <button data-view="tiles" class="${v === 'tiles' ? 'on' : ''}" title="Kafelki">${icon('grid')}</button></div>`;
+      <button data-view="tiles" class="${v === 'tiles' ? 'on' : ''}" title="Kafelki">${icon('grid')}</button>${route() === 'market' ? `
+      <button data-view="map" class="${v === 'map' ? 'on' : ''}" title="Mapa">${icon('map')}</button>` : ''}</div>`;
   }
   const match = (...fields) => {
     const q = state.q.trim().toLowerCase();
@@ -132,9 +135,9 @@
 
   function market() {
     const items = D.listings
-      .filter((l) => match(l.title, l.item, l.user))
+      .filter((l) => (state.type === 'all' || l.type === state.type) && match(l.title, l.item, l.user))
       .sort((a, b) => km(D.cities[state.where], a.at) - km(D.cities[state.where], b.at));
-    const body =
+    const body = viewOf() === 'map' ? marketMap(items) :
       viewOf() === 'list'
         ? `<div class="rows">${items
             .map(
@@ -160,7 +163,8 @@
       <div class="page-head"><h1>Market</h1>${searchBar('szukaj: nazwa, część, użytkownik')}<span class="grow"></span>${viewToggle()}
         <a class="btn ghost" href="#/rozmowy">${icon('message')} Rozmowy${unreadCount() ? ` <span class="pill">${unreadCount()}</span>` : ''}</a>
         <a class="btn" href="#/wystaw">${icon('plus')} Wystaw</a></div>
-      <div class="chips"><span class="label" style="align-self:center;margin-right:6px">od ${state.where} · ${items.length} ogłoszeń</span></div>
+      <div class="chips">${[['all', 'wszystkie'], ...Object.entries(TYPE_LABEL)].map(([k, v]) => `<button class="chip type-chip ${k} ${state.type === k ? 'on' : ''}" data-type="${k}">${v}</button>`).join('')}
+        <span class="label" style="align-self:center;margin-left:auto">od ${state.where} · ${items.length} ogłoszeń</span></div>
       ${body}</div>`;
   }
 
@@ -449,27 +453,42 @@
   function nearestCity(at) {
     return Object.entries(D.cities).sort((a, b) => km(a[1], at) - km(b[1], at))[0][0];
   }
-  // Mała mapa z kafelków OSM (zoom 13), punkt na środku. Bez biblioteki i bez iframe.
-  function mapFrame(at, type) {
-    const z = 13;
-    const n = 2 ** z;
-    const [lat, lon] = at;
+  // Mapy z kafelków OSM bez biblioteki: rzut Mercatora na piksele kafelków.
+  function project(lat, lon, z) {
+    const n = 2 ** z * 256;
     const r = (lat * Math.PI) / 180;
-    const fx = ((lon + 180) / 360) * n;
-    const fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
-    const tx = Math.floor(fx);
-    const ty = Math.floor(fy);
-    let tiles = '';
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        const left = Math.round((tx + dx - fx) * 256);
-        const top = Math.round((ty + dy - fy) * 256);
-        tiles += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" alt="" style="left:calc(50% + ${left}px);top:calc(50% + ${top}px)">`;
+    return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n];
+  }
+  function tilesAround(center, z, rx, ry) {
+    const [cx, cy] = project(center[0], center[1], z);
+    const tx = Math.floor(cx / 256);
+    const ty = Math.floor(cy / 256);
+    let html = '';
+    for (let dx = -rx; dx <= rx; dx++) {
+      for (let dy = -ry; dy <= ry; dy++) {
+        html += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" alt="" style="left:calc(50% + ${Math.round((tx + dx) * 256 - cx)}px);top:calc(50% + ${Math.round((ty + dy) * 256 - cy)}px)">`;
       }
     }
-    return `<div class="mini-map"><div class="tiles-layer">${tiles}</div>
-      <span class="pin ${type}">${icon('where')}</span>
-      <a class="osm" href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lon}#map=${z}/${lat}/${lon}" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>`;
+    return `<div class="tiles-layer">${html}</div>`;
+  }
+  const osmCredit = (lat, lon, z) => `<a class="osm" href="https://www.openstreetmap.org/#map=${z}/${lat}/${lon}" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>`;
+  function mapFrame(at, type) {
+    return `<div class="mini-map">${tilesAround(at, 13, 2, 1)}<span class="pin ${type}">${icon('where')}</span>${osmCredit(at[0], at[1], 13)}</div>`;
+  }
+  function marketMap(items) {
+    const z = 7;
+    const center = [52.05, 19.3];
+    const [cx, cy] = project(center[0], center[1], z);
+    const pos = (at) => { const [x, y] = project(at[0], at[1], z); return `left:calc(50% + ${Math.round(x - cx)}px);top:calc(50% + ${Math.round(y - cy)}px)`; };
+    const pins = items
+      .map((l) => `<button class="pin ${l.type} ${state.pin === l.id ? 'on' : ''}" data-pin="${l.id}" style="${pos(l.at)}" title="${esc(l.title)}">${icon('where')}</button>`)
+      .join('');
+    const sel = items.find((l) => l.id === state.pin);
+    return `<div class="big-map">${tilesAround(center, z, 4, 3)}
+      <span class="here" style="${pos(D.cities[state.where])}" title="${esc(state.where)}">${icon('gps')}<b>${esc(state.where)}</b></span>
+      ${pins}
+      ${sel ? `<div class="map-card">${listingMini(sel)}<a class="btn wide" href="${listingHref(sel.id)}">Otwórz ogłoszenie ${icon('arrow')}</a></div>` : ''}
+      ${osmCredit(center[0], center[1], z)}</div>`;
   }
 
   function listingView(id) {
@@ -883,6 +902,8 @@
       keepScroll();
       return;
     }
+    if (t.dataset.type) { state.type = t.dataset.type; state.pin = null; render(); return; }
+    if (t.dataset.pin) { state.pin = Number(t.dataset.pin); keepScroll(); return; }
     if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
     if (t.dataset.focus) { const f = $('#' + t.dataset.focus); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.focus({ preventScroll: true }); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }

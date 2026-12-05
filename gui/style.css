@@ -757,3 +757,21 @@ a.mini { text-decoration: none; }
 .dot-new { position: absolute; right: 14px; bottom: 16px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .conv-head .mini-listing { margin-bottom: 12px; }
 .conv-pane .chat-msgs { min-height: 360px; }
+
+/* ---------- mapa ogłoszeń ---------- */
+.type-chip.sell.on { background: #e0702a; border-color: #e0702a; color: var(--crust); }
+.type-chip.give.on { background: #27a88f; border-color: #27a88f; color: var(--crust); }
+.type-chip.seek.on { background: #4a90e2; border-color: #4a90e2; color: var(--crust); }
+.type-chip.trade.on { background: #c75fc0; border-color: #c75fc0; color: var(--crust); }
+.type-chip.sell { color: #e0702a; } .type-chip.give { color: #27a88f; } .type-chip.seek { color: #4a90e2; } .type-chip.trade { color: #c75fc0; }
+.big-map { position: relative; flex: 1; min-height: 760px; overflow: hidden; border: 1px solid var(--line); background: var(--crust); }
+.big-map .tiles-layer, .mini-map .tiles-layer { position: absolute; inset: 0; filter: invert(0.92) hue-rotate(180deg) saturate(0.5) brightness(0.9); }
+.big-map .tiles-layer img { position: absolute; width: 256px; height: 256px; }
+.big-map .pin { position: absolute; transform: translate(-50%, -92%); border: 0; background: none; padding: 0; font-size: 50px; line-height: 1; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.8)); transition: transform 0.1s; }
+.big-map .pin:hover, .big-map .pin.on { transform: translate(-50%, -92%) scale(1.25); z-index: 2; }
+.big-map .pin.sell { color: #e0702a; } .big-map .pin.give { color: #27a88f; } .big-map .pin.seek { color: #4a90e2; } .big-map .pin.trade { color: #c75fc0; }
+.big-map .here { position: absolute; transform: translate(-50%, -16px); display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--violet); font-size: 28px; pointer-events: none; }
+.big-map .here b { font-size: 15px; background: rgba(20,20,20,0.85); padding: 2px 8px; border: 1px solid var(--violet-line); }
+.map-card { position: absolute; left: 20px; bottom: 20px; width: 460px; padding: 14px; background: var(--bg2); border: 1px solid var(--violet-line); box-shadow: 0 10px 30px rgba(0,0,0,0.6); z-index: 3; }
+.map-card .mini-listing { margin-bottom: 10px; }
+.big-map .osm { position: absolute; right: 0; bottom: 0; padding: 3px 8px; font-size: 12px; color: var(--muted); background: rgba(20,20,20,0.85); text-decoration: none; }
