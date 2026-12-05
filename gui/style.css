@@ -428,3 +428,98 @@ a { color: inherit; }
   .row { grid-template-columns: 160px 1fr 180px; }
   .row .ph { width: 160px; height: 120px; }
 }
+
+/* ---------- okna szczegółów: urządzenie i komponent ---------- */
+
+.small { font-size: 14px; }
+.crumbs { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.crumbs a { color: var(--violet); text-decoration: none; }
+.crumbs a:hover { text-decoration: underline; }
+.crumbs .sep { color: var(--dim); }
+
+.d-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); border: 1px solid var(--violet-line); background: var(--panel); margin-bottom: 22px; }
+.d-photo { margin: 0; position: relative; min-height: 420px; border-right: 1px solid var(--line); background: var(--crust); }
+.d-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.d-photo .empty-photo { position: absolute; inset: 0; font-size: 110px; }
+.d-photo figcaption { position: absolute; right: 0; bottom: 0; padding: 6px 12px; font-size: 13px; color: var(--muted); background: rgba(17,17,27,0.85); }
+
+.chip-art { display: grid; place-items: center; align-content: center; gap: 18px; overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(203,166,247,0.18), transparent 60%),
+    linear-gradient(rgba(203,166,247,0.07) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, rgba(203,166,247,0.07) 1px, transparent 1px) 0 0 / 28px 100%,
+    var(--crust); }
+.chip-glyph { font-size: 190px; color: var(--violet); text-shadow: 0 0 50px rgba(203,166,247,0.45); line-height: 1; }
+.chip-pn { font-size: 30px; font-weight: 700; letter-spacing: 0.08em; color: var(--mustard); }
+
+.d-info { padding: 30px 34px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.d-info h1 { margin: 0; font-size: 40px; line-height: 1.1; letter-spacing: -0.01em; }
+.d-info .pn-title { color: var(--mustard); letter-spacing: 0.04em; }
+.d-info .sub { font-size: 20px; color: var(--text); margin-top: -4px; }
+.d-info .maker { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--muted); }
+.d-info .maker .i { color: var(--accent); }
+.d-info .desc { margin: 4px 0; font-size: 17px; line-height: 1.6; color: var(--text); }
+.d-info .meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
+.d-info .meta dt { color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-size: 13px; padding-top: 2px; }
+.d-info .meta dd { margin: 0; }
+.d-info .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.d-info .actions .btn { font-size: 14px; padding: 12px 18px; }
+
+.trust { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 15px; font-weight: 700; border: 1px solid; }
+.trust em { font-style: normal; font-weight: 400; opacity: 0.8; }
+.trust.new { color: var(--mustard); border-color: rgba(212,169,63,0.6); background: rgba(212,169,63,0.10); }
+.trust.mid { color: var(--sky); border-color: rgba(116,199,236,0.55); background: rgba(116,199,236,0.10); }
+.trust.good { color: var(--green-hi); border-color: var(--green); background: rgba(87,174,58,0.14); }
+
+.docs { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.doc { display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-decoration: none; border: 1px solid var(--violet-line); background: var(--violet-soft); }
+.doc .i { font-size: 24px; color: var(--violet); }
+.doc span { flex: 1; display: flex; flex-direction: column; }
+.doc b { font-size: 16px; }
+.doc small { color: var(--muted); font-size: 14px; }
+.doc:hover { background: rgba(203,166,247,0.18); }
+.doc.alt { border-color: var(--line2); background: transparent; }
+.doc.alt .i { color: var(--muted); }
+
+.detail .stats b { font-size: 30px; }
+
+.d-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+.group { margin-bottom: 18px; }
+.group > .label { display: block; margin-bottom: 8px; color: var(--violet); }
+.part-row { display: grid; grid-template-columns: 220px 1fr auto auto; align-items: center; gap: 16px; padding: 13px 16px; border: 1px solid var(--line); border-top: 0; background: var(--panel); text-decoration: none; }
+.group .part-row:nth-child(2) { border-top: 1px solid var(--line); }
+.part-row .pn { font-size: 17px; }
+.part-row .nm { color: var(--text); font-size: 15px; }
+.part-row .qty { font-size: 16px; font-weight: 700; color: var(--accent-hi); }
+.part-row .i { color: var(--dim); }
+.part-row:hover { background: var(--panel2); border-color: var(--violet-line); }
+.part-row:hover .i { color: var(--violet); }
+
+.d-side { position: sticky; top: 0; }
+.mini-listing { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: center; padding: 10px; margin-bottom: 8px; border: 1px solid var(--line); background: var(--panel); text-decoration: none; }
+.mini-listing:hover { border-color: var(--violet-line); }
+.mini-listing .thumb { width: 72px; height: 72px; object-fit: cover; }
+.mini-listing .thumb.empty-photo { font-size: 26px; }
+.mini-listing .t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mini-listing .t .tag { align-self: flex-start; }
+.mini-listing small { color: var(--muted); font-size: 13px; }
+.mini-listing .price { font-size: 17px; }
+.btn.wide { width: 100%; justify-content: center; margin-top: 4px; }
+
+.holders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.holders li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel); }
+.holders .ava { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: var(--teal); border: 1px solid var(--teal); background: rgba(79,154,148,0.12); }
+.holders b { flex: 1; }
+.holders .q { color: var(--accent-hi); font-weight: 700; }
+
+.tiles.small { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.part { text-decoration: none; }
+.part:hover { border-color: var(--violet); }
+.inv .nm a { color: inherit; text-decoration: none; }
+.inv .nm a:hover b { color: var(--violet); }
+
+@media (max-width: 1300px) {
+  .d-hero, .d-cols { grid-template-columns: 1fr; }
+  .d-photo { min-height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .d-side { position: static; }
+}

@@ -58,18 +58,18 @@ window.BIMITY = {
   ],
 
   listings: [
-    { id: 1, type: 'sell', title: 'Fairphone 4 – uszkodzony', price: 450, user: 'samara_morgaan', at: [54.35203, 18.64664], photo: 60, item: 'Fairphone 4' },
-    { id: 4, type: 'give', title: 'Oddam routery TP-Link', price: 0, user: 'mrrooby', at: [50.06465, 19.94498], photo: 64, item: 'TP-Link TL-WR841N v9' },
-    { id: 2, type: 'seek', title: 'Szukam Tube Screamera do naprawy', price: null, user: 'awrness', at: [50.2649, 19.0238], photo: 69, item: 'Ibanez Tube Screamer TS808' },
-    { id: 10, type: 'give', title: 'Oddam moduły TP4056', price: 0, user: 'samara_morgaan', at: [54.347, 18.65], photo: null, item: 'TP4056' },
-    { id: 6, type: 'seek', title: 'Szukam PT2399', price: null, user: 'salaan', at: [52.22968, 21.01223], photo: null, item: 'PT2399' },
-    { id: 7, type: 'trade', title: 'Wymienię RP2040 na ATmega32U4', price: null, user: 'harry', at: [51.10788, 17.03854], photo: null, item: 'RP2040' },
-    { id: 13, type: 'trade', title: 'Wymienię STM32F103 na ESP32', price: null, user: 'arcy_morderca', at: [53.43, 14.55], photo: null, item: 'STM32F103' },
+    { id: 1, device: 14, type: 'sell', title: 'Fairphone 4 – uszkodzony', price: 450, user: 'samara_morgaan', at: [54.35203, 18.64664], photo: 60, item: 'Fairphone 4' },
+    { id: 4, device: 19, type: 'give', title: 'Oddam routery TP-Link', price: 0, user: 'mrrooby', at: [50.06465, 19.94498], photo: 64, item: 'TP-Link TL-WR841N v9' },
+    { id: 2, device: 38, type: 'seek', title: 'Szukam Tube Screamera do naprawy', price: null, user: 'awrness', at: [50.2649, 19.0238], photo: 69, item: 'Ibanez Tube Screamer TS808' },
+    { id: 10, pn: 'TP4056', type: 'give', title: 'Oddam moduły TP4056', price: 0, user: 'samara_morgaan', at: [54.347, 18.65], photo: null, item: 'TP4056' },
+    { id: 6, pn: 'PT2399', type: 'seek', title: 'Szukam PT2399', price: null, user: 'salaan', at: [52.22968, 21.01223], photo: null, item: 'PT2399' },
+    { id: 7, pn: 'RP2040', type: 'trade', title: 'Wymienię RP2040 na ATmega32U4', price: null, user: 'harry', at: [51.10788, 17.03854], photo: null, item: 'RP2040' },
+    { id: 13, pn: 'STM32F103C8T6', type: 'trade', title: 'Wymienię STM32F103 na ESP32', price: null, user: 'arcy_morderca', at: [53.43, 14.55], photo: null, item: 'STM32F103' },
   ],
 
   inventory: [
-    { kind: 'device', name: 'TP-Link TL-WR841N v9', category: 'router', qty: 2, public: true, faults: 0, photo: 64 },
-    { kind: 'device', name: 'PINE64 Pinecil V2', category: 'lutownica', qty: 1, public: true, faults: 0, photo: 52 },
+    { kind: 'device', device: 19, name: 'TP-Link TL-WR841N v9', category: 'router', qty: 2, public: true, faults: 0, photo: 64 },
+    { kind: 'device', device: 4, name: 'PINE64 Pinecil V2', category: 'lutownica', qty: 1, public: true, faults: 0, photo: null },
     { kind: 'component', name: 'NE555', sub: 'Timer 555', category: 'układ scalony', qty: 10, public: true, faults: 0 },
     { kind: 'component', name: 'LM317', sub: 'Regulowany stabilizator napięcia', category: 'zasilanie', qty: 4, public: true, faults: 0 },
     { kind: 'component', name: 'ESP32', sub: 'SoC Wi-Fi + Bluetooth', category: 'moduł radiowy', qty: 3, public: true, faults: 0 },

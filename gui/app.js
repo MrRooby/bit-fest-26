@@ -19,6 +19,22 @@
 
   const TYPE_LABEL = { sell: 'sprzedam', give: 'oddam', seek: 'szukam', trade: 'wymienię' };
 
+  const DT = window.BIMITY_DETAILS;
+  const devHref = (id) => `#/urzadzenie/${id}`;
+  const compHref = (pn) => `#/komponent/${encodeURIComponent(pn)}`;
+  const itemHref = (x) => (x.device ? devHref(x.device) : x.pn && DT.components[x.pn] ? compHref(x.pn) : null);
+  const devIdByPhoto = (photoId) => Object.values(DT.devices).find((d) => d.photo === photoId)?.id;
+  // Rangi zaufania z backendu (core/trust.py).
+  const trust = (p) => (p >= 100 ? ['Zweryfikowane', 'good'] : p >= 50 ? ['Zaufane', 'good'] : p >= 10 ? ['Potwierdzone', 'mid'] : ['Nowe', 'new']);
+  function medianText(m) {
+    const all = m && m.all;
+    return all && all[0] != null ? `${all[0].toLocaleString('pl-PL')} zł` : '—';
+  }
+  function medianNote(m) {
+    const all = m && m.all;
+    return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
+  }
+
   const state = { views: { market: 'list', katalog: 'tiles' }, where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0 };
 
   // ---------- pomocnicze ----------
@@ -106,7 +122,7 @@
       viewOf() === 'list'
         ? `<div class="rows">${items
             .map(
-              (l) => `<a class="row" href="#/market">
+              (l) => `<a class="row" href="${itemHref(l) || '#/market'}">
           ${imgOrEmpty(l.photo, 'ph')}
           <div class="body"><span><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span></span>
             <span class="title">${esc(l.title)}</span>
@@ -117,7 +133,7 @@
             .join('')}</div>`
         : `<div class="tiles">${items
             .map(
-              (l) => `<a class="tile" href="#/market">${imgOrEmpty(l.photo, 'ph')}
+              (l) => `<a class="tile" href="${itemHref(l) || '#/market'}">${imgOrEmpty(l.photo, 'ph')}
           <div class="body"><span><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span></span>
             <span class="title">${esc(l.title)}</span>
             <span class="muted" style="font-size:11px">${icon('user')} ${esc(l.user)}</span>
@@ -138,7 +154,7 @@
       .map(
         (it) => `<tr>
         <td style="width:70px">${imgOrEmpty(it.photo, 'thumb', it.kind === 'device' ? 'device' : 'chip')}</td>
-        <td class="nm"><b>${esc(it.name)}</b><span>${esc(it.sub || it.category)}</span></td>
+        <td class="nm"><a href="${it.device ? devHref(it.device) : compHref(it.name)}"><b>${esc(it.name)}</b></a><span>${esc(it.sub || it.category)}</span></td>
         <td><span class="tag">${it.kind === 'device' ? 'urządzenie' : 'komponent'}</span></td>
         <td class="qty">${it.qty}<span class="muted" style="font-size:11px;font-weight:400"> szt.</span></td>
         <td><span class="vis">${icon('eye')} publiczne</span></td>
@@ -169,7 +185,7 @@
   function partsHtml(instr) {
     const have = owned();
     return `<div class="parts">${instr.parts
-      .map((p) => `<span class="part ${have.has(p) ? 'have' : 'miss'}">${have.has(p) ? icon('check') : icon('chip')} ${esc(p)}</span>`)
+      .map((p) => `<a class="part ${have.has(p) ? 'have' : 'miss'}" href="${compHref(p)}">${have.has(p) ? icon('check') : icon('chip')} ${esc(p)}</a>`)
       .join('')}</div>`;
   }
   function craftCard(instr) {
@@ -217,17 +233,17 @@
     const body = isDev
       ? viewOf() === 'tiles'
         ? `<div class="tiles">${items
-            .map((d) => `<a class="tile" href="#/katalog">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted" style="font-size:11px">${esc(d.category)}</span></div></a>`)
+            .map((d) => `<a class="tile" href="${devHref(devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted" style="font-size:11px">${esc(d.category)}</span></div></a>`)
             .join('')}</div>`
         : `<div class="rows cat-rows">${items
-            .map((d) => `<a class="row" href="#/katalog">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted">${esc(d.category)}</span></div><div class="side"><span class="label">urządzenie</span></div></a>`)
+            .map((d) => `<a class="row" href="${devHref(devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted">${esc(d.category)}</span></div><div class="side"><span class="label">urządzenie</span></div></a>`)
             .join('')}</div>`
       : viewOf() === 'tiles'
         ? `<div class="tiles">${items
-            .map((c) => `<a class="tile" href="#/katalog"><div class="ph empty-photo">${icon('chip')}</div><div class="body"><span class="pn">${esc(c.pn)}</span><span class="title" style="font-weight:400">${esc(c.name)}</span><span class="muted" style="font-size:11px">${esc(c.maker)} · ${esc(c.category)}</span></div></a>`)
+            .map((c) => `<a class="tile" href="${compHref(c.pn)}"><div class="ph empty-photo">${icon('chip')}</div><div class="body"><span class="pn">${esc(c.pn)}</span><span class="title" style="font-weight:400">${esc(c.name)}</span><span class="muted" style="font-size:11px">${esc(c.maker)} · ${esc(c.category)}</span></div></a>`)
             .join('')}</div>`
         : `<div class="rows cat-rows">${items
-            .map((c) => `<a class="row" href="#/katalog"><div class="ph empty-photo">${icon('chip')}</div><div class="body"><span class="pn">${esc(c.pn)}</span><span>${esc(c.name)}</span></div><div class="side"><span class="muted" style="font-size:12px">${esc(c.maker)}</span><span class="tag">${esc(c.category)}</span></div></a>`)
+            .map((c) => `<a class="row" href="${compHref(c.pn)}"><div class="ph empty-photo">${icon('chip')}</div><div class="body"><span class="pn">${esc(c.pn)}</span><span>${esc(c.name)}</span></div><div class="side"><span class="muted" style="font-size:12px">${esc(c.maker)}</span><span class="tag">${esc(c.category)}</span></div></a>`)
             .join('')}</div>`;
     return `<div class="page">
       <div class="page-head"><h1>Katalog</h1>${searchBar(isDev ? 'szukaj urządzenia: producent, model' : 'szukaj części: oznaczenie, nazwa', false)}<span class="grow"></span>
@@ -249,12 +265,145 @@
       <button class="btn">${icon('plus')} Nowy wątek</button></div><div class="rows threads">${rows}</div></div>`;
   }
 
-  const VIEWS = { '': home, market, inventory, crafting, katalog, forum };
+
+  // ---------- okna szczegółów ----------
+
+  function crumbs(parts) {
+    return `<nav class="crumbs">${parts
+      .map(([label, href]) => (href ? `<a href="${href}">${esc(label)}</a>` : `<span>${esc(label)}</span>`))
+      .join(`<span class="sep">/</span>`)}</nav>`;
+  }
+  function trustHtml(points) {
+    const [label, cls] = trust(points);
+    return `<span class="trust ${cls}">${icon('check')} ${label} <em>${points} pkt zaufania</em></span>`;
+  }
+  function docLinks(doc, ads) {
+    const links = [];
+    if (doc) links.push(`<a class="doc" href="${esc(doc)}" target="_blank" rel="noopener noreferrer">${icon('catalog')}<span><b>Dokumentacja producenta</b><small>${esc(new URL(doc).hostname)}</small></span>${icon('arrow')}</a>`);
+    if (ads) links.push(`<a class="doc alt" href="${esc(ads)}" target="_blank" rel="noopener noreferrer">${icon('catalog')}<span><b>AllDatasheet</b><small>podgląd zapasowy</small></span>${icon('arrow')}</a>`);
+    return links.length ? `<div class="docs">${links.join('')}</div>` : '<p class="muted small">Brak linków do dokumentacji. Dodaj, jeśli znasz.</p>';
+  }
+  function listingMini(l) {
+    return `<a class="mini-listing" href="#/market">${imgOrEmpty(l.photo, 'thumb')}
+      <span class="t"><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span><b>${esc(l.title)}</b>
+      <small>${icon('user')} ${esc(l.user)} · ${icon('where')} ${distLabel(l.at)}</small></span>${priceHtml(l)}</a>`;
+  }
+  function holdersHtml(holders) {
+    if (!holders.length) return '<p class="muted small">Nikt nie ma tego w publicznym zapasie.</p>';
+    return `<ul class="holders">${holders
+      .map((h) => `<li><span class="ava">${esc(h.user[0].toUpperCase())}</span><b>${esc(h.user)}</b><span class="q">${h.qty} szt.</span></li>`)
+      .join('')}</ul>`;
+  }
+  function sideBlocks(listingIds, holders) {
+    const listings = D.listings.filter((l) => listingIds.includes(l.id));
+    return `<aside class="d-side">
+      <div class="section-title"><h3>Na markecie</h3><span class="line"></span></div>
+      ${listings.length ? listings.map(listingMini).join('') : '<p class="muted small">Brak ogłoszeń.</p>'}
+      <button class="btn ghost wide">${icon('tag')} Wystaw swój egzemplarz</button>
+      <div class="section-title" style="margin-top:28px"><h3>Kto ma</h3><span class="line"></span></div>
+      ${holdersHtml(holders)}</aside>`;
+  }
+
+  function deviceView(id) {
+    const d = DT.devices[id];
+    if (!d) return notFound();
+    const meta = d.photo ? D.photos[d.photo] : null;
+    const groups = {};
+    d.components.forEach((c) => (groups[c.category || 'inne'] ||= []).push(c));
+    const parts = Object.entries(groups)
+      .map(([cat, list]) => `<div class="group"><span class="label">${esc(cat)} · ${list.length}</span>${list
+        .map((c) => `<a class="part-row" href="${compHref(c.pn)}"><span class="pn">${esc(c.pn)}</span><span class="nm">${esc(c.name)}</span><span class="qty">${c.qty}×</span>${icon('right')}</a>`)
+        .join('')}</div>`)
+      .join('');
+    const pieces = d.components.reduce((n, c) => n + c.qty, 0);
+    return `<div class="page detail">
+      ${crumbs([['Katalog', '#/katalog'], ['Urządzenia', '#/katalog'], [d.category || 'inne', null]])}
+      <section class="d-hero">
+        <figure class="d-photo">${d.photo ? `<img src="${photo(d.photo)}" alt="${esc(d.name)}">` : `<div class="empty-photo">${icon('device')}</div>`}
+          ${meta ? `<figcaption>fot. ${esc(meta.author)} · ${esc(meta.license)} · Wikimedia Commons</figcaption>` : ''}</figure>
+        <div class="d-info">
+          <span class="kicker">${esc(d.category || 'urządzenie')}</span>
+          <h1>${esc(d.name)}</h1>
+          <div class="maker">${icon('tag')} ${esc(d.manufacturer)}</div>
+          ${trustHtml(d.trust)}
+          <p class="desc">${esc(d.description || 'Opis czeka na uzupełnienie.')}</p>
+          ${d.tradeNames.length || d.eans.length ? `<dl class="meta">${d.tradeNames.length ? `<dt>Nazwy handlowe</dt><dd>${d.tradeNames.map(esc).join(', ')}</dd>` : ''}${d.eans.length ? `<dt>EAN</dt><dd>${d.eans.map(esc).join(', ')}</dd>` : ''}</dl>` : ''}
+          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><button class="btn ghost">${icon('tag')} Wystaw</button><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
+          ${docLinks(d.doc)}
+        </div>
+      </section>
+      <div class="stats">
+        <div><b>${d.components.length}</b><span class="label">typów części w środku</span></div>
+        <div><b>${pieces}</b><span class="label">sztuk do odzysku</span></div>
+        <div><b>${d.holders.length}</b><span class="label">osób ma w zapasie</span></div>
+        <div><b>${medianText(d.medians)}</b><span class="label">${medianNote(d.medians)}</span></div>
+      </div>
+      <div class="d-cols">
+        <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span><span class="label">kliknij część</span></div>
+          ${parts || '<p class="muted">Lista części jest pusta. Dodaj, co znalazłeś w środku.</p>'}</section>
+        ${sideBlocks(d.listings, d.holders)}
+      </div></div>`;
+  }
+
+  function componentView(pn) {
+    const c = DT.components[pn];
+    if (!c) return notFound();
+    const devices = c.devices
+      .map((d) => {
+        const dd = DT.devices[d.id];
+        return `<a class="tile" href="${dd ? devHref(d.id) : '#/katalog'}">${imgOrEmpty(dd && dd.photo, 'ph', 'device')}
+          <div class="body"><span class="title">${esc(dd ? dd.name : d.name)}</span><span class="muted small">${d.qty}× w urządzeniu</span></div></a>`;
+      })
+      .join('');
+    const instrs = D.instructions.filter((i) => c.instructions.includes(i.id));
+    return `<div class="page detail">
+      ${crumbs([['Katalog', '#/katalog'], ['Komponenty', '#/katalog'], [c.category || 'inne', null]])}
+      <section class="d-hero">
+        <figure class="d-photo chip-art"><div class="chip-glyph">${icon('chip')}</div><div class="chip-pn">${esc(c.pn)}</div></figure>
+        <div class="d-info">
+          <span class="kicker">${esc(c.category || 'komponent')}</span>
+          <h1 class="pn-title">${esc(c.pn)}</h1>
+          <div class="sub">${esc(c.name)}</div>
+          <div class="maker">${icon('tag')} ${esc(c.maker || 'producent nieznany')}</div>
+          ${trustHtml(c.trust)}
+          <p class="desc">${esc(c.description || 'Opis czeka na uzupełnienie.')}</p>
+          <div class="actions"><button class="btn">${icon('plus')} Mam to</button><button class="btn ghost">${icon('tag')} Wystaw</button><button class="btn ghost">${icon('check')} Potwierdzam</button></div>
+          ${docLinks(c.doc, c.ads)}
+        </div>
+      </section>
+      <div class="stats">
+        <div><b>${c.devices.length}</b><span class="label">urządzeń z tą częścią</span></div>
+        <div><b>${instrs.length}</b><span class="label">instrukcji</span></div>
+        <div><b>${c.holders.length}</b><span class="label">osób ma w zapasie</span></div>
+        <div><b>${medianText(c.medians)}</b><span class="label">${medianNote(c.medians)}</span></div>
+      </div>
+      <div class="d-cols">
+        <section>
+          <div class="section-title"><h3>Występuje w urządzeniach</h3><span class="line"></span><span class="label">skąd odzyskać</span></div>
+          ${devices ? `<div class="tiles small">${devices}</div>` : '<p class="muted">Nie ma jeszcze urządzeń z tą częścią w katalogu.</p>'}
+          <div class="section-title" style="margin-top:30px"><h3>Do czego się przyda</h3><span class="line"></span></div>
+          ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze jej nie używa.</p>'}
+        </section>
+        ${sideBlocks(c.listings, c.holders)}
+      </div></div>`;
+  }
+
+  function notFound() {
+    return `<div class="page"><div class="page-head"><h1>Nie znaleziono</h1></div><p class="muted">Tego wpisu nie ma w szkicu. <a href="#/katalog">Wróć do katalogu</a>.</p></div>`;
+  }
+
+  const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView };
+  // Okna szczegółów podświetlają zakładkę Katalog.
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog' };
 
   // ---------- render ----------
 
   function route() {
     return (location.hash.replace(/^#\/?/, '').split('/')[0] || '').toLowerCase();
+  }
+  function routeParam() {
+    const p = location.hash.replace(/^#\/?/, '').split('/')[1];
+    return p ? decodeURIComponent(p) : '';
   }
 
   let timer = null;
@@ -263,8 +412,9 @@
     const view = VIEWS[r] || home;
     const focused = keepFocus && document.activeElement && document.activeElement.id === 'q';
     const pos = focused ? document.activeElement.selectionStart : 0;
-    $('#main').innerHTML = view();
-    document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
+    $('#main').innerHTML = view(routeParam());
+    const menu = MENU_OF[r] || r;
+    document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('active', a.dataset.route === menu));
     if (focused) {
       const q = $('#q');
       q.focus();
