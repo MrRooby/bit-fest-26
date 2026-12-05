@@ -1,0 +1,41 @@
+/** Zdjęcia rekordów z backendu (`/api/images`). Plik pod `ImageMeta.url` (np. `/api/images/51`). */
+import { useQuery } from '@tanstack/react-query';
+
+import { useSettings } from '@/settings/SettingsProvider';
+
+import type { Page } from './types';
+import { useApi } from './useApi';
+
+export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction';
+
+export type ImageMeta = {
+  id: number;
+  item_type: ImageItemType;
+  item_id: number;
+  mime_type: string;
+  size_bytes: number;
+  author: string | null;
+  license: string | null;
+  source_url: string | null;
+  uploaded_by: string;
+  created_at: string;
+  url: string;
+};
+
+/** Pełny adres pliku zdjęcia na wybranym serwerze. */
+export function imageUri(serverUrl: string | null, image: Pick<ImageMeta, 'id'> & { url?: string }): string | null {
+  if (!serverUrl) return null;
+  return `${serverUrl}${image.url ?? `/api/images/${image.id}`}`;
+}
+
+/** Zdjęcia rekordu, od najstarszego. */
+export function useItemImages(itemType: ImageItemType, itemId: number | null | undefined) {
+  const api = useApi();
+  const { settings } = useSettings();
+  return useQuery({
+    queryKey: ['images', itemType, itemId],
+    queryFn: () => api<Page<ImageMeta>>('/api/images', { query: { item_type: itemType, item_id: itemId!, limit: 20 } }),
+    enabled: itemId != null && !settings.offline,
+    staleTime: 5 * 60_000,
+  });
+}
