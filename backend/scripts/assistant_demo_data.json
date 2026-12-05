@@ -8,7 +8,7 @@
       "category": "układ scalony",
       "description": "Układ czasowy pracujący jako przerzutnik monostabilny lub astabilny.",
       "manufacturer_doc_url": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
-      "is_verified": true
+      "trust_points": 120
     },
     {
       "id": 2,

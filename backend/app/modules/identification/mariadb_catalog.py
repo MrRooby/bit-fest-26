@@ -17,49 +17,49 @@ _SUPPORTED_SCHEMES = frozenset({"mysql", "mariadb", "mysql+aiomysql"})
 
 _SELECT_COMPONENT_WITH_MANUFACTURER_SQL = (
     "SELECT id, part_number, name, manufacturer, category, "
-    "manufacturer_doc_url, alldatasheet_url, is_verified, vote_count "
+    "manufacturer_doc_url, alldatasheet_url, trust_points "
     "FROM components "
     "WHERE deleted_at IS NULL AND part_number = %s AND manufacturer = %s "
-    "ORDER BY is_verified DESC, vote_count DESC, id ASC "
+    "ORDER BY trust_points DESC, id ASC "
     "LIMIT 1"
 )
 
 _SELECT_COMPONENT_BY_PART_SQL = (
     "SELECT id, part_number, name, manufacturer, category, "
-    "manufacturer_doc_url, alldatasheet_url, is_verified, vote_count "
+    "manufacturer_doc_url, alldatasheet_url, trust_points "
     "FROM components "
     "WHERE deleted_at IS NULL AND part_number = %s "
-    "ORDER BY is_verified DESC, vote_count DESC, id ASC "
+    "ORDER BY trust_points DESC, id ASC "
     "LIMIT 1"
 )
 
 _SELECT_DEVICE_DIRECT_SQL = (
     "SELECT id, manufacturer, model, category, "
-    "manufacturer_doc_url, is_verified, vote_count "
+    "manufacturer_doc_url, trust_points "
     "FROM devices "
     "WHERE deleted_at IS NULL AND manufacturer = %s AND model = %s "
-    "ORDER BY is_verified DESC, vote_count DESC, id ASC "
+    "ORDER BY trust_points DESC, id ASC "
     "LIMIT 1"
 )
 
 _SELECT_DEVICE_TRADE_NAMES_SQL_TEMPLATE = (
     "SELECT d.id, d.manufacturer, d.model, d.category, "
-    "d.manufacturer_doc_url, d.is_verified, d.vote_count "
+    "d.manufacturer_doc_url, d.trust_points "
     "FROM device_trade_names tn "
     "INNER JOIN devices d ON d.id = tn.device_id "
     "WHERE tn.deleted_at IS NULL AND d.deleted_at IS NULL "
     "AND tn.trade_name IN ({placeholders}) "
-    "ORDER BY d.is_verified DESC, d.vote_count DESC, d.id ASC "
+    "ORDER BY d.trust_points DESC, d.id ASC "
     "LIMIT 1"
 )
 
 _SELECT_DEVICE_COMPONENTS_SQL = (
     "SELECT c.id AS component_id, c.part_number, c.name, c.manufacturer, "
-    "c.category, dc.quantity, c.is_verified "
+    "c.category, dc.quantity, c.trust_points "
     "FROM device_components dc "
     "INNER JOIN components c ON c.id = dc.component_id "
     "WHERE dc.deleted_at IS NULL AND c.deleted_at IS NULL AND dc.device_id = %s "
-    "ORDER BY c.is_verified DESC, c.vote_count DESC, c.id ASC"
+    "ORDER BY c.trust_points DESC, c.id ASC"
 )
 
 
@@ -113,8 +113,7 @@ def _row_to_component_match(row: Mapping[str, Any]) -> ComponentMatch:
         category=row["category"],
         manufacturer_doc_url=row["manufacturer_doc_url"],
         alldatasheet_url=row["alldatasheet_url"],
-        is_verified=bool(row["is_verified"]),
-        vote_count=int(row["vote_count"]),
+        trust_points=int(row["trust_points"]),
     )
 
 
@@ -126,7 +125,7 @@ def _row_to_known_component(row: Mapping[str, Any]) -> KnownDeviceComponent:
         manufacturer=row["manufacturer"],
         category=row["category"],
         quantity=int(row["quantity"]),
-        is_verified=bool(row["is_verified"]),
+        trust_points=int(row["trust_points"]),
     )
 
 
@@ -255,7 +254,6 @@ class MariaDBCatalogLookup:
             model=device_row["model"],
             category=device_row["category"],
             manufacturer_doc_url=device_row["manufacturer_doc_url"],
-            is_verified=bool(device_row["is_verified"]),
-            vote_count=int(device_row["vote_count"]),
+            trust_points=int(device_row["trust_points"]),
             known_components=known_components,
         )

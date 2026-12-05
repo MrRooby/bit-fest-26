@@ -62,10 +62,10 @@ LEFT JOIN devices d ON d.model = x.dm;
 -- Ogłoszenia (listings): oddam / szukam / sprzedam / wymienię, część sprzedana
 -- ---------------------------------------------------------------------------
 INSERT INTO listings (user_id, type, title, description, component_id, device_id, price,
-                      latitude, longitude, is_active, vote_count, is_verified,
+                      latitude, longitude, is_active, trust_points,
                       sold_price, buyer_id, sold_at, created_at)
 SELECT u.id, x.tp, x.title, x.descr, c.id, d.id, x.price, x.lat, x.lng,
-       x.sold_days IS NULL, x.votes, x.votes >= 3,
+       x.sold_days IS NULL, x.votes,
        x.sold_price, b.id,
        IF(x.sold_days IS NULL, NULL, NOW() - INTERVAL x.sold_days DAY),
        NOW() - INTERVAL x.age_days DAY
@@ -127,16 +127,20 @@ INSERT INTO forum_posts (thread_id, author_id, content) VALUES
 (@t2, @kw, 'Nota katalogowa ST ma gotowy układ aplikacyjny, działa bez zmian.');
 
 -- ---------------------------------------------------------------------------
--- Głosy weryfikacji (content_votes) dla ogłoszeń
+-- Głosy zaufania (content_votes) dla ogłoszeń; trust_points służy tu tymczasowo jako liczba głosów
 -- ---------------------------------------------------------------------------
-INSERT INTO content_votes (user_id, item_type, item_id)
-SELECT v.id, 'listing', l.id
+INSERT INTO content_votes (user_id, item_type, item_id, weight)
+SELECT v.id, 'listing', l.id, 1
 FROM listings l
 JOIN users v ON v.username IN ('mrrooby', 'salaan', 'harry', 'samara_morgaan', 'awrness', 'arcy_morderca')
 WHERE v.id <> l.user_id
   AND (SELECT COUNT(*) FROM users v2
        WHERE v2.username IN ('mrrooby', 'salaan', 'harry', 'samara_morgaan', 'awrness', 'arcy_morderca')
-         AND v2.id <> l.user_id AND v2.id < v.id) < l.vote_count;
+         AND v2.id <> l.user_id AND v2.id < v.id) < l.trust_points;
+
+-- Punkty zaufania = suma wag głosów
+UPDATE listings l
+SET trust_points = (SELECT COALESCE(SUM(v.weight), 0) FROM content_votes v WHERE v.item_type = 'listing' AND v.item_id = l.id);
 
 -- ---------------------------------------------------------------------------
 -- Punkty (point_events) i suma w users.points

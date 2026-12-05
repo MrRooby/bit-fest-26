@@ -110,8 +110,7 @@ def test_identify_endpoint_returns_200_with_catalog_enrichment(scan_type: ScanTy
                 name="Qualcomm Atheros AR9331",
                 manufacturer="Qualcomm Atheros",
                 manufacturer_doc_url="https://example.com/ar9331.pdf",
-                is_verified=True,
-                vote_count=12,
+                trust_points=12,
             )
         ],
         devices=[
@@ -119,14 +118,14 @@ def test_identify_endpoint_returns_200_with_catalog_enrichment(scan_type: ScanTy
                 id=9,
                 manufacturer="TP-Link",
                 model="TL-WR740N",
-                is_verified=True,
+                trust_points=12,
                 known_components=[
                     KnownDeviceComponent(
                         component_id=55,
                         part_number="AR9331",
                         name="Qualcomm Atheros AR9331",
                         quantity=1,
-                        is_verified=True,
+                        trust_points=12,
                     )
                 ],
             )

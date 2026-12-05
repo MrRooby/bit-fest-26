@@ -53,6 +53,8 @@ erDiagram
     users ||--o{ images : "wrzuca"
     components ||--o{ price_stats : "mediana cen"
     devices ||--o{ price_stats : "mediana cen"
+    listings ||--o{ messages : "czat"
+    users ||--o{ messages : "pisze"
 ```
 
 ## Tabele
@@ -84,8 +86,7 @@ Baza komponentów. Uzupełniana także przez użytkowników.
 | `description` | TEXT | NULL |
 | `manufacturer_doc_url` | VARCHAR(2048) | NULL, dokumentacja od producenta (priorytet) |
 | `alldatasheet_url` | VARCHAR(2048) | NULL, zapasowe źródło, tylko podgląd |
-| `vote_count` | INT UNSIGNED | domyślnie 0, głosy weryfikacji (`content_votes`) |
-| `is_verified` | BOOLEAN | domyślnie FALSE |
+| `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
 | `created_by` | BIGINT UNSIGNED | FK → `users.id` |
 | `created_at`, `updated_at`, `deleted_at` | DATETIME | `deleted_at` NULL |
 
@@ -103,8 +104,7 @@ Urządzenia (elektrośmieci), np. stary sprzęt muzyczny.
 | `category` | VARCHAR(100) | NULL, np. wzmacniacz, magnetofon |
 | `description` | TEXT | NULL |
 | `manufacturer_doc_url` | VARCHAR(2048) | NULL, dokumentacja od producenta |
-| `vote_count` | INT UNSIGNED | domyślnie 0, głosy weryfikacji (`content_votes`) |
-| `is_verified` | BOOLEAN | domyślnie FALSE |
+| `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
 | `created_by` | BIGINT UNSIGNED | FK → `users.id` |
 | `created_at`, `updated_at`, `deleted_at` | DATETIME | `deleted_at` NULL |
 
@@ -204,9 +204,8 @@ Ogłoszenia: jedna wspólna tabela dla mapy („oddam / szukam”) i marketu (�
 | `latitude` | DECIMAL(9,6) | NULL |
 | `longitude` | DECIMAL(9,6) | NULL |
 | `is_active` | BOOLEAN | domyślnie TRUE |
-| `vote_count` | INT UNSIGNED | domyślnie 0, głosy weryfikacji (`content_votes`) |
-| `is_verified` | BOOLEAN | domyślnie FALSE |
-| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane |
+| `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
+| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane; przy oddaniu za darmo (`give`) 0 |
 | `buyer_id` | BIGINT UNSIGNED | NULL, FK → `users.id`, kupujący; wskazywany przy oznaczeniu jako sprzedane |
 | `sold_at` | DATETIME | NULL, kiedy sprzedano; ustawienie go zamyka ogłoszenie (`is_active` = FALSE) |
 | `created_at`, `updated_at` | DATETIME | |
@@ -282,7 +281,7 @@ Tutaj `item_type` + `item_id` zamiast dwóch kluczy obcych jak w innych tabelach
 
 ### `content_votes`
 
-Weryfikacja treści przez społeczność. Użytkownicy dają punkty dodanym treściom; po przekroczeniu progu treść jest oznaczona jako zweryfikowana. Niezweryfikowane treści też są widoczne, z dopiskiem „jeszcze niezweryfikowane”.
+Punkty zaufania: społeczność potwierdza treści głosami. Waga głosu zależy od poziomu głosującego, ale ma górny limit, żeby nikt nie miał przewagi nad resztą (aplikacja działa w duchu socjalistycznym). Treść nie ma jednego progu weryfikacji; z punktów zaufania backend wylicza jej rangę zaufania. Wszystkie treści są widoczne niezależnie od rangi.
 
 | Kolumna | Typ | Uwagi |
 |---|---|---|
@@ -290,20 +289,14 @@ Weryfikacja treści przez społeczność. Użytkownicy dają punkty dodanym tre�
 | `user_id` | BIGINT UNSIGNED | FK → `users.id`, kto głosuje |
 | `item_type` | ENUM(`component`, `device`, `listing`) | czego dotyczy |
 | `item_id` | BIGINT UNSIGNED | id głosowanego rekordu |
+| `weight` | TINYINT UNSIGNED | waga głosu w chwili oddania: poziom głosującego, ograniczony limitem |
 | `created_at` | DATETIME | |
 
 Indeks: `UNIQUE (user_id, item_type, item_id)`, jeden użytkownik głosuje na daną treść raz.
 
-Tabele, których treści są weryfikowane, dostają kolumny:
+Głosowane są: `components`, `devices`, `listings`. Te tabele mają kolumnę `trust_points` (suma wag głosów, trzymana dla szybkiego odczytu), a `content_votes.item_type` to ENUM(`component`, `device`, `listing`).
 
-| Kolumna | Typ | Uwagi |
-|---|---|---|
-| `vote_count` | INT UNSIGNED | domyślnie 0, liczba głosów trzymana dla szybkiego odczytu |
-| `is_verified` | BOOLEAN | domyślnie FALSE, ustawiane przez backend po osiągnięciu progu |
-
-Próg punktów ustala backend, nie baza.
-
-Weryfikowane są: `components`, `devices`, `listings`. Te tabele mają `vote_count` i `is_verified`, a `content_votes.item_type` to ENUM(`component`, `device`, `listing`).
+Waga zapisywana jest w chwili głosowania, więc późniejszy awans głosującego nie zmienia już oddanych głosów. Limit wagi i progi rang zaufania są w konfiguracji backendu, nie w bazie.
 
 ### `images`
 
@@ -326,6 +319,24 @@ Indeks: `(item_type, item_id)`.
 
 `max_allowed_packet` w MariaDB musi być większy niż największe zdjęcie (ustawiane w `docker-compose.yml`). Backend powinien zmniejszać zdjęcia przed zapisem, żeby baza i paczki nie puchły.
 
+### `messages`
+
+Czat przy ogłoszeniu, jak na OLX. Rozmowa to ogłoszenie i dwie osoby: wystawiający i zainteresowany. Bez osobnej tabeli rozmów, rozmowa wynika z `(listing_id, sender_id, recipient_id)`.
+
+| Kolumna | Typ | Uwagi |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | PK |
+| `listing_id` | BIGINT UNSIGNED | FK → `listings.id`, ON DELETE CASCADE |
+| `sender_id` | BIGINT UNSIGNED | FK → `users.id`, nadawca |
+| `recipient_id` | BIGINT UNSIGNED | FK → `users.id`, odbiorca; CHECK: inny niż nadawca |
+| `body` | TEXT | treść |
+| `read_at` | DATETIME | NULL, dopóki odbiorca nie otworzy rozmowy |
+| `created_at` | DATETIME | |
+
+Indeksy: `(listing_id, sender_id, recipient_id)`, `(recipient_id, read_at)` dla nieprzeczytanych, `(sender_id)`.
+
+Wiadomości są prywatne: nie trafiają do paczek do pracy lokalnej.
+
 ## Wycena
 
 Cenę ustala wolny rynek, więc nie ma tabeli z cenami. Automatyczna wycena jest wyliczana przez backend z istniejących tabel:
@@ -336,7 +347,7 @@ Cenę ustala wolny rynek, więc nie ma tabeli z cenami. Automatyczna wycena jest
 
 ### Mediany cen
 
-Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`):
+Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`). Oddania za darmo (`give` z `sold_price` = 0) też się liczą: gdy dużo osób oddaje coś za darmo, mediana spada.
 
 - ogólna (cała historia),
 - z ostatniego miesiąca,
