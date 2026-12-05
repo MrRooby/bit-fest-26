@@ -462,8 +462,8 @@ a { color: inherit; }
 .d-info .meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 15px; }
 .d-info .meta dt { color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-size: 13px; padding-top: 2px; }
 .d-info .meta dd { margin: 0; }
-.d-info .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-.d-info .actions .btn { font-size: 14px; padding: 12px 18px; }
+.d-info .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+.d-info .actions .btn { font-size: 14px; padding: 12px 10px; justify-content: center; white-space: nowrap; }
 
 .trust { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 15px; font-weight: 700; border: 1px solid; }
 .trust em { font-style: normal; font-weight: 400; opacity: 0.8; }
