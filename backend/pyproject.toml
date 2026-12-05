@@ -1,0 +1,27 @@
+[project]
+name = "elektroswiadomosc-backend"
+version = "0.1.0"
+description = "Backend Elektroswiadomosc - modul identyfikacji komponentow VLM"
+requires-python = ">=3.12"
+dependencies = [
+    "aiomysql>=0.2.0",
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "pillow>=10.3.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.2.0",
+    "python-multipart>=0.0.9",
+    "uvicorn>=0.30.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
