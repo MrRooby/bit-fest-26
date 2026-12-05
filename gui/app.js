@@ -35,7 +35,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0 };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0 };
 
   // ---------- pomocnicze ----------
 
@@ -338,6 +338,7 @@
         <div><b>${d.holders.length}</b><span class="label">osób ma w zapasie</span></div>
         <div><b>${medianText(d.medians)}</b><span class="label">${medianNote(d.medians)}</span></div>
       </div>
+      ${chartPanels('device:' + d.id, 'device', d, d.listings)}
       <div class="d-cols">
         <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span></div>
           ${parts || '<p class="muted">Lista części jest pusta. Dodaj, co znalazłeś w środku.</p>'}</section>
@@ -377,6 +378,7 @@
         <div><b>${c.holders.length}</b><span class="label">osób ma w zapasie</span></div>
         <div><b>${medianText(c.medians)}</b><span class="label">${medianNote(c.medians)}</span></div>
       </div>
+      ${chartPanels('component:' + c.pn, 'component', c, c.listings)}
       <div class="d-cols">
         <section>
           <div class="section-title"><h3>Występuje w urządzeniach</h3><span class="line"></span></div>
@@ -386,6 +388,14 @@
         </section>
         ${sideBlocks(c.listings, c.holders)}
       </div></div>`;
+  }
+
+  function chartPanels(key, kind, item, listingIds) {
+    const C = window.BIMITY_CHARTS;
+    const realListings = D.listings.filter((l) => listingIds.includes(l.id));
+    return `<div class="charts">
+      ${C.availability({ key, kind, item, realListings, cities: D.cities, where: state.where, radius: state.radius })}
+      ${C.prices({ key, kind, item, period: state.period })}</div>`;
   }
 
   function notFound() {
@@ -439,6 +449,8 @@
     if (t.dataset.view) { state.views[route()] = t.dataset.view; render(); return; }
     if (t.dataset.kind) { state.catalog = t.dataset.kind; state.category = 'wszystkie'; render(); return; }
     if (t.dataset.cat) { state.category = t.dataset.cat; render(); return; }
+    if (t.dataset.radius) { state.radius = Number(t.dataset.radius); keepScroll(); return; }
+    if (t.dataset.period) { state.period = t.dataset.period; keepScroll(); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }
     if (t.id === 'status-btn') { $('#server-pop').classList.toggle('open'); return; }
     if (t.id === 'server-close') { $('#server-pop').classList.remove('open'); }
@@ -446,7 +458,14 @@
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
   });
+  // Zmiana w panelu wykresu nie przewija okna na górę.
+  function keepScroll() {
+    const top = $('#main').scrollTop;
+    render();
+    $('#main').scrollTop = top;
+  }
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-where]')) { state.where = e.target.value; keepScroll(); return; }
     if (e.target.id === 'where') { state.where = e.target.value; render(); }
   });
   window.addEventListener('hashchange', () => { state.q = ''; render(); $('#main').scrollTop = 0; });
