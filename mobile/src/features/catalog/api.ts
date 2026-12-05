@@ -83,28 +83,15 @@ export function useInstructionList(q: string, enabled: boolean) {
   });
 }
 
-/** Najwięcej stron przeglądanych przy zbieraniu kategorii (po 200 wpisów). */
-const CATEGORY_MAX_PAGES = 10;
-
-/**
- * Kategorie komponentów. Backend nie ma osobnego endpointu, więc zbieramy je z listy komponentów.
- */
+/** Kategorie komponentów do filtra (`GET /api/components/categories`), alfabetycznie po polsku. */
 export function useComponentCategories(enabled: boolean) {
   const api = useApi();
   const online = useOnline();
   return useQuery({
     queryKey: catalogKeys.categories,
     queryFn: async () => {
-      const items: ComponentOut[] = [];
-      let offset: number | undefined = 0;
-      for (let i = 0; i < CATEGORY_MAX_PAGES && offset !== undefined; i++) {
-        const page: Page<ComponentOut> = await api<Page<ComponentOut>>('/api/components', {
-          query: { limit: 200, offset },
-        });
-        items.push(...page.items);
-        offset = nextOffset(page);
-      }
-      return uniqueCategories(items);
+      const categories = await api<string[]>('/api/components/categories');
+      return uniqueCategories(categories.map((category) => ({ category })));
     },
     enabled: enabled && online,
     staleTime: 5 * 60_000,
