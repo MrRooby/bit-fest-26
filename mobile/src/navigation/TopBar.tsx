@@ -1,16 +1,22 @@
-/** Górny pasek z projektu: Wróć i Strona główna po lewej, Powiadomienia i Ustawienia po prawej. */
+/**
+ * Górny pasek z projektu: Wróć i Strona główna po lewej, Powiadomienia i Ustawienia po prawej.
+ * W szerokim układzie (`wide`) jak pasek kokpitu: nazwa BIMITY po lewej i nick po prawej.
+ */
 import { useCanGoBack, usePathname, useRouter } from 'expo-router';
 import { ArrowLeft, Bell, House, Settings } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNewNotificationsCount } from '@/features/notifications/api';
 import { badgeLabel } from '@/features/notifications/logic';
+import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
+import { AppText } from '@/ui/AppText';
 import { IconButton } from '@/ui/IconButton';
 
-export function TopBar() {
+export function TopBar({ wide = false }: { wide?: boolean }) {
   const { colors } = useAppTheme();
+  const { settings } = useSettings();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -24,13 +30,32 @@ export function TopBar() {
       style={[
         styles.bar,
         { paddingTop: insets.top + 16, backgroundColor: colors.bg, borderBottomColor: colors.line },
+        wide && { paddingTop: insets.top + 12, paddingHorizontal: 20, backgroundColor: colors.panel },
       ]}
     >
       <View style={styles.side}>
+        {wide ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bimity"
+            onPress={() => router.dismissTo('/')}
+            style={({ pressed }) => [styles.brand, { borderRightColor: colors.line }, pressed && { opacity: 0.7 }]}
+          >
+            <AppText raw bold color={colors.accent} style={styles.brandText}>
+              BIMITY
+            </AppText>
+            <View style={[styles.cursor, { backgroundColor: colors.accent }]} />
+          </Pressable>
+        ) : null}
         {!isHome && canGoBack ? <IconButton icon={ArrowLeft} label="Wróć" onPress={() => router.back()} /> : null}
         {!isHome ? <IconButton icon={House} label="Strona główna" onPress={() => router.dismissTo('/')} /> : null}
       </View>
       <View style={styles.side}>
+        {wide && settings.username ? (
+          <AppText raw variant="small" style={styles.user} numberOfLines={1}>
+            {settings.username}
+          </AppText>
+        ) : null}
         <IconButton
           icon={Bell}
           label="Powiadomienia"
@@ -54,4 +79,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   side: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, marginRight: 4, borderRightWidth: 1 },
+  brandText: { fontSize: 18, letterSpacing: 2.5 },
+  cursor: { width: 8, height: 14 },
+  user: { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', marginRight: 6 },
 });

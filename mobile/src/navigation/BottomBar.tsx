@@ -1,38 +1,18 @@
 /** Dolna nawigacja z projektu: pięć równych przycisków, aktywny w kolorze akcentu. */
-import { usePathname, useRouter } from 'expo-router';
-import { LayoutGrid, MapPin, Package, User, Users } from 'lucide-react-native';
-import { useState, type ComponentType } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
-import { DEFAULT_TAB, TABS, tabForPath, type TabId } from './tabs';
+import { TAB_ICONS } from './tabIcons';
+import { TABS } from './tabs';
+import type { ActiveTab } from './useActiveTab';
 
-const TAB_ICONS: Record<TabId, ComponentType<{ size?: number; color?: string }>> = {
-  catalog: LayoutGrid,
-  stock: Package,
-  market: MapPin,
-  community: Users,
-  profile: User,
-};
-
-export function BottomBar() {
+export function BottomBar({ tabs }: { tabs: ActiveTab }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const pathname = usePathname();
-  // Zakładka zależy od poprzedniej, więc trzymamy ją w stanie i poprawiamy przy zmianie ścieżki
-  // (wzorzec „aktualizacja stanu przy zmianie propsa” z dokumentacji React, bez efektu).
-  const [state, setState] = useState<{ path: string; tab: TabId }>(() => ({
-    path: pathname,
-    tab: tabForPath(pathname, DEFAULT_TAB),
-  }));
-  if (state.path !== pathname) {
-    setState({ path: pathname, tab: tabForPath(pathname, state.tab) });
-  }
-  const active = state.path === pathname ? state.tab : tabForPath(pathname, state.tab);
+  const { active, select } = tabs;
 
   return (
     <View
@@ -51,10 +31,7 @@ export function BottomBar() {
             key={tab.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            onPress={() => {
-              setState({ path: pathname, tab: tab.id });
-              router.navigate(tab.href);
-            }}
+            onPress={() => select(tab)}
             style={({ pressed }) => [
               styles.button,
               { borderRightColor: colors.bottomDivider },
