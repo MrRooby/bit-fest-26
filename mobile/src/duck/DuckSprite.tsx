@@ -15,7 +15,7 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-function Layer({ pose, index, frame }: { pose: DuckPose; index: number; frame: SharedValue<number> }) {
+function Layer({ pose, index, frame, size }: { pose: DuckPose; index: number; frame: SharedValue<number>; size: number }) {
   const style = useAnimatedStyle(() => ({ opacity: Math.round(frame.get()) === index ? 1 : 0 }));
   return (
     <Animated.Image
@@ -23,17 +23,23 @@ function Layer({ pose, index, frame }: { pose: DuckPose; index: number; frame: S
       resizeMode="contain"
       accessible={false}
       accessibilityIgnoresInvertColors
-      style={[StyleSheet.absoluteFill, style]}
+      // Jawny rozmiar: na www sam absoluteFill zostawia obrazek w naturalnym rozmiarze (512 px).
+      style={[styles.layer, { width: size, height: size }, style]}
     />
   );
 }
 
 export function DuckSprite({ frames, frame, size, style }: Props) {
   return (
-    <View pointerEvents="none" style={[{ width: size, height: size }, style]}>
+    <View pointerEvents="none" style={[styles.box, { width: size, height: size }, style]}>
       {frames.map((pose, index) => (
-        <Layer key={pose} pose={pose} index={index} frame={frame} />
+        <Layer key={pose} pose={pose} index={index} frame={frame} size={size} />
       ))}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  box: { position: 'relative', overflow: 'hidden' },
+  layer: { position: 'absolute', top: 0, left: 0 },
+});
