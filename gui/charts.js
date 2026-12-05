@@ -128,59 +128,38 @@
   // ---------- panel: dostępność ----------
   function availability({ key, kind, item, realListings, cities, where, radius }) {
     const center = cities[where];
-    const all = offers(key, kind, item, realListings, cities).map((o) => ({ ...o, d: km(center, o.at), b: bearing(center, o.at) }));
+    const all = offers(key, kind, item, realListings, cities).map((o) => ({ ...o, d: km(center, o.at) }));
     const inside = all.filter((o) => o.d <= radius);
-    const count = (t) => inside.filter((o) => o.type === t).length;
-    const maxCount = Math.max(1, ...TYPES.map((t) => count(t.key)));
-
-    // radar
-    const S = 340, C = S / 2, R = C - 18;
-    const rings = [0.25, 0.5, 0.75, 1]
-      .map((f) => `<circle cx="${C}" cy="${C}" r="${R * f}" class="ring"/><text x="${C + 4}" y="${C - R * f + 13}" class="ring-label">${Math.round(radius * f)} km</text>`)
-      .join('');
-    const dots = inside
-      .sort((a, b) => b.d - a.d)
+    const supply = inside.filter((o) => o.type !== 'seek');
+    const seek = inside.length - supply.length;
+    const segs = TYPES.filter((t) => t.key !== 'seek')
+      .map((t) => ({ t, n: supply.filter((o) => o.type === t.key).length }))
+      .filter((x) => x.n > 0);
+    const bar = supply.length
+      ? `<div class="stack">${segs.map((x) => `<span style="flex:${x.n};background:${x.t.color}" title="${x.t.label}: ${x.n}"></span>`).join('')}</div>
+         <div class="stack-labels">${segs.map((x) => `<span><i style="background:${x.t.color}"></i>${x.t.label} <b>${x.n}</b></span>`).join('')}</div>`
+      : '';
+    const nearest = supply
+      .sort((p, q) => p.d - q.d)
+      .slice(0, 3)
       .map((o) => {
         const t = TYPES.find((x) => x.key === o.type);
-        const x = C + Math.sin(o.b) * (o.d / radius) * R;
-        const y = C - Math.cos(o.b) * (o.d / radius) * R;
-        const what = `${t.label}${o.price ? ` · ${o.price} zł` : ''} · ${o.user} · ${Math.round(o.d)} km${o.real ? ' · z bazy' : ''}`;
-        return `<g class="dot${o.real ? ' real' : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${o.real ? 8 : 6}" fill="${t.color}"/><title>${esc(what)}</title></g>`;
+        return `<li><i style="background:${t.color}"></i><span class="who">${esc(o.user)}</span><span class="what">${t.label}${o.price ? ` · ${o.price} zł` : ''}</span><b>${Math.max(1, Math.round(o.d))} km</b></li>`;
       })
       .join('');
-    const radar = `<svg class="radar" viewBox="0 0 ${S} ${S}" role="img" aria-label="Oferty w promieniu ${radius} km od ${esc(where)}">
-      <line x1="${C}" y1="${C - R}" x2="${C}" y2="${C + R}" class="axis"/><line x1="${C - R}" y1="${C}" x2="${C + R}" y2="${C}" class="axis"/>
-      ${rings}${dots}
-      <circle cx="${C}" cy="${C}" r="5" class="me"/><text x="${C + 9}" y="${C + 17}" class="me-label">${esc(where)}</text>
-      <text x="${C - 5}" y="14" class="ring-label">N</text></svg>`;
-
-    const bars = TYPES.map((t) => {
-      const n = count(t.key);
-      return `<div class="bar-row"><span class="bl"><i style="background:${t.color}"></i>${t.label}</span>
-        <span class="bt"><span class="bf" style="width:${(n / maxCount) * 100}%;background:${t.color}"></span></span><b>${n}</b></div>`;
-    }).join('');
-    const supply = count('give') + count('sell') + count('trade');
-    const seek = count('seek');
     const cityOpts = Object.keys(cities).map((c) => `<option ${c === where ? 'selected' : ''}>${c}</option>`).join('');
-    const radiusBtns = RADII.map((r) => `<button data-radius="${r}" class="${r === radius ? 'on' : ''}">${r}</button>`).join('');
-    const nearest = inside.filter((o) => o.type !== 'seek').sort((a, b) => a.d - b.d)[0];
-
+    const idx = RADII.indexOf(radius);
     return `<section class="chart-panel">
-      <header><h3>Dostępność w okolicy</h3><span class="sample">dane przykładowe</span></header>
-      <div class="chart-controls">
-        <label class="ctl"><span class="label">od</span><select data-where>${cityOpts}</select></label>
-        <div class="seg small" role="group" aria-label="Promień w km">${radiusBtns}<span class="unit">km</span></div>
+      <header><h3>Dostępność</h3><span class="sample">przykładowe dane</span></header>
+      <div class="radius">
+        <label class="ctl"><select data-where aria-label="Miejsce">${cityOpts}</select></label>
+        <input type="range" min="0" max="${RADII.length - 1}" step="1" value="${idx}" data-radius-range aria-label="Promień">
+        <span class="radius-val">${radius} km</span>
       </div>
-      <div class="avail">
-        ${radar}
-        <div class="avail-side">
-          <div class="headline"><b>${supply}</b><span>ofert w promieniu ${radius} km</span></div>
-          <div class="headline small"><b>${seek}</b><span>osób szuka</span></div>
-          ${nearest ? `<div class="nearest">najbliżej: <b>${Math.max(1, Math.round(nearest.d))} km</b> · ${TYPES.find((t) => t.key === nearest.type).label}</div>` : '<div class="nearest">brak ofert w tym promieniu</div>'}
-          <div class="bars">${bars}</div>
-          <div class="legend"><span><i class="ring-key"></i>obwódka = ogłoszenie z bazy</span></div>
-        </div>
-      </div></section>`;
+      <div class="hero-num"><b>${supply.length}</b><span>ofert w promieniu ${radius} km${seek ? ` · ${seek} osób szuka` : ''}</span></div>
+      ${bar}
+      ${nearest ? `<ul class="nearest-list">${nearest}</ul>` : '<p class="muted">W tym promieniu nikt nic nie oferuje.</p>'}
+    </section>`;
   }
 
   // ---------- panel: ceny ----------
@@ -188,42 +167,55 @@
     const p = PERIODS.find((x) => x.key === period) || PERIODS[2];
     const allSales = sales(key, kind, item);
     const pts = allSales.filter((s) => s.daysAgo <= p.days);
-    const vals = pts.map((s) => s.price);
-    const med = median(vals);
-    const W = 640, H = 260, L = 56, Rr = 16, T = 16, B = 34;
-    const maxV = Math.max(...allSales.map((s) => s.price)) * 1.08;
-    const x = (d) => L + (1 - d / p.days) * (W - L - Rr);
-    const y = (v) => T + (1 - v / maxV) * (H - T - B);
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => maxV * f);
-    const grid = ticks.map((v) => `<line x1="${L}" x2="${W - Rr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" class="tick" text-anchor="end">${fmt(v).replace(' zł', '')}</text>`).join('');
-    const xt = [0, 0.25, 0.5, 0.75, 1].map((f) => {
-      const d = Math.round(p.days * (1 - f));
-      const label = d === 0 ? 'dziś' : d < 60 ? `${d} dni temu` : `${Math.round(d / 30)} mies.`;
-      return `<text x="${x(d).toFixed(1)}" y="${H - 10}" class="tick" text-anchor="middle">${label}</text>`;
-    }).join('');
-    // linia: mediana krocząca z 5 kolejnych sprzedaży, kropki: pojedyncze sprzedaże
-    const sorted = [...pts].sort((a, b) => b.daysAgo - a.daysAgo);
-    const smooth = sorted.map((s, i) => ({ d: s.daysAgo, v: median(sorted.slice(Math.max(0, i - 2), i + 3).map((q) => q.price)) }));
-    const path = smooth.map((s, i) => `${i ? 'L' : 'M'}${x(s.d).toFixed(1)},${y(s.v).toFixed(1)}`).join('');
-    const dots = sorted.map((s) => `<circle cx="${x(s.daysAgo).toFixed(1)}" cy="${y(s.price).toFixed(1)}" r="4" class="sale"><title>${fmt(s.price)} · ${s.daysAgo === 0 ? 'dziś' : `${s.daysAgo} dni temu`}</title></circle>`).join('');
-    const medLine = med != null ? `<line x1="${L}" x2="${W - Rr}" y1="${y(med).toFixed(1)}" y2="${y(med).toFixed(1)}" class="median"/><text x="${L + 8}" y="${(y(med) - 8).toFixed(1)}" class="median-label">mediana ${fmt(med)}</text>` : '';
-    const chart = pts.length
-      ? `<svg class="price-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ceny sprzedaży, ${p.label}">${grid}${xt}${medLine}<path d="${path}" class="trend"/>${dots}</svg>`
-      : '<p class="muted">Brak sprzedaży w tym okresie.</p>';
+    const prev = allSales.filter((s) => s.daysAgo > p.days && s.daysAgo <= p.days * 2);
+    const med = median(pts.map((s) => s.price));
+    const prevMed = median(prev.map((s) => s.price));
+    const delta = med != null && prevMed ? (med - prevMed) / prevMed : null;
+
+    // mediany w przedziałach (ok. 12 punktów na okres)
+    const bins = 12;
+    const step = p.days / bins;
+    const series = [];
+    for (let i = 0; i < bins; i++) {
+      const from = p.days - i * step;
+      const to = from - step;
+      const v = median(pts.filter((s) => s.daysAgo <= from && s.daysAgo > to).map((s) => s.price));
+      if (v != null) series.push({ d: (from + to) / 2, v });
+    }
+    const W = 640, H = 200, L = 8, R = 8, T = 18, B = 26;
+    const vs = series.map((s) => s.v);
+    const lo = vs.length ? Math.min(...vs) * 0.85 : 0;
+    const hi = vs.length ? Math.max(...vs) * 1.08 : 1;
+    const x = (d) => L + (1 - d / p.days) * (W - L - R);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo || 1)) * (H - T - B);
+    let chart = '<p class="muted">Za mało sprzedaży w tym okresie.</p>';
+    if (series.length >= 2) {
+      const line = series.map((s, i) => `${i ? 'L' : 'M'}${x(s.d).toFixed(1)},${y(s.v).toFixed(1)}`).join('');
+      const area = `${line}L${x(series[series.length - 1].d).toFixed(1)},${H - B}L${x(series[0].d).toFixed(1)},${H - B}Z`;
+      const last = series[series.length - 1];
+      const hover = series.map((s) => `<circle cx="${x(s.d).toFixed(1)}" cy="${y(s.v).toFixed(1)}" r="10" class="hit"><title>${fmt(s.v)} · ok. ${Math.round(s.d)} dni temu</title></circle>`).join('');
+      chart = `<svg class="price-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mediana ceny, ${p.label}">
+        <defs><linearGradient id="pf-${hash(key)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cba6f7" stop-opacity="0.28"/><stop offset="1" stop-color="#cba6f7" stop-opacity="0"/></linearGradient></defs>
+        <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="base"/>
+        <path d="${area}" fill="url(#pf-${hash(key)})"/>
+        <path d="${line}" class="trend"/>
+        <circle cx="${x(last.d).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="5" class="end"/>
+        ${hover}
+        <text x="${L}" y="${H - 6}" class="tick">${p.days} dni temu</text>
+        <text x="${W - R}" y="${H - 6}" class="tick" text-anchor="end">dziś</text>
+      </svg>`;
+    }
     const periodBtns = PERIODS.map((x2) => `<button data-period="${x2.key}" class="${x2.key === p.key ? 'on' : ''}">${x2.label}</button>`).join('');
-    const tile = (label, days) => {
-      const v = median(allSales.filter((s) => s.daysAgo <= days).map((s) => s.price));
-      return `<div><span class="label">${label}</span><b>${fmt(v)}</b></div>`;
-    };
+    const vals = pts.map((s) => s.price);
+    const deltaHtml = delta == null ? '' : `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(delta * 100))}%</span>`;
     const real = item.medians && item.medians.all && item.medians.all[0] != null
       ? `<p class="real-note">Z bazy: mediana ${fmt(item.medians.all[0])} z ${item.medians.all[1]} sprzedaży.</p>` : '';
     return `<section class="chart-panel">
-      <header><h3>Ceny</h3><span class="sample">dane przykładowe</span></header>
-      <div class="chart-controls"><div class="seg small" role="group" aria-label="Okres">${periodBtns}</div></div>
+      <header><h3>Cena</h3><span class="sample">przykładowe dane</span></header>
+      <div class="tabs" role="group" aria-label="Okres">${periodBtns}</div>
+      <div class="hero-num"><b>${fmt(med)}</b>${deltaHtml}<span>mediana · ${p.label}</span></div>
       ${chart}
-      <div class="price-tiles">${tile('mediana 7 dni', 7)}${tile('mediana 30 dni', 30)}${tile('mediana 90 dni', 90)}${tile('mediana rok', 365)}
-        <div><span class="label">sprzedaży w okresie</span><b>${pts.length}</b></div>
-        <div><span class="label">zakres w okresie</span><b>${vals.length ? `${fmt(Math.min(...vals)).replace(' zł', '')}–${fmt(Math.max(...vals))}` : '—'}</b></div></div>
+      <div class="price-foot"><span>${pts.length} sprzedaży</span><span>${vals.length ? `${fmt(Math.min(...vals))} – ${fmt(Math.max(...vals))}` : '—'}</span></div>
       ${real}</section>`;
   }
 

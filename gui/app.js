@@ -466,6 +466,7 @@
   }
   document.addEventListener('change', (e) => {
     if (e.target.matches('[data-where]')) { state.where = e.target.value; keepScroll(); return; }
+    if (e.target.matches('[data-radius-range]')) { state.radius = [10, 25, 50, 100, 250, 600][Number(e.target.value)]; keepScroll(); return; }
     if (e.target.id === 'where') { state.where = e.target.value; render(); }
   });
   window.addEventListener('hashchange', () => { state.q = ''; render(); $('#main').scrollTop = 0; });
