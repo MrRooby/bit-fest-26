@@ -53,6 +53,8 @@ erDiagram
     users ||--o{ images : "wrzuca"
     components ||--o{ price_stats : "mediana cen"
     devices ||--o{ price_stats : "mediana cen"
+    listings ||--o{ messages : "czat"
+    users ||--o{ messages : "pisze"
 ```
 
 ## Tabele
@@ -209,7 +211,7 @@ Ogłoszenia: jedna wspólna tabela dla mapy („oddam / szukam”) i marketu (�
 | `longitude` | DECIMAL(9,6) | NULL |
 | `is_active` | BOOLEAN | domyślnie TRUE |
 | `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
-| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane |
+| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane; przy oddaniu za darmo (`give`) 0 |
 | `buyer_id` | BIGINT UNSIGNED | NULL, FK → `users.id`, kupujący; wskazywany przy oznaczeniu jako sprzedane |
 | `sold_at` | DATETIME | NULL, kiedy sprzedano; ustawienie go zamyka ogłoszenie (`is_active` = FALSE) |
 | `created_at`, `updated_at` | DATETIME | |
@@ -323,6 +325,24 @@ Indeks: `(item_type, item_id)`.
 
 `max_allowed_packet` w MariaDB musi być większy niż największe zdjęcie (ustawiane w `docker-compose.yml`). Backend powinien zmniejszać zdjęcia przed zapisem, żeby baza i paczki nie puchły.
 
+### `messages`
+
+Czat przy ogłoszeniu, jak na OLX. Rozmowa to ogłoszenie i dwie osoby: wystawiający i zainteresowany. Bez osobnej tabeli rozmów, rozmowa wynika z `(listing_id, sender_id, recipient_id)`.
+
+| Kolumna | Typ | Uwagi |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | PK |
+| `listing_id` | BIGINT UNSIGNED | FK → `listings.id`, ON DELETE CASCADE |
+| `sender_id` | BIGINT UNSIGNED | FK → `users.id`, nadawca |
+| `recipient_id` | BIGINT UNSIGNED | FK → `users.id`, odbiorca; CHECK: inny niż nadawca |
+| `body` | TEXT | treść |
+| `read_at` | DATETIME | NULL, dopóki odbiorca nie otworzy rozmowy |
+| `created_at` | DATETIME | |
+
+Indeksy: `(listing_id, sender_id, recipient_id)`, `(recipient_id, read_at)` dla nieprzeczytanych, `(sender_id)`.
+
+Wiadomości są prywatne: nie trafiają do paczek do pracy lokalnej.
+
 ## Wycena
 
 Cenę ustala wolny rynek, więc nie ma tabeli z cenami. Automatyczna wycena jest wyliczana przez backend z istniejących tabel:
@@ -333,7 +353,7 @@ Cenę ustala wolny rynek, więc nie ma tabeli z cenami. Automatyczna wycena jest
 
 ### Mediany cen
 
-Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`):
+Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`). Oddania za darmo (`give` z `sold_price` = 0) też się liczą: gdy dużo osób oddaje coś za darmo, mediana spada.
 
 - ogólna (cała historia),
 - z ostatniego miesiąca,

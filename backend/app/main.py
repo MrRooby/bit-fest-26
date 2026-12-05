@@ -8,6 +8,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from app.core.config import get_settings
+from app.core.db import dispose_engine
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import AssistantKnowledgeLookup
 from app.modules.assistant.router import (
@@ -16,6 +18,8 @@ from app.modules.assistant.router import (
     shutdown_assistant,
 )
 from app.modules.assistant.service import AssistantService
+from app.modules.catalog.router import router as catalog_router
+from app.modules.forum.router import router as forum_router
 from app.modules.identification.ai.base import IdentificationProvider
 from app.modules.identification.catalog import CatalogLookup
 from app.modules.identification.config import IdentificationSettings
@@ -25,6 +29,32 @@ from app.modules.identification.router import (
     shutdown_identification,
 )
 from app.modules.identification.schemas import IdentificationErrorResponse
+from app.modules.images.router import router as images_router
+from app.modules.instructions.router import router as instructions_router
+from app.modules.inventory.router import router as inventory_router
+from app.modules.listings.router import router as listings_router
+from app.modules.messages.router import router as messages_router
+from app.modules.prices.jobs import start_price_job, stop_price_job
+from app.modules.prices.router import router as prices_router
+from app.modules.sync.router import router as sync_router
+from app.modules.users.router import router as users_router
+from app.modules.votes.router import router as votes_router
+
+API_VERSION = "0.1.0"
+
+MODULE_ROUTERS = (
+    users_router,
+    catalog_router,
+    instructions_router,
+    inventory_router,
+    listings_router,
+    messages_router,
+    forum_router,
+    votes_router,
+    prices_router,
+    images_router,
+    sync_router,
+)
 
 
 def create_app(
@@ -48,16 +78,23 @@ def create_app(
                 knowledge=assistant_knowledge,
                 service=assistant_service,
             )
+            await start_price_job(app)
             yield
         finally:
             try:
-                await shutdown_identification(app)
+                await stop_price_job(app)
             finally:
-                await shutdown_assistant(app)
+                try:
+                    await shutdown_identification(app)
+                finally:
+                    try:
+                        await shutdown_assistant(app)
+                    finally:
+                        await dispose_engine()
 
     application = FastAPI(
         title="Elektroświadomość API",
-        version="0.1.0",
+        version=API_VERSION,
         lifespan=lifespan,
     )
 
@@ -78,6 +115,13 @@ def create_app(
 
     application.include_router(identification_router)
     application.include_router(assistant_router)
+    for module_router in MODULE_ROUTERS:
+        application.include_router(module_router)
+
+    @application.get("/api/server", tags=["server"])
+    async def server_info() -> dict[str, str]:
+        """Nazwa i wersja serwera (ekran wyboru serwera w aplikacji)."""
+        return {"name": get_settings().server_name, "version": API_VERSION}
 
     @application.get("/health", tags=["health"])
     async def health() -> dict[str, str]:
