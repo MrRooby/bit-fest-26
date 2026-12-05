@@ -1,0 +1,37 @@
+import { DEFAULT_SETTINGS, parseSettings } from '../settings';
+
+// jest.mock jest przenoszony przez babel-jest przed importy.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+describe('parseSettings', () => {
+  it('daje domyślne przy braku lub uszkodzeniu danych', () => {
+    expect(parseSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings('{zepsute')).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings('42')).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('czyta zapisane wartości', () => {
+    const raw = JSON.stringify({
+      serverUrl: 'http://192.168.1.10:8000',
+      username: 'mrrooby',
+      theme: 'mocha',
+      language: 'szl',
+      offline: true,
+    });
+    expect(parseSettings(raw)).toEqual({
+      serverUrl: 'http://192.168.1.10:8000',
+      username: 'mrrooby',
+      theme: 'mocha',
+      language: 'szl',
+      offline: true,
+    });
+  });
+
+  it('zastępuje nieznane wartości domyślnymi', () => {
+    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'en', offline: 'tak' });
+    expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS);
+  });
+});
