@@ -1,6 +1,6 @@
 /**
  * Połączenie z bazą pobranych paczek (`offline.db`, expo-sqlite). Na www pobieranie
- * jest wyłączone: expo-sqlite w przeglądarce wymaga dodatkowej konfiguracji serwera.
+ * jest wyłączone: wersja www to storage.web.ts, bez expo-sqlite.
  */
 import { Platform } from 'react-native';
 
