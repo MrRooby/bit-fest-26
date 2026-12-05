@@ -175,7 +175,7 @@ body[class*="theme-"] .chat-avatar{background:var(--panel2)}
 .mode-bar button.active { background: var(--accent); color: var(--bg); }
 .mode-bar svg { width: 14px; height: 14px; }
 
-.desk-topbar, .desk-sidebar { display: none; }
+.desk-topbar, .desk-subbar, .desk-sidebar { display: none; }
 
 /* =========================================================================
    3. WERSJA KOMPUTEROWA — ELEKTRYCZNY KOKPIT NASA / AWERNASA + SMOOTH
@@ -207,11 +207,14 @@ body.mode-desktop {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
-  background-color: var(--bg);
+  background-color: #16120e;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--line) 10%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--line) 10%, transparent) 1px, transparent 1px);
-  background-size: 36px 36px;
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--line) 14%, transparent) 0px, color-mix(in srgb, var(--line) 14%, transparent) 1px, transparent 1px, transparent 10px),
+    repeating-linear-gradient(-45deg, rgba(0,0,0,0.34) 0px, rgba(0,0,0,0.34) 1px, transparent 1px, transparent 10px);
+}
+
+body.mode-desktop[class*="theme-"] {
+  background-color: var(--bg);
 }
 
 body.mode-desktop button,
@@ -235,10 +238,11 @@ body.mode-desktop .phone {
   border: 0;
   background: transparent;
   display: grid;
-  grid-template-rows: 56px 1fr;
+  grid-template-rows: 56px 40px 1fr;
   grid-template-columns: 1fr clamp(325px, 24vw, 375px);
   grid-template-areas:
     "deskbar deskbar"
+    "subbar  sidebar"
     "main    sidebar";
 }
 
@@ -262,9 +266,14 @@ body.mode-desktop .desk-topbar {
   align-items: baseline;
   gap: 10px;
   white-space: nowrap;
-  padding-right: 14px;
+  padding: 4px 14px 4px 0;
+  border: 0;
   border-right: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
 }
+.desk-brand:hover { opacity: 0.85; }
 .desk-brand strong {
   color: var(--accent);
   font-size: 18px;
@@ -278,6 +287,107 @@ body.mode-desktop .desk-topbar {
   background: var(--accent);
   vertical-align: -1px;
   animation: cursorBlink 1s steps(1) infinite;
+}
+
+/* ── Pasek nawigacji kontekstowej: Wstecz / Dalej + Okruszki (Breadcrumbs) ── */
+body.mode-desktop .desk-subbar {
+  grid-area: subbar;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 36px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  min-height: 40px;
+}
+
+.desk-hist-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.desk-hist-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.desk-hist-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.desk-hist-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.desk-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.desk-breadcrumbs::-webkit-scrollbar { display: none; }
+
+.desk-crumb-sep {
+  color: var(--line);
+  user-select: none;
+  flex: none;
+}
+
+.desk-crumb-link {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 5px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.desk-crumb-link:hover {
+  color: var(--bg);
+  background: var(--accent);
+}
+
+.desk-crumb-current {
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 420px;
+}
+
+.desk-nav-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0.78;
 }
 
 .desk-nav {
@@ -358,6 +468,7 @@ body.mode-desktop h1 {
   padding-bottom: 10px;
   margin: 0 0 12px;
 }
+body.mode-desktop h1:focus { outline: none; }
 
 body.mode-desktop h2 {
   font-size: 14px;
@@ -635,7 +746,7 @@ body.mode-desktop .desk-sidebar {
 body.mode-desktop .duck-chat-layout {
   grid-template-columns: 270px 1fr;
   gap: 18px;
-  height: calc(100vh - 140px);
+  height: calc(100vh - 184px);
 }
 .duck-chat-stage {
   border: 1px solid var(--line);
@@ -750,13 +861,15 @@ body.mode-desktop .duck-msg { font-size: 14px; }
   position: fixed;
   inset: 0;
   z-index: 9500;
-  background-color: var(--bg);
+  background-color: #16120e;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--line) 10%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--line) 10%, transparent) 1px, transparent 1px);
-  background-size: 36px 36px;
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--line) 14%, transparent) 0px, color-mix(in srgb, var(--line) 14%, transparent) 1px, transparent 1px, transparent 10px),
+    repeating-linear-gradient(-45deg, rgba(0,0,0,0.34) 0px, rgba(0,0,0,0.34) 1px, transparent 1px, transparent 10px);
   display: none;
   overflow: hidden;
+}
+body[class*="theme-"] #duck-scanner-overlay {
+  background-color: var(--bg);
 }
 #duck-scanner-overlay.open { display: block; }
 
@@ -951,8 +1064,10 @@ body.mode-desktop .duck-msg { font-size: 14px; }
 .sc-big-cta:hover { background: var(--text); border-color: var(--text); transform: translateY(-2px); }
 
 @media (max-width: 1024px) {
-  body.mode-desktop .phone { grid-template-columns: 1fr; grid-template-areas: "deskbar" "main"; }
+  body.mode-desktop .phone { grid-template-columns: 1fr; grid-template-areas: "deskbar" "subbar" "main"; }
   body.mode-desktop .desk-sidebar { display: none; }
+  body.mode-desktop .desk-subbar { padding: 0 20px; }
+  body.mode-desktop .desk-nav-hint { display: none; }
   body.mode-desktop .desk-home-grid { grid-template-columns: 1fr; }
   body.mode-desktop .duck-chat-layout { grid-template-columns: 1fr; height: auto; }
 }
@@ -972,10 +1087,10 @@ body.mode-desktop .duck-msg { font-size: 14px; }
   <div class="phone">
     <!-- GÓRNY PASEK KOKPITU (Komputer) -->
     <header class="desk-topbar" aria-label="Nawigacja kokpitu komputerowego">
-      <div class="desk-brand">
+      <button type="button" id="desk-brand-home" class="desk-brand" title="Wróć na stronę główną (START)">
         <strong>NOSTROMO</strong><span class="cursor-block"></span>
-      </div>
-      <nav class="desk-nav">
+      </button>
+      <nav class="desk-nav" aria-label="Sekcje główne">
         <button type="button" class="aw-btn" data-desk-nav="home">START</button>
         <button type="button" class="aw-btn" data-desk-nav="catalog">KATALOG</button>
         <button type="button" class="aw-btn" data-desk-nav="stock">ZAPAS</button>
@@ -989,6 +1104,16 @@ body.mode-desktop .duck-msg { font-size: 14px; }
         <span id="desk-user-badge" style="color:var(--muted)">USER: SAMARA_MORGAAN</span>
       </div>
     </header>
+
+    <!-- PASEK NAWIGACJI KONTEKSTOWEJ: WSTECZ / DALEJ + OKRUSZKI (Komputer) -->
+    <div class="desk-subbar" aria-label="Historia i ścieżka nawigacji">
+      <div class="desk-hist-group">
+        <button type="button" id="desk-nav-back" class="desk-hist-btn" title="Wstecz (Alt+←)" aria-label="Wstecz">← WRÓĆ</button>
+        <button type="button" id="desk-nav-fwd" class="desk-hist-btn" title="Dalej (Alt+→)" aria-label="Dalej">→</button>
+      </div>
+      <nav id="desk-breadcrumbs" class="desk-breadcrumbs" aria-label="Ścieżka nawigacji"></nav>
+      <span id="desk-nav-hint" class="desk-nav-hint">ALT+← WSTECZ · ESC WRÓĆ</span>
+    </div>
 
     <!-- ORYGINALNY NAGŁÓWEK MOBILNY (1:1 z Canva) -->
     <header class="top canva-header">
@@ -1060,7 +1185,7 @@ body.mode-desktop .duck-msg { font-size: 14px; }
       <span class="sc-title" id="sc-mode-label">[ SKANER AI + WYCENA // VLM &amp; BAZA ]</span>
       <div class="row">
         <button type="button" class="aw-btn" id="sc-btn-reset">NOWY SKAN</button>
-        <button type="button" class="aw-btn active" id="sc-btn-close">ZAMKNIJ [X]</button>
+        <button type="button" class="aw-btn active" id="sc-btn-close">← WRÓĆ · ESC</button>
       </div>
     </div>
 

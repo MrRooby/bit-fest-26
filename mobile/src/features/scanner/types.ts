@@ -1,0 +1,43 @@
+/** Typy skanera z kaczką i workiem. Dane wejściowe: `IdentificationResponse` z docs/vlm/api_contract.md. */
+import type { ImageSourcePropType } from 'react-native';
+
+import type { BBox, ScanType } from '@/modules/camera/types';
+
+/** Zdjęcie na scenie: z aparatu (plik w telefonie) albo przykładowe z paczki aplikacji. */
+export type ScanPhoto = {
+  source: ImageSourcePropType;
+  width: number;
+  height: number;
+  /** `file://` zdjęcia z aparatu; `null` dla zdjęcia przykładowego. */
+  localUri: string | null;
+};
+
+export type ScanItem = {
+  key: string;
+  name: string;
+  /** Oznaczenie katalogowe albo napis z obudowy. */
+  detail: string | null;
+  category: string | null;
+  componentId: number | null;
+  quantity: number;
+  confidence: number | null;
+  bbox: BBox | null;
+  /** detected = z VLM, known = komponent urządzenia z bazy, demo = przykład. */
+  origin: 'detected' | 'known' | 'demo';
+  /** Mediana ceny za sztukę; `null` = brak wyceny. */
+  unitPrice: number | null;
+  /** Zdjęcie części w trybie przykładowym. */
+  image?: ImageSourcePropType;
+};
+
+export type ScanResult = {
+  demo: boolean;
+  scanType: ScanType;
+  photo: ScanPhoto;
+  /** Opis z VLM (`summary`). */
+  summary: string | null;
+  deviceTitle: string | null;
+  deviceId: number | null;
+  /** Od najcenniejszych. */
+  items: ScanItem[];
+};

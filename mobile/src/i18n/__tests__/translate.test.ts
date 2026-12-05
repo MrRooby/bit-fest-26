@@ -1,0 +1,42 @@
+import { isLanguage, translate } from '../translate';
+
+describe('translate', () => {
+  it('zostawia polski bez zmian', () => {
+    expect(translate('Mój profil', 'pl')).toBe('Mój profil');
+  });
+
+  it('tłumaczy całe frazy ze słownika', () => {
+    expect(translate('Ustawienia', 'szl')).toBe('Sztelōnki');
+    expect(translate('Mój profil', 'szl')).toBe('Mōj profil');
+    expect(translate('Dodaj ogłoszenie', 'szl')).toBe('Przidej ôgłoszynie');
+  });
+
+  it('nie tłumaczy drugi raz już przetłumaczonego tekstu', () => {
+    // W projekcie „Mōj profil” zmieniało się jeszcze na „Mōj Profil”.
+    expect(translate('Mój profil', 'szl')).not.toContain('Profil');
+  });
+
+  it('podmienia tylko całe słowa', () => {
+    expect(translate('Cenach', 'szl')).toBe('Cenach');
+    expect(translate('Cena: 5 zł', 'szl')).toBe('Cyna: 5 zł');
+  });
+
+  it('przy niepasującej dłuższej frazie próbuje krótszej', () => {
+    // „Dodaj komponent” pasuje do „Dodaj komponentów” tylko jako prefiks słowa, więc nie;
+    // wtedy samo „Dodaj” powinno się przetłumaczyć.
+    expect(translate('Dodaj komponentów', 'szl')).toBe('Przidej komponentów');
+  });
+
+  it('zachowuje wielkie litery', () => {
+    expect(translate('USTAWIENIA', 'szl')).toBe('SZTELŌNKI');
+  });
+
+  it('tłumaczy frazy wewnątrz zdania', () => {
+    expect(translate('Witaj w warsztacie!', 'szl')).toBe('Witej we werk sztacie!');
+  });
+
+  it('rozpoznaje języki', () => {
+    expect(isLanguage('szl')).toBe(true);
+    expect(isLanguage('en')).toBe(false);
+  });
+});

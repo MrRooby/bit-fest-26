@@ -344,3 +344,13 @@ async def test_device_components_trade_names_eans(api_client, db_session) -> Non
 
     # Nieistniejące urządzenie.
     assert (await api_client.post("/api/devices/999999/eans", json={"ean": "5901234123457"}, headers=ME)).status_code == 404
+
+
+async def test_component_categories(api_client) -> None:
+    response = await api_client.get("/api/components/categories")
+    assert response.status_code == 200, response.text
+    categories = response.json()
+    # Kolejność według kolacji bazy (bez rozróżniania wielkości liter), więc bez porównania z sorted().
+    assert len(categories) == len({c.casefold() for c in categories})
+    assert "mikrokontroler" in categories
+    assert "" not in categories and None not in categories

@@ -33,6 +33,7 @@ Odczyt bez nagłówka, zapis z nagłówkiem. Każdy może edytować każdy wpis.
 | Metoda | Ścieżka | X-User | Wejście | Odpowiedź | Błędy |
 |---|---|---|---|---|---|
 | GET | `/api/components` | — | Page, `q` (w `part_number` i `name`), `category` (dokładna), `trust_rank` (minimalna ranga) | Page[ComponentOut] po `id` | |
+| GET | `/api/components/categories` | — | | `["audio", "czujnik", ...]`: kategorie komponentów (bez usuniętych i pustych), w kolejności alfabetycznej bazy | |
 | GET | `/api/components/{id}` | — | | ComponentDetail: pola + `docs`, `devices` (z `quantity`), `prices` | 404 |
 | POST | `/api/components` | wymagany | `{part_number, name, manufacturer?, category?, description?, manufacturer_doc_url?, alldatasheet_url?}` | 201, ComponentDetail | |
 | PATCH | `/api/components/{id}` | wymagany | te same pola, wszystkie opcjonalne (`part_number`, `name` nie mogą być `null`) | ComponentDetail | 404 |
@@ -154,6 +155,22 @@ PostOut: `{id, thread_id, author, author_level, content, created_at, updated_at}
 
 ImageMeta: `{id, item_type, item_id, mime_type, size_bytes, author, license, source_url, uploaded_by (nick), created_at, url}`. Upload nie przyjmuje autora ani licencji.
 
+## notifications (`modules/notifications`)
+
+Liczone na bieżąco z istniejących tabel, bez własnej tabeli. Reguły: `domain-rules.md`.
+
+| Metoda | Ścieżka | X-User | Wejście | Odpowiedź |
+|---|---|---|---|---|
+| GET | `/api/notifications` | wymagany | Page, `since?` (datetime, domyślnie 7 dni wstecz wg zegara bazy) | `{items: [NotificationOut], total, limit, offset, since, now}`, najnowsze pierwsze |
+
+NotificationOut: `{id, type: message|price|listing, title, body, created_at, listing_id, with_username, item_type, item_id, count}`.
+
+- `id`: stały klucz (`message:<listing_id>:<nadawca>`, `price:<item_type>:<item_id>`, `listing:<listing_id>`).
+- `message`: cel `listing_id`, `with_username` = nick nadawcy tylko, gdy jestem wystawiającym (do `?with=`); `count` = liczba nieprzeczytanych.
+- `price`: cel `item_type` + `item_id`.
+- `listing`: cel `listing_id`, dodatkowo `item_type` + `item_id` przedmiotu.
+- `now`: czas bazy w chwili zapytania (aplikacja może go zapamiętać jako „obejrzane do”).
+
 ## sync (`modules/sync`)
 
 | Metoda | Ścieżka | X-User | Parametry | Odpowiedź |
@@ -174,4 +191,9 @@ Pełny kontrakt: `docs/vlm/api_contract.md`. Moduł nie zapisuje nic do bazy.
 
 ## assistant
 
-Brak routera w kodzie (`modules/assistant/` ma serwis bez `router.py`), więc `/api/assistant/*` nie istnieje. Planowany kontrakt: `docs/llm/api_contract.md`.
+Moduł AI z własnym formatem błędów `{error, message}`; kontrakt i kody błędów: `docs/llm/api_contract.md`.
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| GET | `/api/assistant/status` | czy asystent włączony i jego limity (`max_question_chars`) |
+| POST | `/api/assistant/ask` | `{question, component_id?, device_id?, include_inventory?, history?}`; `X-User` wymagany tylko przy `include_inventory` (401 bez niego); odpowiedź z `sources` i `warnings` |

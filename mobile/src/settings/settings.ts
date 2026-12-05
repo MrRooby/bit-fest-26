@@ -1,0 +1,65 @@
+/**
+ * Ustawienia aplikacji trzymane w telefonie (AsyncStorage): wybrany serwer, nick,
+ * paleta kolorów, język i ręczny tryb offline (ekran Ustawień z projektu).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from '@/i18n/translate';
+import { DEFAULT_THEME, isThemeId, type ThemeId } from '@/theme/themes';
+
+export const SETTINGS_KEY = 'app.settings.v1';
+
+export type Settings = {
+  /** Adres serwera bez końcowego `/`, np. `http://192.168.1.10:8000`. */
+  serverUrl: string | null;
+  /** Nick do nagłówka `X-User` (bez logowania w MVP). */
+  username: string | null;
+  theme: ThemeId;
+  language: Language;
+  /** Ręcznie włączony tryb offline: ekrany wymagające serwera pokazują komunikat. */
+  offline: boolean;
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  serverUrl: null,
+  username: null,
+  theme: DEFAULT_THEME,
+  language: DEFAULT_LANGUAGE,
+  offline: false,
+};
+
+function optionalString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
+}
+
+/** Odczyt odporny na uszkodzone lub starsze dane: nieznane wartości dostają domyślne. */
+export function parseSettings(raw: string | null): Settings {
+  if (!raw) return { ...DEFAULT_SETTINGS };
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+  if (typeof data !== 'object' || data === null) return { ...DEFAULT_SETTINGS };
+  const d = data as Record<string, unknown>;
+  return {
+    serverUrl: optionalString(d.serverUrl),
+    username: optionalString(d.username),
+    theme: isThemeId(d.theme) ? d.theme : DEFAULT_THEME,
+    language: isLanguage(d.language) ? d.language : DEFAULT_LANGUAGE,
+    offline: d.offline === true,
+  };
+}
+
+export async function loadSettings(): Promise<Settings> {
+  try {
+    return parseSettings(await AsyncStorage.getItem(SETTINGS_KEY));
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}

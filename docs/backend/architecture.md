@@ -115,7 +115,7 @@ W Dockerze obraz nie zawiera `.env`; usługa `backend` w `docker-compose.yml` do
   1. `setup_identification(app, ...)` — singleton dostawcy VLM i serwis identyfikacji w `app.state`.
   2. `start_price_job(app)` — pętla `asyncio` przeliczająca mediany (pomijana przy `PRICE_RECOMPUTE_ENABLED=false`). Pierwsze przeliczenie po `PRICE_RECOMPUTE_INITIAL_DELAY_SECONDS`, więc start nie dotyka bazy. Błąd jest logowany, pętla czeka na kolejny termin.
   3. Przy zamykaniu: `stop_price_job`, `shutdown_identification`, `dispose_engine`.
-- Routery: najpierw `identification_router`, potem każdy z `MODULE_ROUTERS` (kolejność: users, catalog, instructions, inventory, listings, messages, forum, votes, prices, images, sync).
+- Routery: najpierw `identification_router`, potem każdy z `MODULE_ROUTERS` (kolejność: users, catalog, instructions, inventory, listings, messages, forum, votes, prices, images, sync, notifications).
 - Własny handler `RequestValidationError`: dla ścieżek `/api/identification*` zwraca `{"error": "validation_error", "message": ...}`, dla reszty standardowe 422 FastAPI.
 
 ## Stronicowanie (`core/pagination.py`)

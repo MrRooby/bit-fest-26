@@ -1,0 +1,81 @@
+/**
+ * Tłumaczenie tekstów interfejsu. Źródłem jest tekst polski; dla ślōnskiego
+ * podmieniamy frazy ze słownika `SZL_WORDS` (jak `szlText` w projekcie), ale:
+ * - w jednym przebiegu (przetłumaczony fragment nie jest tłumaczony drugi raz),
+ * - tylko całe słowa (np. „Cena” nie zmienia „Cenach”),
+ * - dłuższe frazy mają pierwszeństwo przed krótszymi.
+ */
+import { SZL_WORDS } from './szl';
+
+export const LANGUAGES = ['pl', 'szl'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export const LANGUAGE_NAMES: Record<Language, string> = {
+  pl: 'Polski',
+  szl: 'Ślōnski',
+};
+
+export const DEFAULT_LANGUAGE: Language = 'pl';
+
+export function isLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
+}
+
+type Entry = { lower: string; translated: string };
+
+function lower(text: string): string {
+  return text.toLocaleLowerCase('pl');
+}
+
+/** Litera w dowolnym alfabecie (ma różne wielkie i małe formy) albo cyfra. */
+function isWordChar(char: string | undefined): boolean {
+  if (!char) return false;
+  return char.toLowerCase() !== char.toUpperCase() || (char >= '0' && char <= '9');
+}
+
+function matchCase(source: string, translated: string): string {
+  const hasLetters = source.toLowerCase() !== source.toUpperCase();
+  if (hasLetters && source === source.toUpperCase()) return translated.toUpperCase();
+  return translated;
+}
+
+let szlEntries: Entry[] | null = null;
+
+function entries(): Entry[] {
+  szlEntries ??= Object.entries(SZL_WORDS)
+    .map(([source, translated]) => ({ lower: lower(source), translated }))
+    .sort((a, b) => b.lower.length - a.lower.length);
+  return szlEntries;
+}
+
+export function translate(text: string, language: Language): string {
+  if (language === 'pl' || !text) return text;
+  const list = entries();
+  const lowered = lower(text);
+  // Zamiana na małe litery w języku polskim nie zmienia długości tekstu,
+  // więc pozycje w `lowered` i `text` się pokrywają.
+  if (lowered.length !== text.length) return text;
+
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    let matched: Entry | null = null;
+    if (!isWordChar(text[i - 1])) {
+      for (const entry of list) {
+        const end = i + entry.lower.length;
+        if (lowered.startsWith(entry.lower, i) && !isWordChar(text[end])) {
+          matched = entry;
+          break;
+        }
+      }
+    }
+    if (matched) {
+      out += matchCase(text.slice(i, i + matched.lower.length), matched.translated);
+      i += matched.lower.length;
+    } else {
+      out += text[i];
+      i += 1;
+    }
+  }
+  return out;
+}
