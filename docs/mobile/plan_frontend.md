@@ -1,4 +1,6 @@
-# Plan frontendu: aplikacja Expo (Android + www)
+# Plan frontendu: aplikacja Bimity (Expo, Android + www)
+
+Nazwa aplikacji: **Bimity** (`app.json`: `name` „Bimity”, `slug` `bimity`, pakiet Androida `com.bimity.app`; tytuł strony www i ekran powitalny).
 
 Branch: `FARTEK-GUI-MOBILE`. Docelowe urządzenie testowe: **Samsung Galaxy S21 FE** (1080×2340, ok. 412×915 dp, Android 14+).
 
