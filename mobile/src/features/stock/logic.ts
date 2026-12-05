@@ -1,4 +1,6 @@
 /** Czyste funkcje zapasu: nazwy, liczniki, paginacja, klucze zapytań. Bez React Native. */
+import type { Href } from 'expo-router';
+
 import type { Page } from '@/api/types';
 
 import type {
@@ -48,7 +50,7 @@ export function itemTitle(item: Pick<InventoryItem, 'component' | 'device' | 'id
 }
 
 /** Ścieżka do przedmiotu w katalogu albo `null`. */
-export function itemHref(item: Pick<InventoryItem, 'component' | 'device'>): string | null {
+export function itemHref(item: Pick<InventoryItem, 'component' | 'device'>): Href | null {
   if (item.component) return `/component/${item.component.id}`;
   if (item.device) return `/device/${item.device.id}`;
   return null;

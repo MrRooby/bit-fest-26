@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+
 import { configureCamera } from '../config';
 import {
   __resetUploadStateForTests,
@@ -7,6 +9,23 @@ import {
   uploadImage,
 } from '../upload';
 import type { LocalPhoto } from '../types';
+
+jest.mock('expo-file-system', () => {
+  class MockFile {
+    readonly uri: string;
+    readonly name = 'photo.jpg';
+    readonly type = 'image/jpeg';
+
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+
+    async bytes(): Promise<Uint8Array> {
+      return new Uint8Array([0xff, 0xd8]);
+    }
+  }
+  return { File: MockFile };
+});
 
 const photo: LocalPhoto = { uri: 'file:///doc/identification_scans/a.jpg', width: 1600, height: 1200, sizeBytes: 400_000 };
 
@@ -31,6 +50,7 @@ beforeEach(() => {
 describe('identify', () => {
   it('wysyła multipart bez ręcznego Content-Type, z X-User, na poprawny URL', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { summary: 'ok', detections: [] }));
+    const appendSpy = jest.spyOn(FormData.prototype, 'append');
     const result = await identify(photo, 'device');
 
     expect(result.ok).toBe(true);
@@ -41,6 +61,11 @@ describe('identify', () => {
     expect(init.headers['X-User']).toBe('mrrooby');
     expect(init.body).toBeInstanceOf(FormData);
     expect(init.signal).toBeDefined();
+    const fileCall = appendSpy.mock.calls.find(([key]) => key === 'file');
+    expect(fileCall?.[1]).toBeInstanceOf(File);
+    expect((fileCall?.[1] as unknown as { uri: string; bytes: () => Promise<Uint8Array> }).uri).toBe(photo.uri);
+    expect(typeof (fileCall?.[1] as unknown as { bytes: () => Promise<Uint8Array> }).bytes).toBe('function');
+    appendSpy.mockRestore();
   });
 
   it.each<[number, { error: string; message: string } | null, Record<string, string>, string]>([

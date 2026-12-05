@@ -3,19 +3,21 @@
  * lista części i wielki przycisk „Utwórz ogłoszenie” do formularza z wypełnionymi danymi.
  */
 import { useRouter, type Href } from 'expo-router';
-import { ChevronRight, Megaphone, RotateCcw } from 'lucide-react-native';
+import { ChevronRight, Megaphone, MessageCircle, RotateCcw } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { formatPrice } from '@/features/market/logic';
+import { openDocUrl } from '@/modules/docs/openDocUrl';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
+import { Chip } from '@/ui/Chip';
 import { Tag } from '@/ui/Tag';
 import { useToast } from '@/ui/Toast';
 
-import { itemValue, listingParams, priceLabel, summarize } from '../logic';
+import { itemValue, listingParams, priceLabel, scanContextFromResult, summarize, verificationMeta } from '../logic';
 import type { ScanItem, ScanResult } from '../types';
 import { PartThumb } from './PartThumb';
 
@@ -36,10 +38,26 @@ function useCountUp(target: number, animate: boolean): number {
   return animate ? value : target;
 }
 
-function ItemRow({ item, result, onOpen }: { item: ScanItem; result: ScanResult; onOpen?: () => void }) {
+function ItemRow({
+  item,
+  result,
+  onOpen,
+  onOpenDoc,
+  onOpenCandidate,
+}: {
+  item: ScanItem;
+  result: ScanResult;
+  onOpen?: () => void;
+  onOpenDoc: (url: string) => void;
+  onOpenCandidate: (id: number) => void;
+}) {
   const { colors } = useAppTheme();
   const value = itemValue(item);
-  const content = (
+  const verMeta = verificationMeta(item.verification);
+  const candidates = item.verification === 'candidate' ? item.candidates ?? [] : [];
+  const hasActions = Boolean(item.docUrl || item.smdLookupUrl || candidates.length > 0);
+
+  const mainRow = (
     <>
       <PartThumb item={item} photo={result.demo ? null : result.photo} width={46} height={34} />
       <View style={styles.rowText}>
@@ -56,6 +74,17 @@ function ItemRow({ item, result, onOpen }: { item: ScanItem; result: ScanResult;
             z bazy urządzenia
           </AppText>
         ) : null}
+        {verMeta ? <Tag label={verMeta.label} tone={verMeta.tone} /> : null}
+        {item.functionDescription ? (
+          <AppText raw variant="small" numberOfLines={2} style={styles.rowNote}>
+            {item.functionDescription}
+          </AppText>
+        ) : null}
+        {item.reusabilityNote ? (
+          <AppText raw variant="small" color={colors.green} numberOfLines={2} style={styles.rowNote}>
+            {item.reusabilityNote}
+          </AppText>
+        ) : null}
       </View>
       <AppText bold color={value == null ? colors.muted : colors.accent} style={styles.rowPrice}>
         {priceLabel(value)}
@@ -63,17 +92,36 @@ function ItemRow({ item, result, onOpen }: { item: ScanItem; result: ScanResult;
       {onOpen ? <ChevronRight size={14} color={colors.accent} /> : null}
     </>
   );
-  const style = [styles.row, { borderColor: colors.line, backgroundColor: colors.bg }];
-  if (!onOpen) return <View style={style}>{content}</View>;
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={item.name}
-      onPress={onOpen}
-      style={({ pressed }) => [style, pressed && { borderColor: colors.accent }]}
-    >
-      {content}
-    </Pressable>
+    <View style={[styles.rowCard, { borderColor: colors.line, backgroundColor: colors.bg }]}>
+      {onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={item.name}
+          onPress={onOpen}
+          style={({ pressed }) => [styles.row, pressed && { opacity: 0.75 }]}
+        >
+          {mainRow}
+        </Pressable>
+      ) : (
+        <View style={styles.row}>{mainRow}</View>
+      )}
+      {hasActions ? (
+        <View style={[styles.rowChips, { borderTopColor: colors.line }]}>
+          {item.docUrl ? <Chip label="Datasheet ↗" raw onPress={() => onOpenDoc(item.docUrl!)} /> : null}
+          {item.smdLookupUrl ? <Chip label="SMD ↗" raw onPress={() => onOpenDoc(item.smdLookupUrl!)} /> : null}
+          {candidates.map((c) => (
+            <Chip
+              key={c.id}
+              label={c.part_number ? `${c.part_number} · ${c.name}` : c.name}
+              raw
+              onPress={() => onOpenCandidate(c.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -87,6 +135,7 @@ export function ScanSummary({ result, onNewScan }: Props) {
   const sack = summarize(result.items);
   const shownTotal = useCountUp(sack.total ?? 0, !reduced);
   const empty = result.items.length === 0;
+  const expectedItems = result.expectedItems ?? [];
 
   function createListing() {
     if (result.demo) {
@@ -94,6 +143,26 @@ export function ScanSummary({ result, onNewScan }: Props) {
       return;
     }
     router.push({ pathname: '/listing/edit', params: listingParams(result) });
+  }
+
+  async function openDoc(url: string) {
+    const res = await openDocUrl(url);
+    if (res !== 'opened') toast.show('Nie udało się otworzyć linku.');
+  }
+
+  function openComponent(id: number) {
+    router.push(`/component/${id}` as Href);
+  }
+
+  function askDuck() {
+    router.push({
+      pathname: '/duck-chat',
+      params: {
+        label: result.deviceTitle ?? 'Skan PCB',
+        scan_context: JSON.stringify(scanContextFromResult(result)),
+        ...(result.deviceId != null ? { device_id: String(result.deviceId) } : {}),
+      },
+    });
   }
 
   return (
@@ -161,18 +230,39 @@ export function ScanSummary({ result, onNewScan }: Props) {
                   key={item.key}
                   item={item}
                   result={result}
-                  onOpen={
-                    !result.demo && item.componentId != null
-                      ? () => router.push(`/component/${item.componentId}` as Href)
-                      : undefined
-                  }
+                  onOpen={!result.demo && item.componentId != null ? () => openComponent(item.componentId!) : undefined}
+                  onOpenDoc={(url) => void openDoc(url)}
+                  onOpenCandidate={openComponent}
                 />
               ))}
             </View>
-
-            <Button label="Utwórz ogłoszenie" icon={Megaphone} large onPress={createListing} style={styles.cta} />
           </>
         )}
+
+        {expectedItems.length > 0 ? (
+          <View style={styles.expectedSection}>
+            <AppText variant="h2" accessibilityRole="header" style={styles.expectedTitle}>
+              Spodziewane w tym urządzeniu
+            </AppText>
+            <View style={styles.list}>
+              {expectedItems.map((item) => (
+                <ItemRow
+                  key={item.key}
+                  item={item}
+                  result={result}
+                  onOpen={!result.demo && item.componentId != null ? () => openComponent(item.componentId!) : undefined}
+                  onOpenDoc={(url) => void openDoc(url)}
+                  onOpenCandidate={openComponent}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {!empty ? <Button label="Utwórz ogłoszenie" icon={Megaphone} large onPress={createListing} style={styles.cta} /> : null}
+        {!result.demo ? (
+          <Button label="Zapytaj AI Kaczkę" icon={MessageCircle} variant="secondary" onPress={askDuck} style={styles.again} />
+        ) : null}
         <Button label="Nowy skan" icon={RotateCcw} variant="secondary" onPress={onNewScan} style={styles.again} />
       </View>
     </ScrollView>
@@ -190,10 +280,15 @@ const styles = StyleSheet.create({
   statNone: { fontSize: 13, marginTop: 10 },
   note: { marginTop: 8 },
   list: { gap: 6, marginTop: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, padding: 6 },
+  rowCard: { borderWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6 },
   rowText: { flex: 1, minWidth: 0 },
   rowName: { fontSize: 11, lineHeight: 15 },
+  rowNote: { marginTop: 3 },
   rowPrice: { fontSize: 11 },
+  rowChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderTopWidth: 1, padding: 6 },
+  expectedSection: { marginTop: 16 },
+  expectedTitle: { marginBottom: 2 },
   cta: { marginTop: 18, minHeight: 60 },
   again: { marginTop: 10 },
 });

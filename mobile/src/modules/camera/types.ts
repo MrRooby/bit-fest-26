@@ -78,7 +78,18 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
 
 export type ScanType = 'pcb' | 'device';
 export type TrustRank = 'new' | 'confirmed' | 'trusted' | 'verified';
+export type VerificationStatus = 'confirmed' | 'candidate' | 'visual_only' | 'generic';
 export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction';
+
+export type ComponentCandidate = {
+  id: number;
+  part_number: string;
+  name: string;
+  manufacturer: string | null;
+  category: string | null;
+  trust_points: number;
+  match_reason: string;
+};
 
 export type IdentificationStatus = {
   enabled: boolean;
@@ -107,6 +118,7 @@ export type IdentifiedDevice = {
   trust_points: number | null;
   trust_rank: TrustRank | null;
   known_components: KnownDeviceComponent[];
+  expected_components?: KnownDeviceComponent[];
 };
 
 export type IdentifiedDetection = {
@@ -126,6 +138,8 @@ export type IdentifiedDetection = {
   doc_url: string | null;
   doc_source: 'manufacturer' | 'alldatasheet' | 'alldatasheet_search' | null;
   smd_lookup_url: string | null;
+  verification?: VerificationStatus;
+  candidates?: ComponentCandidate[];
 };
 
 export type IdentificationResponse = {

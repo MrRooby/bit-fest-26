@@ -18,6 +18,7 @@ export function Chip({ label, active, onPress, raw }: ChipProps) {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
+      hitSlop={4}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
@@ -55,8 +56,8 @@ export function Chips<T extends string>({ options, value, onChange }: ChipsProps
 }
 
 const styles = StyleSheet.create({
-  chip: { borderWidth: 1, paddingVertical: 8, paddingHorizontal: 10 },
-  label: { fontSize: 10 },
+  chip: { borderWidth: 1, minHeight: 38, paddingVertical: 9, paddingHorizontal: 12, justifyContent: 'center' },
+  label: { fontSize: 12 },
   scroll: { flexGrow: 0, marginVertical: 12 },
   row: { gap: 6 },
 });

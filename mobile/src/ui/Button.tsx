@@ -82,14 +82,14 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     borderWidth: 1,
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
   large: { minHeight: 52, marginTop: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  label: { fontSize: 11, textAlign: 'center' },
+  label: { fontSize: 13, textAlign: 'center' },
   largeLabel: { textTransform: 'uppercase', letterSpacing: 0.9 },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.55 },

@@ -56,15 +56,15 @@ export function AppText({ variant = 'body', bold, color, raw, style, children, .
 }
 
 const styles = StyleSheet.create<Record<TextVariant | 'base', TextStyle>>({
-  base: { fontSize: 12 },
-  h1: { fontSize: 25, lineHeight: 30, letterSpacing: -1, marginTop: 3, marginBottom: 10 },
-  h2: { fontSize: 15, textTransform: 'uppercase', letterSpacing: 0.9, marginTop: 23, marginBottom: 10 },
-  h3: { fontSize: 13, marginBottom: 6 },
-  title: { fontSize: 13, lineHeight: 18 },
-  body: { fontSize: 12, lineHeight: 18 },
-  p: { fontSize: 12, lineHeight: 18.6, marginVertical: 8 },
-  small: { fontSize: 10 },
-  meta: { fontSize: 10, marginTop: 5 },
-  eyebrow: { fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 9 },
-  label: { fontSize: 10, textTransform: 'uppercase', marginTop: 12, marginBottom: 5 },
+  base: { fontSize: 14 },
+  h1: { fontSize: 25, lineHeight: 31, letterSpacing: -0.8, marginTop: 3, marginBottom: 10 },
+  h2: { fontSize: 16, textTransform: 'uppercase', letterSpacing: 0.9, marginTop: 22, marginBottom: 10 },
+  h3: { fontSize: 15, marginBottom: 6 },
+  title: { fontSize: 15, lineHeight: 21 },
+  body: { fontSize: 14, lineHeight: 21 },
+  p: { fontSize: 14, lineHeight: 21, marginVertical: 8 },
+  small: { fontSize: 12, lineHeight: 17 },
+  meta: { fontSize: 12, lineHeight: 17, marginTop: 5 },
+  eyebrow: { fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 9 },
+  label: { fontSize: 11, textTransform: 'uppercase', marginTop: 12, marginBottom: 5 },
 });

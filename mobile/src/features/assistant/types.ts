@@ -4,6 +4,14 @@ export type AssistantStatus = {
   enabled: boolean;
   provider_type: 'cloud' | 'local';
   max_question_chars: number;
+  knowledge_index?: Record<string, unknown> | null;
+};
+
+export type ScanContext = {
+  device_id?: number | null;
+  device_name?: string | null;
+  part_numbers?: string[];
+  summary?: string | null;
 };
 
 export type ChatRole = 'user' | 'assistant';
@@ -23,6 +31,7 @@ export type AskRequest = {
   question: string;
   component_id?: number | null;
   device_id?: number | null;
+  scan_context?: ScanContext | null;
   include_inventory?: boolean;
   history: HistoryTurn[];
 };

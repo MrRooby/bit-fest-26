@@ -136,20 +136,12 @@ export default function SettingsScreen() {
         <AppText variant="meta" raw>
           {settings.serverUrl}
         </AppText>
-        <View style={styles.actions}>
-          <Button
-            label="Zmień serwer"
-            variant="secondary"
-            style={styles.flex}
-            onPress={() => router.push('/start')}
-          />
-        </View>
       </Card>
 
       <AppText variant="h2">Dane i konto</AppText>
       <Card style={styles.list}>
         <ListButton label="Pobrane dane" onPress={() => router.push('/downloads')} />
-        <ListButton label="Zmień użytkownika" onPress={() => router.push({ pathname: '/start', params: { krok: 'uzytkownik' } })} />
+        <ListButton label="Zmień użytkownika" onPress={() => router.push('/start')} />
         <ListButton label="Profil" onPress={() => router.navigate('/profile')} last={!__DEV__} />
         {__DEV__ ? <ListButton label="Test aparatu (deweloperski)" onPress={() => router.push('/dev-camera')} last /> : null}
       </Card>
@@ -166,8 +158,6 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', height: 22, marginBottom: 7 },
   swatch: { flex: 1 },
   paletteName: { fontSize: 9, letterSpacing: 0.36 },
-  actions: { flexDirection: 'row', marginTop: 13 },
-  flex: { flex: 1 },
   list: { paddingVertical: 0 },
   listButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
   listText: { fontSize: 11 },

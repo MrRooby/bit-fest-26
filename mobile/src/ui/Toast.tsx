@@ -9,20 +9,23 @@ import { AppText } from './AppText';
 
 const TOAST_MS = 3400;
 
-type ToastContextValue = { show: (text: string) => void };
+type ToastTone = 'ok' | 'error' | 'info';
+type ToastOptions = { tone?: ToastTone; raw?: boolean };
+type ToastState = { text: string; tone: ToastTone; raw?: boolean };
+type ToastContextValue = { show: (text: string, options?: ToastOptions) => void };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [text, setText] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const show = useCallback((message: string) => {
+  const show = useCallback((message: string, options?: ToastOptions) => {
     if (timer.current) clearTimeout(timer.current);
-    setText(message);
-    timer.current = setTimeout(() => setText(null), TOAST_MS);
+    setToast({ text: message, tone: options?.tone ?? 'ok', raw: options?.raw });
+    timer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
   useEffect(
@@ -33,19 +36,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(() => ({ show }), [show]);
+  const borderColor = toast ? { ok: colors.green, error: colors.red, info: colors.accent }[toast.tone] : colors.green;
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {text ? (
-        <View
-          pointerEvents="none"
-          accessibilityLiveRegion="polite"
-          style={[
-            styles.toast,
-            { bottom: 80 + insets.bottom, backgroundColor: colors.toastBg, borderColor: colors.green },
-          ]}
-        >
-          <AppText style={styles.text}>{text}</AppText>
+      {toast ? (
+        <View pointerEvents="none" style={[styles.overlay, { bottom: 80 + insets.bottom }]}>
+          <View
+            accessibilityLiveRegion="polite"
+            style={[styles.toast, { backgroundColor: colors.toastBg, borderColor }]}
+          >
+            <AppText raw={toast.raw} style={styles.text}>
+              {toast.text}
+            </AppText>
+          </View>
         </View>
       ) : null}
     </ToastContext.Provider>
@@ -59,6 +64,7 @@ export function useToast(): ToastContextValue {
 }
 
 const styles = StyleSheet.create({
-  toast: { position: 'absolute', left: 18, right: 18, borderWidth: 1, padding: 12, zIndex: 20 },
-  text: { fontSize: 11 },
+  overlay: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 20 },
+  toast: { width: '92%', maxWidth: 520, alignSelf: 'center', borderWidth: 1, padding: 12 },
+  text: { fontSize: 13 },
 });

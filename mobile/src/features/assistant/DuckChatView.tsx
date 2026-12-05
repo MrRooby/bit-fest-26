@@ -2,9 +2,9 @@
  * Czat z AI Kaczką (`duckConversationPage` z wersji webowej, `.chat-screen` z projektu).
  * Historia rozmowy żyje tylko w pamięci ekranu; do serwera idą ostatnie pełne wymiany.
  */
-import { RotateCcw } from 'lucide-react-native';
+import { RotateCcw, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
 import { DuckChatter, type ChatterMode } from '@/duck/DuckChatter';
@@ -14,6 +14,7 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { Chip } from '@/ui/Chip';
 import { IconButton } from '@/ui/IconButton';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
@@ -31,23 +32,54 @@ import {
   welcomeMessage,
   type AskFailure,
 } from './logic';
-import type { ChatMessage } from './types';
+import type { AskRequest, ChatMessage, ScanContext } from './types';
+
+export type DuckChatContext = {
+  componentId?: number | null;
+  deviceId?: number | null;
+  label?: string | null;
+  scanContext?: ScanContext | null;
+};
+
+const STARTER_PROMPTS = [
+  'Co warto odzyskać z zasilacza ATX?',
+  'Jak sprawdzić tranzystor MOSFET?',
+  'Co mogę zrobić z mojego zapasu?',
+] as const;
 
 type Failure = { failure: AskFailure; question: string };
 
-function ChatHeader({ mode, status, onReset }: { mode: ChatterMode; status: string; onReset: () => void }) {
+function ChatHeader({
+  mode,
+  status,
+  compact,
+  onReset,
+}: {
+  mode: ChatterMode;
+  status: string;
+  compact?: boolean;
+  onReset: () => void;
+}) {
   const { colors } = useAppTheme();
   return (
     <>
       <View style={styles.header}>
-        <View style={[styles.duckFrame, { borderColor: colors.accent, backgroundColor: colors.highlight }]}>
-          <DuckChatter mode={mode} size={78} />
+        <View
+          style={[
+            styles.duckFrame,
+            compact && styles.duckFrameCompact,
+            { borderColor: colors.accent, backgroundColor: colors.highlight },
+          ]}
+        >
+          <DuckChatter mode={mode} size={compact ? 40 : 78} />
         </View>
         <View style={styles.headerText}>
-          <AppText variant="eyebrow" style={styles.eyebrow}>
-            Asystent / warsztat
-          </AppText>
-          <AppText bold style={styles.title}>
+          {!compact ? (
+            <AppText variant="eyebrow" style={styles.eyebrow}>
+              Asystent / warsztat
+            </AppText>
+          ) : null}
+          <AppText bold style={[styles.title, compact && styles.titleCompact]}>
             AI Kaczka
           </AppText>
           <AppText variant="meta" accessibilityLiveRegion="polite" style={styles.status}>
@@ -56,18 +88,56 @@ function ChatHeader({ mode, status, onReset }: { mode: ChatterMode; status: stri
         </View>
         <IconButton icon={RotateCcw} label="Nowa rozmowa" onPress={onReset} />
       </View>
-      <View style={[styles.divider, { borderTopColor: colors.line }]} />
+      <View style={[styles.divider, compact && styles.dividerCompact, { borderTopColor: colors.line }]} />
     </>
   );
 }
 
-export function DuckChatView() {
+function ContextBanner({ context, onDismiss }: { context: DuckChatContext; onDismiss: () => void }) {
+  const { colors } = useAppTheme();
+  const title =
+    context.label?.trim() ||
+    context.scanContext?.device_name?.trim() ||
+    (context.componentId != null
+      ? `Komponent #${context.componentId}`
+      : context.deviceId != null
+        ? `Urządzenie #${context.deviceId}`
+        : 'Kontekst skanu');
+  const parts = context.scanContext?.part_numbers ?? [];
+  return (
+    <View style={[styles.contextBanner, { borderColor: colors.accent, backgroundColor: colors.highlight }]}>
+      <View style={styles.contextText}>
+        <AppText variant="small" bold color={colors.accent} raw numberOfLines={1}>
+          {title}
+        </AppText>
+        {parts.length > 0 ? (
+          <AppText variant="small" raw numberOfLines={2} style={styles.contextParts}>
+            {parts.join(', ')}
+          </AppText>
+        ) : null}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Usuń kontekst"
+        hitSlop={6}
+        onPress={onDismiss}
+        style={({ pressed }) => [styles.contextClose, pressed && { opacity: 0.7 }]}
+      >
+        <X size={14} color={colors.accent} />
+      </Pressable>
+    </View>
+  );
+}
+
+export function DuckChatView({ initialContext = null }: { initialContext?: DuckChatContext | null }) {
   const { settings } = useSettings();
   const { colors } = useAppTheme();
   const status = useAssistantStatus();
   const ask = useAskAssistant();
   const me = settings.username ?? '';
 
+  const [dismissedContext, setDismissedContext] = useState<DuckChatContext | null>(null);
+  const context = initialContext && dismissedContext !== initialContext ? initialContext : null;
   const [messages, setMessages] = useState<ChatMessage[]>(() => [welcomeMessage()]);
   const [draft, setDraft] = useState('');
   const [mode, setMode] = useState<ChatterMode>('idle');
@@ -84,6 +154,7 @@ export function DuckChatView() {
 
   const maxChars = status.data?.max_question_chars || DEFAULT_MAX_QUESTION_CHARS;
   const enabled = status.data?.enabled === true;
+  const compactHeader = keyboardInset > 0 || messages.length > 1;
 
   const clearTimers = useCallback(() => {
     if (talkTimer.current) clearTimeout(talkTimer.current);
@@ -128,9 +199,18 @@ export function DuckChatView() {
       setSending(true);
       setMode('thinking');
 
+      const request: AskRequest = {
+        question,
+        include_inventory: true,
+        history,
+        ...(context?.componentId != null ? { component_id: context.componentId } : {}),
+        ...(context?.deviceId != null ? { device_id: context.deviceId } : {}),
+        ...(context?.scanContext != null ? { scan_context: context.scanContext } : {}),
+      };
+
       try {
         const response = await ask.mutateAsync({
-          request: { question, include_inventory: true, history },
+          request,
           signal: c.signal,
         });
         if (gen !== generation.current) return;
@@ -163,8 +243,17 @@ export function DuckChatView() {
         if (gen === generation.current) setSending(false);
       }
     },
-    [ask, clearTimers, maxChars, messages, sending, status],
+    [ask, clearTimers, context, maxChars, messages, sending, status],
   );
+
+  const cancel = useCallback(() => {
+    generation.current += 1;
+    controller.current?.abort();
+    controller.current = null;
+    clearTimers();
+    setSending(false);
+    setMode('idle');
+  }, [clearTimers]);
 
   const reset = useCallback(() => {
     generation.current += 1;
@@ -227,20 +316,14 @@ export function DuckChatView() {
   return (
     <Screen fixed>
       <View ref={keyboardRef} onLayout={onKeyboardLayout} style={[styles.flex, { paddingBottom: keyboardInset }]}>
-        <ChatHeader mode={mode} status={statusText} onReset={reset} />
+        <ChatHeader mode={mode} status={statusText} compact={compactHeader} onReset={reset} />
+        {context ? <ContextBanner context={context} onDismiss={() => setDismissedContext(initialContext)} /> : null}
         <FlatList<ChatMessage>
           inverted
           style={styles.flex}
           data={reversed}
           keyExtractor={(m) => m.id}
           renderItem={({ item }) => <MessageBubble message={item} me={me} animate={item.id === freshId} />}
-          ListHeaderComponent={
-            sending ? (
-              <AppText variant="meta" style={styles.thinking}>
-                Kaczka przeszukuje bazę…
-              </AppText>
-            ) : undefined
-          }
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.list}
@@ -267,6 +350,27 @@ export function DuckChatView() {
             {inputError}
           </AppText>
         ) : null}
+        {sending ? (
+          <View style={styles.sendingBar}>
+            <AppText variant="meta" style={styles.sendingText}>
+              Kaczka przeszukuje bazę…
+            </AppText>
+            <Button label="Przerwij" variant="secondary" onPress={cancel} style={styles.cancelBtn} />
+          </View>
+        ) : null}
+        {messages.length === 1 && !sending && enabled ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.promptsRow}
+            style={styles.promptsScroll}
+          >
+            {STARTER_PROMPTS.map((prompt) => (
+              <Chip key={prompt} label={prompt} onPress={() => void send(prompt)} />
+            ))}
+          </ScrollView>
+        ) : null}
         <AskCompose
           value={draft}
           onChange={(text) => {
@@ -287,13 +391,32 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   duckFrame: { width: 92, height: 92, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  duckFrameCompact: { width: 46, height: 46 },
   headerText: { flex: 1, minWidth: 0 },
   eyebrow: { marginBottom: 2 },
   title: { fontSize: 22, lineHeight: 28 },
+  titleCompact: { fontSize: 16, lineHeight: 22 },
   status: { marginTop: 2 },
   divider: { borderTopWidth: 1, marginTop: 13, marginBottom: 4 },
+  dividerCompact: { marginTop: 8 },
+  contextBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginBottom: 4,
+  },
+  contextText: { flex: 1, minWidth: 0 },
+  contextParts: { marginTop: 2 },
+  contextClose: { padding: 4 },
   list: { paddingVertical: 8 },
-  thinking: { marginVertical: 8 },
+  sendingBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginVertical: 6 },
+  sendingText: { flex: 1 },
+  cancelBtn: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 10 },
+  promptsScroll: { flexGrow: 0, marginBottom: 8 },
+  promptsRow: { gap: 6 },
   failure: { borderWidth: 1, padding: 10, gap: 8, marginBottom: 8 },
   failureText: { fontSize: 11, lineHeight: 16 },
   note: { marginBottom: 6 },

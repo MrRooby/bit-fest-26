@@ -1,16 +1,15 @@
 /**
- * Start (GUI.md 1–2): wybór serwera i użytkownika. Bez logowania w MVP: nick idzie w `X-User`.
- * `?krok=uzytkownik` otwiera od razu wybór użytkownika na zapisanym serwerze.
+ * Start (GUI.md 2): wybór lub utworzenie użytkownika na stałym serwerze. Bez logowania w MVP: nick idzie w `X-User`.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Server } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { apiRequest, describeError, normalizeServerUrl } from '@/api/client';
+import { apiRequest, describeError } from '@/api/client';
 import type { Me, Page, ServerInfo, UserSummary } from '@/api/types';
+import { FIXED_SERVER_URL } from '@/settings/settings';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -24,33 +23,24 @@ const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,50}$/;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const SERVER_TIMEOUT_MS = 5_000;
 
-type Connected = { url: string; info: ServerInfo };
-
 export default function StartScreen() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { settings, update } = useSettings();
-  const params = useLocalSearchParams<{ krok?: string }>();
 
-  const [address, setAddress] = useState(settings.serverUrl ?? '');
-  const [connecting, setConnecting] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [connected, setConnected] = useState<Connected | null>(null);
-  // Zmiana użytkownika na już wybranym serwerze: od razu krok 2 (serwer sprawdzany w tle).
-  const userStepOnly = params.krok === 'uzytkownik' && !!settings.serverUrl;
-  const serverUrl = connected?.url ?? (userStepOnly ? settings.serverUrl : null);
+  const serverUrl = settings.serverUrl ?? FIXED_SERVER_URL;
 
   const serverInfo = useQuery({
     queryKey: ['start', 'server', serverUrl],
-    queryFn: () => apiRequest<ServerInfo>(serverUrl!, '/api/server', { timeoutMs: SERVER_TIMEOUT_MS }),
-    enabled: !!serverUrl && !connected,
+    queryFn: () => apiRequest<ServerInfo>(serverUrl, '/api/server', { timeoutMs: SERVER_TIMEOUT_MS }),
+    enabled: true,
   });
 
   const users = useQuery({
     queryKey: ['start', 'users', serverUrl],
-    queryFn: () => apiRequest<Page<UserSummary>>(serverUrl!, '/api/users', { query: { limit: 200 } }),
-    enabled: !!serverUrl,
+    queryFn: () => apiRequest<Page<UserSummary>>(serverUrl, '/api/users', { query: { limit: 200 } }),
+    enabled: true,
   });
 
   const [newName, setNewName] = useState('');
@@ -58,27 +48,7 @@ export default function StartScreen() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  async function connect() {
-    const url = normalizeServerUrl(address);
-    if (!url) {
-      setServerError('Podaj poprawny adres serwera, np. 192.168.1.10:8000.');
-      return;
-    }
-    setConnecting(true);
-    setServerError(null);
-    try {
-      const info = await apiRequest<ServerInfo>(url, '/api/server', { timeoutMs: SERVER_TIMEOUT_MS });
-      setAddress(url);
-      setConnected({ url, info });
-    } catch (error) {
-      setServerError(describeError(error));
-    } finally {
-      setConnecting(false);
-    }
-  }
-
   function choose(username: string) {
-    if (!serverUrl) return;
     update({ serverUrl, username });
     router.replace('/');
   }
@@ -98,7 +68,6 @@ export default function StartScreen() {
       setCreateError('Podaj poprawny e-mail.');
       return;
     }
-    if (!serverUrl) return;
     setCreating(true);
     setCreateError(null);
     try {
@@ -111,8 +80,8 @@ export default function StartScreen() {
     }
   }
 
-  const info = connected?.info ?? serverInfo.data;
-  const configured = !!settings.serverUrl && !!settings.username;
+  const info = serverInfo.data;
+  const configured = !!settings.username;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: colors.bg }]}>
@@ -120,100 +89,70 @@ export default function StartScreen() {
         <AppText variant="eyebrow" raw>
           BIMITY
         </AppText>
-        {!serverUrl ? (
-          <>
-            <Heading title="Wybierz serwer" description="Podaj adres serwera Bimity, np. 192.168.1.10:8000." />
-            <Field
-              label="Adres serwera"
-              value={address}
-              onChangeText={setAddress}
-              placeholder="192.168.1.10:8000"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              returnKeyType="go"
-              onSubmitEditing={connect}
-              error={serverError}
-            />
-            <View style={styles.actions}>
-              <Button label="Połącz" icon={Server} onPress={connect} loading={connecting} style={styles.flex} />
-            </View>
-          </>
-        ) : (
-          <>
-            <Heading title="Wybierz użytkownika" description="Bez hasła: wybierz swój nick albo utwórz nowy." />
-            <Card notice>
-              <AppText bold raw>
-                {info ? info.name : serverUrl}
-              </AppText>
-              <AppText variant="meta" raw>
-                {serverUrl}
-                {info ? ` · API ${info.version}` : ''}
-              </AppText>
-              {serverInfo.isError && !connected ? (
-                <AppText variant="meta" color={colors.red} raw>
-                  {describeError(serverInfo.error)}
-                </AppText>
-              ) : null}
-            </Card>
-            <Button
-              label="Zmień serwer"
-              variant="secondary"
-              onPress={() => {
-                setConnected(null);
-                router.setParams({ krok: undefined });
-              }}
-            />
+        <Heading title="Wybierz użytkownika" description="Bez hasła: wybierz swój nick albo utwórz nowy." />
+        <Card notice>
+          <AppText bold raw>
+            {info ? info.name : serverUrl}
+          </AppText>
+          <AppText variant="meta" raw>
+            {serverUrl}
+            {info ? ` · API ${info.version}` : ''}
+          </AppText>
+          {serverInfo.isError ? (
+            <AppText variant="meta" color={colors.red} raw>
+              {describeError(serverInfo.error)}
+            </AppText>
+          ) : null}
+        </Card>
 
-            <AppText variant="h2">Użytkownicy</AppText>
-            {users.isPending ? <AppText variant="p">Wczytywanie…</AppText> : null}
-            {users.isError ? (
-              <Card notice>
-                <AppText variant="p" raw>
-                  {describeError(users.error)}
-                </AppText>
-                <Button label="Spróbuj ponownie" variant="secondary" onPress={() => users.refetch()} />
-              </Card>
-            ) : null}
-            {users.data?.items.map((user) => (
-              <Card
-                key={user.username}
-                onPress={() => choose(user.username)}
-                highlighted={user.username === settings.username}
-                accessibilityLabel={user.username}
-              >
-                <AppText variant="title" raw>
-                  {user.username}
-                </AppText>
-                <AppText variant="meta">
-                  {`Poziom ${user.level} · ${user.points} pkt`}
-                </AppText>
-              </Card>
-            ))}
+        <AppText variant="h2">Użytkownicy</AppText>
+        {users.isPending ? <AppText variant="p">Wczytywanie…</AppText> : null}
+        {users.isError ? (
+          <Card notice>
+            <AppText variant="p" raw>
+              {describeError(users.error)}
+            </AppText>
+            <Button label="Spróbuj ponownie" variant="secondary" onPress={() => users.refetch()} />
+          </Card>
+        ) : null}
+        {users.data && users.data.items.length === 0 ? <AppText variant="p">Brak użytkowników.</AppText> : null}
+        {users.data?.items.map((user) => (
+          <Card
+            key={user.username}
+            onPress={() => choose(user.username)}
+            highlighted={user.username === settings.username}
+            accessibilityLabel={user.username}
+          >
+            <AppText variant="title" raw>
+              {user.username}
+            </AppText>
+            <AppText variant="meta">
+              {`Poziom ${user.level} · ${user.points} pkt`}
+            </AppText>
+          </Card>
+        ))}
 
-            <AppText variant="h2">Nowy użytkownik</AppText>
-            <Field
-              label="Nick"
-              value={newName}
-              onChangeText={setNewName}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={50}
-            />
-            <Field
-              label="E-mail"
-              value={newEmail}
-              onChangeText={setNewEmail}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              error={createError}
-            />
-            <View style={styles.actions}>
-              <Button label="Utwórz i wybierz" onPress={createUser} loading={creating} style={styles.flex} />
-            </View>
-          </>
-        )}
+        <AppText variant="h2">Nowy użytkownik</AppText>
+        <Field
+          label="Nick"
+          value={newName}
+          onChangeText={setNewName}
+          autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={50}
+        />
+        <Field
+          label="E-mail"
+          value={newEmail}
+          onChangeText={setNewEmail}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          error={createError}
+        />
+        <View style={styles.actions}>
+          <Button label="Utwórz i wybierz" onPress={createUser} loading={creating} style={styles.flex} />
+        </View>
         {configured ? (
           <Button label="Anuluj" variant="muted" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         ) : null}

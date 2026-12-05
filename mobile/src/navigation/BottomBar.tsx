@@ -1,5 +1,6 @@
 /** Dolna nawigacja z projektu: pięć równych przycisków, aktywny w kolorze akcentu. */
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/theme/useAppTheme';
@@ -13,6 +14,19 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { active, select } = tabs;
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  if (keyboardVisible) return null;
 
   return (
     <View
@@ -40,7 +54,7 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
             ]}
           >
             <Icon size={20} color={color} />
-            <AppText color={color} style={styles.label} numberOfLines={1}>
+            <AppText color={color} style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
               {tab.label}
             </AppText>
           </Pressable>
@@ -61,5 +75,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 1,
     borderRightWidth: 1,
   },
-  label: { fontSize: 9 },
+  label: { fontSize: 11 },
 });

@@ -4,10 +4,15 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { normalizeServerUrl } from '@/api/client';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '@/i18n/translate';
 import { DEFAULT_THEME, isThemeId, type ThemeId } from '@/theme/themes';
 
 export const SETTINGS_KEY = 'app.settings.v1';
+
+export const DEFAULT_TAILSCALE_SERVER_URL = 'http://100.118.238.112:8000';
+export const FIXED_SERVER_URL =
+  normalizeServerUrl(process.env.EXPO_PUBLIC_SERVER_URL ?? '') ?? DEFAULT_TAILSCALE_SERVER_URL;
 
 export type Settings = {
   /** Adres serwera bez końcowego `/`, np. `http://192.168.1.10:8000`. */
@@ -21,7 +26,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  serverUrl: null,
+  serverUrl: FIXED_SERVER_URL,
   username: null,
   theme: DEFAULT_THEME,
   language: DEFAULT_LANGUAGE,
@@ -44,7 +49,7 @@ export function parseSettings(raw: string | null): Settings {
   if (typeof data !== 'object' || data === null) return { ...DEFAULT_SETTINGS };
   const d = data as Record<string, unknown>;
   return {
-    serverUrl: optionalString(d.serverUrl),
+    serverUrl: FIXED_SERVER_URL,
     username: optionalString(d.username),
     theme: isThemeId(d.theme) ? d.theme : DEFAULT_THEME,
     language: isLanguage(d.language) ? d.language : DEFAULT_LANGUAGE,

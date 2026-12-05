@@ -3,7 +3,7 @@
  * EAN, dokumentacja, „Co jest w środku”, „Kto ma”, wycena oraz „Potwierdzam” i „Edytuj”.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pencil, ThumbsUp } from 'lucide-react-native';
+import { MessageCircle, Pencil, ThumbsUp } from 'lucide-react-native';
 import { StyleSheet } from 'react-native';
 
 import { describeError } from '@/api/client';
@@ -139,6 +139,14 @@ export default function DeviceScreen() {
               style={styles.action}
             />
           </Actions>
+          <Button
+            label="Zapytaj AI Kaczkę"
+            icon={MessageCircle}
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/duck-chat', params: { device_id: String(d.id), label: deviceTitle(d) } })}
+            disabled={settings.offline}
+            style={styles.askDuck}
+          />
           {settings.offline ? <ServerOnlyNote text="Potwierdzanie i edycja wymagają połączenia z serwerem." /> : null}
         </>
       ) : null}
@@ -148,4 +156,5 @@ export default function DeviceScreen() {
 
 const styles = StyleSheet.create({
   action: { flex: 1, minWidth: 125 },
+  askDuck: { marginBottom: 8 },
 });

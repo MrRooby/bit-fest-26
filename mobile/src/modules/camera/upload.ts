@@ -1,12 +1,16 @@
 /**
  * Upload zdjęć do backendu: `/api/identification/*` i `/api/images`.
  *
- * - Multipart w konwencji React Native (`{ uri, name, type }`). Nagłówka `Content-Type` NIE ustawiamy:
+ * - Multipart na natywnym Expo SDK 58 (`expo/fetch`) wysyła `expo-file-system` `File` (ma `.bytes()`),
+ *   a na webie `Blob`. Nagłówka `Content-Type` NIE ustawiamy:
  *   `fetch` sam doda `multipart/form-data; boundary=...`, a ręczny nagłówek bez boundary daje 422.
  * - `fetch` w RN nie ma timeoutu, więc używamy `AbortController`.
  * - Dwa formaty błędów: identyfikacja `{error, message}`, reszta API (`HTTPException`) `{detail}`.
  * - Brak automatycznych ponowień zapytań do AI (koszt, rate limit). GUI dostaje `retryAfterSec`.
  */
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
+
 import {
   getCameraConfig,
   IDENTIFY_DEFAULT_MAX_MB,
@@ -140,9 +144,12 @@ async function request<T>(path: string, options: RequestOptions): Promise<ApiRes
   }
 }
 
-function photoPart(photo: LocalPhoto): Blob {
-  // Konwencja React Native dla plików w FormData; typy DOM jej nie znają.
-  return { uri: photo.uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob;
+function createPhotoPart(photo: LocalPhoto): Blob | Promise<Blob> {
+  if (Platform.OS === 'web') {
+    return fetch(photo.uri).then((res) => res.blob());
+  }
+  // Expo SDK 58 `expo/fetch` wymaga obiektu z `.bytes()` (`expo-file-system` `File`) zamiast `{ uri, name, type }`.
+  return new File(photo.uri);
 }
 
 function tooLarge(photo: LocalPhoto, limitMb: number): ApiError | null {
@@ -168,7 +175,12 @@ export async function identify(
   if (localError) return { ok: false, error: localError };
 
   const form = new FormData();
-  form.append('file', photoPart(photo));
+  const part = createPhotoPart(photo);
+  if (part instanceof Promise) {
+    form.append('file', await part, 'photo.jpg');
+  } else {
+    form.append('file', part);
+  }
   form.append('scan_type', scanType);
   return request<IdentificationResponse>('/api/identification/identify', {
     method: 'POST',
@@ -188,7 +200,12 @@ export async function uploadImage(
   if (localError) return { ok: false, error: localError };
 
   const form = new FormData();
-  form.append('file', photoPart(photo));
+  const part = createPhotoPart(photo);
+  if (part instanceof Promise) {
+    form.append('file', await part, 'photo.jpg');
+  } else {
+    form.append('file', part);
+  }
   form.append('item_type', itemType);
   form.append('item_id', String(itemId));
   return request<ImageMeta>('/api/images', {

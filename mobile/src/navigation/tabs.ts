@@ -15,14 +15,27 @@ export const TABS: readonly TabDef[] = [
   { id: 'profile', label: 'Profil', href: '/profile' },
 ];
 
-export const DEFAULT_TAB: TabId = 'catalog';
+const SEGMENT_TO_TAB = new Map<string, TabId>([
+  ['catalog', 'catalog'],
+  ['component', 'catalog'],
+  ['device', 'catalog'],
+  ['instruction', 'catalog'],
+  ['stock', 'stock'],
+  ['market', 'market'],
+  ['listing', 'market'],
+  ['community', 'community'],
+  ['thread', 'community'],
+  ['chat', 'community'],
+  ['profile', 'profile'],
+  ['leaderboard', 'profile'],
+  ['person', 'profile'],
+]);
 
 /**
- * Zakładka podświetlona dla ścieżki. Jak w projekcie: zakładka zmienia się tylko przy wejściu
- * na jej ekran główny; pozostałe ekrany (Home, szczegóły, ustawienia) zostawiają poprzednią.
+ * Zakładka podświetlona dla ścieżki (zarówno główne ekrany zakładek, jak i ich ekrany szczegółów).
+ * Ekrany poza zakładkami (Home, skaner, czat, powiadomienia, ustawienia) zwracają `null`.
  */
-export function tabForPath(pathname: string, previous: TabId): TabId {
-  const first = pathname.split('/').filter(Boolean)[0];
-  const tab = TABS.find((t) => t.id === first);
-  return tab ? tab.id : previous;
+export function tabForPath(pathname: string): TabId | null {
+  const first = pathname.split('?')[0].split('/').filter(Boolean)[0];
+  return first ? (SEGMENT_TO_TAB.get(first) ?? null) : null;
 }

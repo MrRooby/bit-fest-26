@@ -23,6 +23,7 @@ import {
   captureErrorView,
   componentIds,
   deviceTitle,
+  expectedItemsFromIdentification,
   itemsFromIdentification,
   rankItems,
   scanErrorView,
@@ -97,7 +98,13 @@ export function useScanner() {
 
       const data = response.data;
       const items = itemsFromIdentification(data);
-      const prices = await fetchComponentPrices(queryClient, api, settings.serverUrl, componentIds(items));
+      const expectedItems = expectedItemsFromIdentification(data);
+      const prices = await fetchComponentPrices(
+        queryClient,
+        api,
+        settings.serverUrl,
+        componentIds([...items, ...expectedItems]),
+      );
       if (c.signal.aborted) return;
       update({
         kind: 'result',
@@ -109,6 +116,7 @@ export function useScanner() {
           deviceTitle: deviceTitle(data.device),
           deviceId: data.device?.matched_device_id ?? null,
           items: rankItems(applyPrices(items, prices)),
+          expectedItems: rankItems(applyPrices(expectedItems, prices)),
         },
       });
     },

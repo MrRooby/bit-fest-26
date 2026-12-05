@@ -2,9 +2,17 @@
  * Czysta logika skanera: wynik `/api/identification/identify` → części z wyceną,
  * ranking do sceny, podsumowanie worka, parametry formularza ogłoszenia, kadry części i komunikaty błędów.
  */
+import type { ScanContext } from '@/features/assistant/types';
 import { formatPrice, pickMedian } from '@/features/market/logic';
 import type { Medians } from '@/features/market/types';
-import type { ApiError, BBox, CaptureResult, IdentificationResponse, IdentifiedDevice } from '@/modules/camera/types';
+import type {
+  ApiError,
+  BBox,
+  CaptureResult,
+  IdentificationResponse,
+  IdentifiedDevice,
+  VerificationStatus,
+} from '@/modules/camera/types';
 
 import type { ScanItem, ScanResult } from './types';
 
@@ -36,6 +44,12 @@ export function itemsFromIdentification(response: IdentificationResponse): ScanI
     bbox: d.bbox,
     origin: 'detected',
     unitPrice: null,
+    verification: d.verification,
+    candidates: d.candidates,
+    functionDescription: d.function_description?.trim() || null,
+    reusabilityNote: d.reusability_note?.trim() || null,
+    docUrl: d.doc_url ?? null,
+    smdLookupUrl: d.smd_lookup_url ?? null,
   }));
   const detected = new Set(items.map((i) => i.componentId).filter((id): id is number => id != null));
   for (const known of response.device?.known_components ?? []) {
@@ -55,6 +69,63 @@ export function itemsFromIdentification(response: IdentificationResponse): ScanI
     });
   }
   return items;
+}
+
+/**
+ * Spodziewane komponenty urządzenia z bazy, których nie ma ani w wykryciach VLM,
+ * ani w `known_components` (deduplikacja po `component_id`).
+ */
+export function expectedItemsFromIdentification(response: IdentificationResponse): ScanItem[] {
+  const seen = new Set<number>();
+  for (const d of response.detections) {
+    if (d.matched_component_id != null) seen.add(d.matched_component_id);
+  }
+  for (const known of response.device?.known_components ?? []) {
+    seen.add(known.component_id);
+  }
+  const expected: ScanItem[] = [];
+  for (const item of response.device?.expected_components ?? []) {
+    if (seen.has(item.component_id)) continue;
+    seen.add(item.component_id);
+    expected.push({
+      key: `e${item.component_id}`,
+      name: item.name,
+      detail: item.part_number || null,
+      category: item.category,
+      componentId: item.component_id,
+      quantity: Math.max(1, item.quantity),
+      confidence: null,
+      bbox: null,
+      origin: 'expected',
+      unitPrice: null,
+    });
+  }
+  return expected;
+}
+
+const VERIFICATION_META: Record<VerificationStatus, { label: string; tone: 'good' | 'default' | 'warn' }> = {
+  confirmed: { label: 'Potwierdzony', tone: 'good' },
+  candidate: { label: 'Kandydat', tone: 'default' },
+  visual_only: { label: 'Tylko wizualnie', tone: 'warn' },
+  generic: { label: 'Ogólny', tone: 'default' },
+};
+
+/** Etykieta i kolor znacznika weryfikacji komponentu z VLM. */
+export function verificationMeta(status?: VerificationStatus): { label: string; tone: 'good' | 'default' | 'warn' } | null {
+  return status ? VERIFICATION_META[status] ?? null : null;
+}
+
+/** Kontekst skanu przekazywany do czatu z AI Kaczką (`/api/assistant/ask`). */
+export function scanContextFromResult(
+  result: Pick<ScanResult, 'deviceId' | 'deviceTitle' | 'items' | 'summary'>,
+): ScanContext {
+  const partNumbers = [...new Set(result.items.map((i) => i.detail?.trim() ?? '').filter(Boolean))].slice(0, 12);
+  return {
+    device_id: result.deviceId ?? null,
+    device_name: result.deviceTitle ?? null,
+    part_numbers: partNumbers,
+    summary: result.summary ?? null,
+  };
 }
 
 export function componentIds(items: readonly ScanItem[]): number[] {

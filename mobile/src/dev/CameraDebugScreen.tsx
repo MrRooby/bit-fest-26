@@ -5,6 +5,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { FIXED_SERVER_URL } from '@/settings/settings';
+
 import {
   configureCamera,
   getIdentificationStatus,
@@ -20,7 +22,7 @@ import {
 } from '../modules/camera';
 
 export default function CameraDebugScreen() {
-  const [serverUrl, setServerUrl] = useState('http://192.168.1.10:8000');
+  const [serverUrl, setServerUrl] = useState(FIXED_SERVER_URL);
   const [photo, setPhoto] = useState<LocalPhoto | null>(null);
   const [log, setLog] = useState('');
   const abortRef = useRef<AbortController | null>(null);

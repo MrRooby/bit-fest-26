@@ -1,4 +1,5 @@
 /** Pole formularza z projektu: etykieta `.field` i pole `.input`. */
+import { useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useT } from '@/i18n/useT';
@@ -12,9 +13,11 @@ type Props = TextInputProps & {
   error?: string | null;
 };
 
-export function Field({ label, error, style, placeholder, multiline, ...rest }: Props) {
+export function Field({ label, error, style, placeholder, multiline, onFocus, onBlur, ...rest }: Props) {
   const { colors } = useAppTheme();
   const t = useT();
+  const [focused, setFocused] = useState(false);
+
   return (
     <View>
       {label ? <AppText variant="label">{label}</AppText> : null}
@@ -24,12 +27,20 @@ export function Field({ label, error, style, placeholder, multiline, ...rest }: 
         placeholder={placeholder ? t(placeholder) : undefined}
         placeholderTextColor={colors.placeholder}
         selectionColor={colors.accent}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
         style={[
           styles.input,
           multiline && styles.multiline,
           {
             backgroundColor: colors.inputBg,
-            borderColor: error ? colors.red : colors.line,
+            borderColor: error ? colors.red : focused ? colors.accent : colors.line,
             color: colors.text,
             fontFamily: FONT.regular,
           },
@@ -46,7 +57,7 @@ export function Field({ label, error, style, placeholder, multiline, ...rest }: 
 }
 
 const styles = StyleSheet.create({
-  input: { minHeight: 43, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 10, fontSize: 12 },
+  input: { minHeight: 46, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 10, fontSize: 15 },
   multiline: { minHeight: 100, textAlignVertical: 'top' },
   error: { marginTop: 5 },
 });

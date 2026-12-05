@@ -43,7 +43,7 @@ export default function ProfileScreen() {
             <Button
               label="Wybierz użytkownika"
               variant="secondary"
-              onPress={() => router.push({ pathname: '/start', params: { krok: 'uzytkownik' } })}
+              onPress={() => router.push('/start')}
               style={styles.top}
             />
           </Card>

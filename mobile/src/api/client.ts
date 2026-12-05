@@ -145,16 +145,21 @@ export async function apiRequest<T>(baseUrl: string, path: string, options: Requ
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   let data: unknown = null;
+  let parseFailed = false;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
       data = null;
+      parseFailed = true;
     }
   }
   if (!response.ok) {
     const { message, code } = errorMessage(data);
     throw new ApiError(response.status, message ?? statusMessage(response.status), code);
+  }
+  if (parseFailed) {
+    throw new ApiError(response.status, 'Nieprawidłowa odpowiedź serwera.');
   }
   return data as T;
 }
