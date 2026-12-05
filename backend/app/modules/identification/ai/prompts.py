@@ -2,7 +2,7 @@
 
 from app.modules.identification.schemas import ScanType
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v4"
 
 # Przykładowe kategorie. Docelowa lista wartości `components.category` jest do ustalenia
 # z zespołem (plan_implementacji_ai.md, sekcja 12).
@@ -25,71 +25,63 @@ CATEGORY_HINTS = (
 )
 
 _JSON_SCHEMA_SPEC = (
-    "Zwróć WYŁĄCZNIE poprawny obiekt JSON (bez tekstu przed ani po, bez markdown, bez linków URL) "
+    "Zwróć WYŁĄCZNIE poprawny, zwarty obiekt JSON (bez tekstu przed ani po, bez markdown, bez linków URL) "
     "o dokładnie takiej strukturze:\n"
-    """{
-  "summary": "Krótki opis płytki lub urządzenia po polsku (1-2 zdania).",
-  "device_manufacturer": "Producent urządzenia, jeśli widoczny lub pewny, inaczej null",
-  "device_model": "Oznaczenie modelu urządzenia, jeśli widoczne lub pewne, inaczej null",
-  "detections": [
-    {
-      "category": "jedna z kategorii: """
+    """{"summary":"Krótki opis płytki lub urządzenia po polsku (1-2 zdania).","device_manufacturer":"Producent urządzenia, jeśli widoczny lub pewny, inaczej null","device_model":"Model urządzenia, jeśli widoczny lub pewny, inaczej null","detections":[{"category":"jedna z kategorii: """
     + ", ".join(CATEGORY_HINTS)
-    + """",
-      "name": "Czytelna nazwa komponentu po polsku",
-      "manufacturer": "Producent komponentu, jeśli znany lub widoczny, inaczej null",
-      "part_number": "Dokładne oznaczenie katalogowe, jeśli czytelne na obudowie lub jednoznaczne, inaczej null",
-      "package_type": "Typ obudowy, np. SOIC-8, QFP-48, TO-220, SMD, THT, lub null",
-      "ocr_marking": "Dokładny tekst odczytany z obudowy elementu albo null",
-      "function_description": "Krótki opis funkcji tego elementu w układzie po polsku.",
-      "reusability_note": "Krótka wskazówka, czy warto go odzyskać z elektrośmiecia, albo null.",
-      "confidence": 0.85,
-      "bbox": {"x": 0.10, "y": 0.20, "w": 0.15, "h": 0.12}
-    }
-  ]
-}"""
+    + """","name":"Czytelna nazwa komponentu po polsku","manufacturer":"Producent konkretnego komponentu lub null","part_number":"Oznaczenie katalogowe odczytane z obudowy elementu lub null","package_type":"Typ obudowy (np. SOIC-8, QFP, TO-220, SMD, THT) lub null","ocr_marking":"Dokładny napis z obudowy elementu lub null","function_description":"Krótki opis funkcji elementu po polsku (max 1 zdanie).","reusability_note":"Krótka uwaga o wartości odzysku lub null.","confidence":0.85,"bbox":{"x":0.10,"y":0.20,"w":0.15,"h":0.12}}]}"""
 )
 
 _COMMON_RULES = """Zasady bezwzględne:
-1. Wszystkie opisy (summary, category, name, function_description, reusability_note) pisz po polsku.
-2. NIE zmyślaj oznaczeń katalogowych (part_number). Jeśli napis na układzie jest nieczytelny, rozmazany lub niejednoznaczny, ustaw "part_number": null i obniż "confidence" (np. 0.3-0.55).
-3. NIE generuj żadnych adresów URL ani linków do dokumentacji.
-4. Wartości "confidence" muszą być liczbą z przedziału 0.0 do 1.0.
-5. Jeśli potrafisz dokładnie zlokalizować element na zdjęciu, podaj "bbox" jako współrzędne znormalizowane do 0.0..1.0 względem wymiarów zdjęcia (x, y = lewy górny róg, w = szerokość, h = wysokość). Jeśli nie jesteś pewien położenia, ustaw "bbox": null.
-6. Jeśli na zdjęciu nie widać żadnych komponentów lub zdjęcie jest nieczytelne, zwróć pustą listę "detections": [] i opisz powód w "summary".
-7. "manufacturer" to nazwa firmy (np. Texas Instruments, STMicroelectronics), nigdy oznaczenie elementu. Jeśli nie znasz producenta, ustaw null."""
+1. Wszystkie opisy (summary, category, name, function_description, reusability_note) pisz po polsku, krótko i rzeczowo.
+2. NIE zmyślaj i NIE zgaduj oznaczeń katalogowych (part_number) z pamięci ani z przykładów. Jeśli napis na obudowie elementu jest nieczytelny, rozmazany lub element nie ma nadruku (np. małe kondensatory/rezystory SMD), ustaw "part_number": null i "ocr_marking": null.
+3. Pole "ocr_marking" dotyczy WYŁĄCZNIE napisu fizycznie nadrukowanego na obudowie samego komponentu. NIE wpisuj tam oznaczeń montażowych z laminatu ani nazw portów czy napięć (np. R1, C1, D1, HDMI, USB, 110V, 220V).
+4. NIE generuj żadnych adresów URL ani linków.
+5. Wartości "confidence" muszą być liczbą z przedziału 0.0 do 1.0.
+6. Podaj "bbox" jako znormalizowane współrzędne 0.0..1.0 względem wymiarów zdjęcia (x, y = lewy górny róg, w = szerokość, h = wysokość). Jeśli element jest niewidoczny lub niepewny, ustaw "bbox": null.
+7. "manufacturer" to producent konkretnego KOMPONENTU (np. Texas Instruments, STMicroelectronics, Espressif, Broadcom), NIGDY nazwa producenta całego urządzenia (np. Sony, Fluke, RIGOL, Seagate, Arduino). Jeśli producent komponentu nie jest znany lub widoczny na samym komponencie, ustaw null."""
 
 _PCB_SYSTEM_PROMPT = (
     "Jesteś doświadczonym inżynierem elektronikiem pomagającym rozpoznawać komponenty na płytkach PCB "
     "z elektrośmieci w aplikacji Elektroświadomość.\n\n"
     + _COMMON_RULES
+    + "\n8. Jeśli na zdjęciu nie widać żadnych komponentów (np. zdjęcie jest puste, rozmazane lub przedstawia wyłącznie spód laminatu bez elementów), zwróć pustą listę \"detections\": [] i opisz powód w \"summary\"."
     + "\n\n"
     + _JSON_SCHEMA_SPEC
 )
 
 _PCB_USER_PROMPT = (
-    "Przeanalizuj zdjęcie płytki PCB. Zidentyfikuj najważniejsze i najbardziej wartościowe do odzysku "
-    "komponenty (układy scalone, mikrokontrolery, regulatory napięcia, tranzystory mocy, dławiki/cewki, "
-    "większe kondensatory, przekaźniki, złącza, czujniki). Odczytaj napisy z obudów (ocr_marking). "
+    "Przeanalizuj zdjęcie płytki PCB. Wypisz od 3 do 6 najważniejszych, wyraźnie widocznych i różnych "
+    "komponentów wartych odzysku (układy scalone, mikrokontrolery, regulatory napięcia, tranzystory mocy, "
+    "transformatory, cewki, duże kondensatory elektrolityczne, przekaźniki, złącza). "
+    "Nigdy nie powielaj identycznych elementów ani serii oznaczeń montażowych (jak C1, C2, C3). "
+    "Wpisuj part_number i ocr_marking wyłącznie wtedy, gdy napis na obudowie elementu jest faktycznie czytelny na zdjęciu. "
     "Jeśli na płytce widać producenta lub model urządzenia, wpisz je w device_manufacturer i device_model. "
-    "Podaj wynik wyłącznie jako JSON."
+    "Zwróć wyłącznie poprawny, kompletny JSON."
 )
 
 _DEVICE_SYSTEM_PROMPT = (
     "Jesteś specjalistą od napraw i odzysku elektroniki (e-waste) w aplikacji Elektroświadomość. "
     "Pomagasz zidentyfikować całe urządzenie ze zdjęcia oraz wskazać wartościowe moduły i komponenty, "
-    "które zwykle znajdują się w jego wnętrzu.\n\n"
+    "które znajdują się w jego wnętrzu.\n\n"
     + _COMMON_RULES
+    + "\n8. Dla każdego rozpoznanego urządzenia elektronicznego (nawet gdy obudowa jest zamknięta, np. router, "
+    "multimetr, zasilacz, wzmacniacz, oscyloskop) ZAWSZE wypisz w \"detections\" od 3 do 6 typowych, najważniejszych "
+    "podzespołów i komponentów wartych odzysku z jego wnętrza (z \"bbox\": null, \"part_number\": null, "
+    "\"ocr_marking\": null, \"manufacturer\": null oraz \"confidence\" w zakresie 0.45–0.70). "
+    "Pustą listę \"detections\": [] zwróć tylko wtedy, gdy zdjęcie nie przedstawia urządzenia elektronicznego."
     + "\n\n"
     + _JSON_SCHEMA_SPEC
 )
 
 _DEVICE_USER_PROMPT = (
-    "Przeanalizuj zdjęcie urządzenia elektronicznego. Rozpoznaj jego producenta (device_manufacturer) "
-    "i model (device_model), jeśli są widoczne na obudowie lub tabliczce znamionowej; jeśli nie, ustaw null "
-    "i opisz typ urządzenia w summary. W liście detections wypisz główne widoczne lub wysoce prawdopodobne "
-    "podzespoły i komponenty warte odzysku z tego urządzenia; elementom niewidocznym na zdjęciu ustaw "
-    "\"bbox\": null i niższe \"confidence\". Zwróć wyłącznie JSON."
+    "Przeanalizuj zdjęcie urządzenia elektronicznego. Rozpoznaj producenta (device_manufacturer) "
+    "i model (device_model) z obudowy lub tabliczki znamionowej; jeśli są nieczytelne, ustaw null "
+    "i opisz typ urządzenia w summary. W liście detections wypisz 3–6 głównych widocznych lub typowych dla tego "
+    "urządzenia podzespołów wartych odzysku (np. układ sterujący, moduł zasilania, transformator, duże kondensatory, "
+    "tranzystory mocy, złącza, wyświetlacz, silnik). Elementom niewidocznym na zdjęciu ustaw "
+    "\"bbox\": null, \"part_number\": null, \"ocr_marking\": null, \"manufacturer\": null i \"confidence\" 0.45–0.70. "
+    "Zwróć wyłącznie poprawny, kompletny JSON."
 )
 
 
