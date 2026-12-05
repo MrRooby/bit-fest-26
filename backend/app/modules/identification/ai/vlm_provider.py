@@ -4,13 +4,13 @@ import asyncio
 import base64
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import httpx
 from pydantic import ValidationError
 
 from app.modules.identification.ai.base import (
+    VLMBusyError,
     VLMProviderError,
     VLMResponseParseError,
     VLMTimeoutError,
@@ -63,7 +63,14 @@ def _extract_message_text(response_data: dict[str, Any]) -> str:
 
 
 class OpenAICompatibleVLMProvider:
-    """Klient VLM wykorzystujący wspólny endpoint /v1/chat/completions."""
+    """Klient VLM wykorzystujący wspólny endpoint /v1/chat/completions.
+
+    Instancja powinna być jedna na proces (singleton w `lifespan` FastAPI), bo semafor
+    ogranicza liczbę równoległych inferencji dla całego backendu.
+    """
+
+    # Ile razy łącznie pytamy model, gdy zwraca JSON niezgodny ze schematem.
+    MAX_PARSE_ATTEMPTS = 2
 
     def __init__(
         self,
@@ -72,7 +79,19 @@ class OpenAICompatibleVLMProvider:
     ) -> None:
         self._settings = settings
         self._http_client = http_client
+        self._owns_http_client = http_client is None
         self._semaphore = asyncio.Semaphore(settings.vlm_max_concurrency)
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        if self._http_client is None:
+            self._http_client = httpx.AsyncClient(timeout=self._settings.vlm_timeout_seconds)
+        return self._http_client
+
+    async def aclose(self) -> None:
+        """Zamyka klienta HTTP, jeśli provider sam go utworzył."""
+        if self._owns_http_client and self._http_client is not None:
+            await self._http_client.aclose()
+            self._http_client = None
 
     def _build_payload(
         self,
@@ -122,7 +141,8 @@ class OpenAICompatibleVLMProvider:
             scan_type=scan_type,
             include_response_format=True,
         )
-        response = await client.post(url, headers=headers, json=payload)
+        timeout = self._settings.vlm_timeout_seconds
+        response = await client.post(url, headers=headers, json=payload, timeout=timeout)
 
         # Część lokalnych serwerów/modeli odrzuca parametr response_format.
         if response.status_code in (400, 422) and "response_format" in response.text.lower():
@@ -131,7 +151,9 @@ class OpenAICompatibleVLMProvider:
                 scan_type=scan_type,
                 include_response_format=False,
             )
-            response = await client.post(url, headers=headers, json=fallback_payload)
+            response = await client.post(
+                url, headers=headers, json=fallback_payload, timeout=timeout
+            )
 
         if response.status_code >= 400:
             snippet = response.text[:300].strip()
@@ -148,44 +170,64 @@ class OpenAICompatibleVLMProvider:
             raise VLMResponseParseError("Odpowiedź HTTP z serwera VLM musi być obiektem JSON.")
         return data
 
-    async def analyze_image(self, image_path: Path, scan_type: ScanType) -> VLMScanResult:
-        """Wysyła przygotowany obraz JPEG do VLM i zwraca zwalidowany wynik z linkami."""
-        image_bytes = image_path.read_bytes()
-        image_b64 = base64.b64encode(image_bytes).decode("ascii")
-
-        async with self._semaphore:
-            try:
-                if self._http_client is not None:
-                    raw_response = await self._post_completion(
-                        self._http_client,
-                        image_b64=image_b64,
-                        scan_type=scan_type,
-                    )
-                else:
-                    async with httpx.AsyncClient(
-                        timeout=self._settings.vlm_timeout_seconds
-                    ) as client:
-                        raw_response = await self._post_completion(
-                            client,
-                            image_b64=image_b64,
-                            scan_type=scan_type,
-                        )
-            except httpx.TimeoutException as exc:
-                raise VLMTimeoutError(
-                    f"Przekroczono czas oczekiwania ({self._settings.vlm_timeout_seconds} s) na VLM."
-                ) from exc
-            except httpx.HTTPError as exc:
-                raise VLMProviderError(f"Błąd połączenia z serwerem VLM: {exc}") from exc
+    async def _request_and_parse(self, *, image_b64: str, scan_type: ScanType) -> VLMScanResult:
+        """Jedno wywołanie modelu: żądanie HTTP, wyciągnięcie i walidacja JSON."""
+        try:
+            raw_response = await self._post_completion(
+                self._get_http_client(),
+                image_b64=image_b64,
+                scan_type=scan_type,
+            )
+        except httpx.TimeoutException as exc:
+            raise VLMTimeoutError(
+                f"Przekroczono czas oczekiwania ({self._settings.vlm_timeout_seconds} s) na VLM."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise VLMProviderError(f"Błąd połączenia z serwerem VLM: {exc}") from exc
 
         content = _extract_message_text(raw_response)
         json_payload = _extract_json_payload(content)
-
         try:
-            parsed = VLMScanResult.model_validate_json(json_payload)
+            return VLMScanResult.model_validate_json(json_payload)
         except ValidationError as exc:
             raise VLMResponseParseError(
                 f"Model VLM zwrócił JSON niezgodny ze schematem: {exc}"
             ) from exc
 
-        return enrich_scan_result_links(parsed)
+    async def _acquire_slot(self) -> None:
+        try:
+            await asyncio.wait_for(
+                self._semaphore.acquire(),
+                timeout=self._settings.vlm_queue_timeout_seconds,
+            )
+        except TimeoutError as exc:
+            raise VLMBusyError(
+                "Model AI jest zajęty innymi analizami. Spróbuj ponownie za chwilę."
+            ) from exc
+
+    async def analyze_image(self, image_bytes: bytes, scan_type: ScanType) -> VLMScanResult:
+        """Wysyła przygotowany obraz JPEG do VLM i zwraca zwalidowany wynik z linkami.
+
+        Przy odpowiedzi niezgodnej ze schematem pyta model jeszcze raz (łącznie
+        `MAX_PARSE_ATTEMPTS` prób). Błędów HTTP i timeoutów nie ponawia.
+        """
+        image_b64 = base64.b64encode(image_bytes).decode("ascii")
+
+        await self._acquire_slot()
+        try:
+            last_error: VLMResponseParseError | None = None
+            for _ in range(self.MAX_PARSE_ATTEMPTS):
+                try:
+                    parsed = await self._request_and_parse(
+                        image_b64=image_b64, scan_type=scan_type
+                    )
+                except VLMResponseParseError as exc:
+                    last_error = exc
+                    continue
+                return enrich_scan_result_links(parsed)
+        finally:
+            self._semaphore.release()
+
+        assert last_error is not None
+        raise last_error
 

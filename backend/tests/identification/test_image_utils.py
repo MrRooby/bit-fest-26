@@ -1,7 +1,6 @@
-"""Testy przetwarzania obrazów, usuwania EXIF i plików tymczasowych."""
+"""Testy przetwarzania obrazów i usuwania EXIF."""
 
 from io import BytesIO
-from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -10,9 +9,7 @@ from app.modules.identification.image_utils import (
     ImageTooLargeError,
     ImageValidationError,
     UnsupportedImageFormatError,
-    cleanup_tmp_dir,
     prepare_image_bytes,
-    temporary_prepared_image,
 )
 
 
@@ -84,36 +81,3 @@ def test_prepare_image_rejects_empty_oversized_and_invalid_bytes() -> None:
     Image.new("RGB", (100, 100)).save(bmp_buf, format="BMP")
     with pytest.raises(UnsupportedImageFormatError):
         prepare_image_bytes(bmp_buf.getvalue(), max_size_mb=10, max_dimension_px=1280)
-
-
-def test_temporary_prepared_image_always_deletes_file(tmp_path: Path) -> None:
-    raw = _make_image_bytes((640, 480))
-
-    with temporary_prepared_image(
-        raw, tmp_dir=tmp_path, max_size_mb=10, max_dimension_px=1280
-    ) as path:
-        assert path.exists()
-        assert path.parent == tmp_path
-    assert not path.exists()
-
-    created_paths: list[Path] = []
-    with pytest.raises(RuntimeError):
-        with temporary_prepared_image(
-            raw, tmp_dir=tmp_path, max_size_mb=10, max_dimension_px=1280
-        ) as path:
-            created_paths.append(path)
-            assert path.exists()
-            raise RuntimeError("boom")
-    assert len(created_paths) == 1
-    assert not created_paths[0].exists()
-
-
-def test_cleanup_tmp_dir_removes_only_orphaned_jpgs(tmp_path: Path) -> None:
-    (tmp_path / "orphan1.jpg").write_bytes(b"123")
-    (tmp_path / "orphan2.jpg").write_bytes(b"456")
-    (tmp_path / "keep.txt").write_text("keep", encoding="utf-8")
-
-    removed = cleanup_tmp_dir(tmp_path)
-    assert removed == 2
-    assert not (tmp_path / "orphan1.jpg").exists()
-    assert (tmp_path / "keep.txt").exists()

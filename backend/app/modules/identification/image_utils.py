@@ -1,10 +1,6 @@
-"""Walidacja, usuwanie EXIF, skalowanie i tymczasowe pliki obrazów."""
+"""Walidacja, usuwanie EXIF i skalowanie obrazów (wyłącznie w pamięci, bez plików na dysku)."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from io import BytesIO
-from pathlib import Path
-from uuid import uuid4
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -86,40 +82,3 @@ def prepare_image_bytes(
             return output.getvalue()
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise UnsupportedImageFormatError("Nie udało się przetworzyć obrazu.") from exc
-
-
-@contextmanager
-def temporary_prepared_image(
-    raw_bytes: bytes,
-    *,
-    tmp_dir: Path,
-    max_size_mb: int,
-    max_dimension_px: int,
-    jpeg_quality: int = 85,
-) -> Iterator[Path]:
-    """Przygotowuje obraz w pliku tymczasowym i zawsze usuwa go po wyjściu z kontekstu."""
-    prepared = prepare_image_bytes(
-        raw_bytes,
-        max_size_mb=max_size_mb,
-        max_dimension_px=max_dimension_px,
-        jpeg_quality=jpeg_quality,
-    )
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_path = tmp_dir / f"{uuid4().hex}.jpg"
-    tmp_path.write_bytes(prepared)
-    try:
-        yield tmp_path
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-
-def cleanup_tmp_dir(tmp_dir: Path) -> int:
-    """Usuwa osierocone tymczasowe pliki .jpg z katalogu roboczego."""
-    if not tmp_dir.exists() or not tmp_dir.is_dir():
-        return 0
-    removed = 0
-    for path in tmp_dir.glob("*.jpg"):
-        if path.is_file():
-            path.unlink(missing_ok=True)
-            removed += 1
-    return removed

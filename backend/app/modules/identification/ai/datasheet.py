@@ -20,9 +20,9 @@ def _sanitize_token(raw: str | None) -> str | None:
     return cleaned
 
 
-def build_alldatasheet_url(mpn: str | None) -> str | None:
-    """Buduje deterministyczny link wyszukiwania na AllDatasheet dla poprawnego MPN."""
-    cleaned = _sanitize_token(mpn)
+def build_alldatasheet_url(part_number: str | None) -> str | None:
+    """Buduje deterministyczny link wyszukiwania na AllDatasheet dla poprawnego oznaczenia."""
+    cleaned = _sanitize_token(part_number)
     if not cleaned:
         return None
     if len(_ALNUM_RE.findall(cleaned)) < 3:
@@ -30,8 +30,8 @@ def build_alldatasheet_url(mpn: str | None) -> str | None:
     return f"https://www.alldatasheet.com/view.jsp?Searchword={quote_plus(cleaned)}"
 
 
-def build_smd_lookup_url(ocr_marking: str | None, mpn: str | None = None) -> str | None:
-    """Buduje pomocniczy link do bazy krótkich kodów SMD (2-4 znaki) przy braku pełnego MPN."""
+def build_smd_lookup_url(ocr_marking: str | None, part_number: str | None = None) -> str | None:
+    """Buduje pomocniczy link do bazy krótkich kodów SMD (2-4 znaki) przy braku pełnego oznaczenia."""
     cleaned_ocr = _sanitize_token(ocr_marking)
     if not cleaned_ocr:
         return None
@@ -39,8 +39,8 @@ def build_smd_lookup_url(ocr_marking: str | None, mpn: str | None = None) -> str
     if not _SMD_CLEAN_RE.match(compact_ocr):
         return None
 
-    cleaned_mpn = _sanitize_token(mpn)
-    if cleaned_mpn and cleaned_mpn.replace(" ", "").lower() != compact_ocr.lower():
+    cleaned_part = _sanitize_token(part_number)
+    if cleaned_part and cleaned_part.replace(" ", "").lower() != compact_ocr.lower():
         return None
 
     return f"https://www.smdcode.net/en/smd-code/{quote_plus(compact_ocr)}"
@@ -51,8 +51,8 @@ def enrich_scan_result_links(result: VLMScanResult) -> VLMScanResult:
     enriched_detections = [
         item.model_copy(
             update={
-                "datasheet_url": build_alldatasheet_url(item.mpn),
-                "smd_lookup_url": build_smd_lookup_url(item.ocr_marking, item.mpn),
+                "alldatasheet_search_url": build_alldatasheet_url(item.part_number),
+                "smd_lookup_url": build_smd_lookup_url(item.ocr_marking, item.part_number),
             }
         )
         for item in result.detections

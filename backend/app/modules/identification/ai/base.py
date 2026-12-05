@@ -1,6 +1,5 @@
 """Bazowe wyjątki i protokół providera identyfikacji."""
 
-from pathlib import Path
 from typing import Protocol
 
 from app.modules.identification.schemas import ScanType, VLMScanResult
@@ -14,6 +13,10 @@ class VLMTimeoutError(VLMProviderError):
     """Przekroczono limit czasu oczekiwania na odpowiedź modelu VLM."""
 
 
+class VLMBusyError(VLMProviderError):
+    """Model jest zajęty dłużej niż dopuszczalny czas oczekiwania w kolejce."""
+
+
 class VLMResponseParseError(VLMProviderError):
     """Odpowiedź modelu VLM nie jest poprawnym JSON zgodnym ze schematem."""
 
@@ -21,7 +24,10 @@ class VLMResponseParseError(VLMProviderError):
 class IdentificationProvider(Protocol):
     """Wspólny interfejs dostawców identyfikacji komponentów i urządzeń."""
 
-    async def analyze_image(self, image_path: Path, scan_type: ScanType) -> VLMScanResult:
-        """Analizuje obraz z dysku i zwraca ustrukturyzowany wynik identyfikacji."""
+    async def analyze_image(self, image_bytes: bytes, scan_type: ScanType) -> VLMScanResult:
+        """Analizuje przygotowany obraz JPEG (z pamięci) i zwraca ustrukturyzowany wynik."""
         ...
 
+    async def aclose(self) -> None:
+        """Zwalnia zasoby providera (np. połączenia HTTP)."""
+        ...

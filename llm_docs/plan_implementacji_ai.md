@@ -170,6 +170,51 @@ backend/app/modules/identification/
 
 Rejestracja routera i providera w `lifespan` w głównym `main.py` (szkielet backendu należy do osoby od backendu).
 
+## 8. Modele i dostawcy API
+
+Stan na grudzień 2026. Darmowe oferty zmieniają się co kilka tygodni (limity, lista modeli, wycofania), a większość danych pochodzi z blogów agregatorów, które sobie przeczą. Przed użyciem każdą pozycję sprawdzić na stronie dostawcy. Pewniejsze informacje oznaczone są jako „oficjalnie”.
+
+### 8.1. Wymagania, które decydują o wyborze
+
+- **Wejście obrazu + dobry odczyt drobnych napisów** (oznaczenia na układach) i wiedza o elektronice (rozpoznanie funkcji, producenta).
+- **Endpoint OpenAI-compatible** `/chat/completions`, wtedy zmiana dostawcy to tylko `.env` (kod już to obsługuje).
+- **Zgodność z regulaminem w UE.** Aplikacja jest dla użytkowników w Polsce.
+- **Self-hosting:** community serwer musi móc działać na lokalnym modelu albo bez AI.
+
+### 8.2. Porównanie dostawców
+
+| Dostawca | Koszt | Modele z obrazem | Ograniczenia | Do czego |
+|---|---|---|---|---|
+| **Ollama lokalnie** | 0 zł, własne GPU | `qwen3-vl:4b` / `:8b`, `qwen3.5:4b` / `:9b`, `gemma4:e4b` / `12b` | jakość i czas zależne od karty; 8 GB VRAM to modele do ~9B w Q4 | development, prywatność, community serwery z GPU |
+| **NVIDIA NIM** (`build.nvidia.com`) | darmowy dostęp próbny po rejestracji w NVIDIA Developer Program | m.in. `nemotron-3.5-super-vl-120b-a12b` i `nemotron-3-nano-omni-30b-a3b` (oficjalnie na liście katalogu), Mistral Large 4, Gemma 4 | warunki próbne: **tylko testy i ewaluacja, nie produkcja**; limity nieopublikowane (społeczność podaje ~40 RPM); modele mają daty wycofania (potem HTTP 410) | ewaluacja dużych modeli, porównanie z lokalnym; demo po potwierdzeniu, że mieści się w „evaluation” |
+| **OpenRouter `:free`** | 0 zł; po jednorazowym doładowaniu 10 USD wyższy limit | `nvidia/nemotron-3.5-super-vl:free`, `google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free` | oficjalnie 20 RPM i **50 zapytań dziennie** (1000/dzień po zakupie 10 USD kredytów); lista darmowych modeli szybko się zmienia | zapasowy dostawca, demo z małym ruchem |
+| **Gemini API** (AI Studio) | darmowy tier + płatny (Flash-Lite tani) | Gemini Flash / Flash-Lite, Gemma 4 | oficjalnie w regulaminie: **udostępniając aplikację użytkownikom w EOG wolno korzystać tylko z płatnych usług**; w darmowym tierze Google używa danych do ulepszania produktów | tylko płatnie (np. z kredytów Google Cloud), jeśli zespół wybierze chmurę |
+| **Azure for Students** | ok. 100 USD kredytu rocznie dla studentów (do potwierdzenia) | modele z obrazem w Azure AI Foundry | weryfikacja studencka, inne API (deploymenty Azure), kredyt się kończy | opcja, jeśli ktoś z zespołu ma konto studenckie |
+
+**Odrzucone:**
+- **GitHub Models:** według jednego źródła wycofane 30.07.2026, a starsze źródła podają bardzo niskie limity.
+- **Groq, Cerebras, Mistral:** brak potwierdzonego darmowego API z wejściem obrazu.
+- **OpenAI:** studencki kredyt dotyczy Codex/ChatGPT, nie API.
+
+Nie znalazłem żadnej darmowej oferty API przeznaczonej konkretnie dla studentów, która nadawałaby się tutaj. Darmowe są oferty ogólne (NVIDIA, OpenRouter) i obie mają ograniczenia opisane wyżej.
+
+### 8.3. Uwaga o modelach do OCR
+
+W rankingach OCR dokumentów (OmniDocBench) prowadzą małe, wyspecjalizowane modele (np. PaddleOCR-VL 0.9B), a Qwen3-VL jest daleko za nimi. To jednak testy na skanach dokumentów, nie na zdjęciach płytek. Wyspecjalizowany OCR nie rozpozna też funkcji układu. Na MVP zostaje jeden VLM. Dwuetapowy wariant (OCR + VLM) rozważamy tylko, jeśli ewaluacja (etap 2) pokaże, że odczyt oznaczeń jest główną słabością.
+
+### 8.4. Rekomendacja
+
+| Środowisko | Dostawca | Model startowy | Uzasadnienie |
+|---|---|---|---|
+| **Development** | Ollama | `qwen3-vl:8b` (albo `:4b`, gdy brakuje VRAM) | za darmo, bez limitów, zdjęcia nie wychodzą z komputera |
+| **Ewaluacja** (etap 2) | Ollama + NVIDIA NIM | lokalne `qwen3-vl`, `qwen3.5`, `gemma4` vs `nemotron-3.5-super-vl` | to dokładnie „testy i ewaluacja” z warunków NVIDII; pokazuje, ile tracimy na małym modelu |
+| **Demo na hackathonie** | najlepszy z ewaluacji: lokalnie albo NVIDIA NIM, OpenRouter `:free` jako zapas | zależnie od wyników | demo to niewielki ruch; warunki NVIDII trzeba potwierdzić przed użyciem |
+| **Community serwer** | Ollama na własnym GPU albo płatne API (klucz właściciela serwera) | konfiguracja w `.env` | darmowe tiery nie są do produkcji; domyślnie AI wyłączone |
+
+**Zalecana zmiana w kodzie:** lista zapasowych dostawców (`VLM_FALLBACK_*`). Gdy główny dostawca zwróci błąd 429/5xx albo przekroczy czas, backend próbuje następnego. Darmowe tiery często odpowiadają 429, więc ma to sens przy NVIDIA + OpenRouter. Decyzja w sekcji 12.
+
+**Prywatność:** darmowe tiery chmurowe mogą przechowywać i analizować przesłane zdjęcia. EXIF jest już usuwany, ale zdjęcie całego urządzenia może pokazywać mieszkanie użytkownika. Aplikacja powinna o tym informować przed pierwszym skanem, gdy serwer używa API chmurowego. Do tego `GET /status` może zwracać pole `provider_type: "local" | "cloud"`.
+
 ## 9. Konfiguracja i self-hosting
 
 | Zmienna | Domyślnie | Uwagi |
@@ -182,14 +227,14 @@ Rejestracja routera i providera w `lifespan` w głównym `main.py` (szkielet bac
 | `VLM_TEMPERATURE` / `VLM_MAX_TOKENS` | `0.1` / `1500` | |
 | `IDENTIFICATION_MAX_IMAGE_MB` / `_PX` | `10` / `1280` | |
 
-Docker Compose: usługa `ollama` w profilu `ai-local` (`docker compose --profile ai-local up`). Bez profilu stack startuje jak zwykle. Klucze do API chmurowych tylko w `.env`, nigdy w repo. Uwaga: darmowy tier Gemini (AI Studio) nie jest przeznaczony do użytku produkcyjnego w UE.
+Docker Compose: usługa `ollama` w profilu `ai-local` (`docker compose --profile ai-local up`). Bez profilu stack startuje jak zwykle. Klucze do API chmurowych tylko w `.env`, nigdy w repo. Przykładowe konfiguracje dostawców z sekcji 8 (Ollama, NVIDIA NIM, OpenRouter) w `.env.example`. Adresy bazowe sprawdzić w dokumentacji dostawców, np. NVIDIA NIM: `https://integrate.api.nvidia.com/v1`, OpenRouter: `https://openrouter.ai/api/v1`.
 
 ## 10. Etapy
 
 | # | Etap | Zależności | Gotowe, gdy |
 |---|---|---|---|
 | 1 | Dopracowanie rdzenia AI (pkt 5.1–5.6, 5.9) | brak, można od razu | testy na mockach przechodzą, provider przyjmuje bajty, ponawia przy złym JSON, normalizuje `bbox` |
-| 2 | Ewaluacja promptów `eval_vlm.py` na 10–20 własnych zdjęciach (`pcb` i `device`); porównanie `qwen3-vl:4b` z modelem chmurowym | etap 1, Ollama lokalnie | znany czas inferencji i jakość odczytu oznaczeń; decyzja, który model na demo |
+| 2 | Ewaluacja promptów `eval_vlm.py` na 10–20 własnych zdjęciach (`pcb` i `device`); porównanie lokalnych `qwen3-vl` / `qwen3.5` / `gemma4` z `nemotron-3.5-super-vl` na NVIDIA NIM (sekcja 8.4) | etap 1, Ollama lokalnie, konto NVIDIA Developer | znany czas inferencji i jakość odczytu oznaczeń; decyzja, który model na demo |
 | 3 | `service.py` + `router.py` + `catalog.py` z implementacją fake | szkielet FastAPI od zespołu (albo uzgodnienie, że dodajemy `fastapi` sami) | oba endpointy działają w `/docs`, testy API z mockiem VLM i fake katalogiem |
 | 4 | `catalog.py` na MariaDB | `db/schema.sql` i warstwa DB zespołu | dopasowanie po `part_number` i `devices` działa na bazie testowej |
 | 5 | Profil `ai-local` w Compose i opis w README | główny `docker-compose.yml` | stack startuje z AI i bez AI; zatrzymana Ollama daje `502/504` tylko na `/identify` |
@@ -212,4 +257,8 @@ Frontend (ekran skanu, historia w SQLite, wypełnianie formularza komponentu) to
 4. **Autoryzacja:** czy `/identify` wymaga zalogowania (ochrona przed nadużyciem przy płatnym API) i jaki jest mechanizm auth.
 5. **Prefiks ścieżek** (`/api/identification/...` czy konwencja zespołu).
 6. **Kto stawia szkielet FastAPI i warstwę DB**, z której korzysta `catalog.py`.
-7. **Model na demo:** lokalny `qwen3-vl:4b` (darmowy, wolniejszy, słabszy OCR) czy API chmurowe (szybsze, wymaga klucza i budżetu). Decyzja po etapie 2.
+7. **Model na demo:** lokalny (darmowy, prywatny, słabszy) czy NVIDIA NIM / OpenRouter (mocniejszy, ale warunki próbne i dzienne limity). Decyzja po etapie 2 (sekcja 8.4).
+8. **Warunki NVIDIA NIM:** czy pokaz na hackathonie mieści się w „testach i ewaluacji” z warunków próbnych. Przeczytać regulamin przy zakładaniu konta.
+9. **Zapasowi dostawcy** (`VLM_FALLBACK_*`, sekcja 8.4): dodajemy czy zostajemy przy jednym dostawcy?
+10. **Komunikat o prywatności** w aplikacji przy serwerze z API chmurowym (pole `provider_type` w `/status`): akceptujemy?
+11. **Płatne API:** czy ktoś z zespołu ma kredyty (Azure for Students, Google Cloud), które można przeznaczyć na płatny tier, gdyby darmowe zawiodły?

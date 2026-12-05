@@ -44,7 +44,7 @@ Ponieważ serwer nie przechowuje zdjęć użytkowników po zakończeniu analizy,
    - `review_status` (`TEXT NOT NULL`)
    - `confirmed_component_id` (`TEXT NULL`)
 
-> Po pobraniu wyniku `completed` z backendu dane trafiają do SQLite — od tego momentu użytkownik przegląda historię skanów, opisy komponentów i zdjęcia **w pełni offline**. Otwieranie zewnętrznego linku do dokumentacji wymaga internetu (albo podglądu wcześniej pobranego komponentu z lokalnej paczki bazy `components`).
+> Po pobraniu wyniku `completed` z backendu dane trafiają do SQLite — od tego momentu użytkownik przegląda historię skanów, opisy komponentów i zdjęcia **w pełni offline**. Zdjęcia ze skanów AI pozostają wyłącznie lokalnie na telefonie (nie trafiają do tabeli `images` w MariaDB). Natomiast akcja „Dodaj do mojego zapasu” po skanie wysyła żądanie do backendowej tabeli `inventory_items` w MariaDB. Otwieranie zewnętrznego linku do dokumentacji wymaga internetu (albo podglądu wcześniej pobranego komponentu z lokalnej paczki bazy `components`).
 
 ---
 
@@ -54,7 +54,7 @@ Ponieważ serwer nie przechowuje zdjęć użytkowników po zakończeniu analizy,
    - Jeśli `enabled: false` lub brak sieci — sekcja „Nowy skan” jest czytelnie zablokowana komunikatem (np. „Analiza AI wymaga połączenia z serwerem obsługującym AI”), ale **historia zapisanych lokalnie skanów pozostaje dostępna**.
 2. **Wykonanie / wybór zdjęcia:**
    - Przełącznik trybu przed wysłaniem: **„Płytka PCB”** (`pcb`) vs **„Całe urządzenie”** (`device`).
-   - Przycisk **Aparat** lub **Galeria**, lokalne zmniejszenie zdjęcia przed wysłaniem (oszczędza transfer i przyspiesza `qwen3-vl:4b`).
+   - Przycisk **Aparat** lub **Galeria**, lokalne zmniejszenie zdjęcia przed wysłaniem (oszczędza transfer i przyspiesza `qwen3-vl:4b-instruct`).
 3. **Oczekiwanie na wynik:**
    - Wysłanie `POST /api/identification/scans` -> otrzymanie `202` i `scan_id`.
    - Polling `GET /api/identification/scans/{id}` co ~1,5–2 s z czytelnym stanem (`W kolejce...` -> `Analizuję zdjęcie...`), możliwością wyjścia do historii i powrotu później.
@@ -64,7 +64,7 @@ Ponieważ serwer nie przechowuje zdjęć użytkowników po zakończeniu analizy,
      - **Dokumentacja** (otwiera link producenta lub AllDatasheet w przeglądarce / InAppBrowser zgodnie z `PLAN.md`),
      - **Popraw** (otwiera `DetectionReviewModal`),
      - **Zatwierdź do bazy** (wywołuje `POST /detections/{id}/confirm`),
-     - *(opcjonalnie po spięciu z resztą aplikacji)* **Dodaj do mojego zapasu**.
+     - *(opcjonalnie po spięciu z resztą aplikacji)* **Dodaj do mojego zapasu** (zapis w tabeli `inventory_items` w MariaDB).
    - **Dwukierunkowa interakcja:** kliknięcie numeru na zdjęciu przewija listę do odpowiedniej karty i ją wyróżnia; kliknięcie karty podświetla jej ramkę na zdjęciu.
 
 ---

@@ -11,9 +11,10 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(_BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(_BACKEND_ROOT))
 
+from app.modules.identification.ai.prompts import PROMPT_VERSION
 from app.modules.identification.ai.vlm_provider import OpenAICompatibleVLMProvider
 from app.modules.identification.config import get_identification_settings
-from app.modules.identification.image_utils import temporary_prepared_image
+from app.modules.identification.image_utils import prepare_image_bytes
 from app.modules.identification.schemas import ScanType
 
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -51,40 +52,41 @@ async def _run_eval(
     provider = OpenAICompatibleVLMProvider(settings)
     results: list[dict] = []
 
-    for image_path in images:
-        raw_bytes = image_path.read_bytes()
-        start = time.perf_counter()
-        try:
-            with temporary_prepared_image(
-                raw_bytes,
-                tmp_dir=settings.identification_tmp_dir,
-                max_size_mb=settings.identification_max_image_mb,
-                max_dimension_px=settings.identification_max_image_px,
-            ) as prepared_path:
-                scan_result = await provider.analyze_image(prepared_path, scan_type)
-            elapsed_ms = round((time.perf_counter() - start) * 1000, 1)
-            results.append(
-                {
-                    "file": str(image_path),
-                    "scan_type": scan_type,
-                    "model": settings.vlm_model,
-                    "elapsed_ms": elapsed_ms,
-                    "status": "ok",
-                    "result": scan_result.model_dump(mode="json"),
-                }
-            )
-        except Exception as exc:
-            elapsed_ms = round((time.perf_counter() - start) * 1000, 1)
-            results.append(
-                {
-                    "file": str(image_path),
-                    "scan_type": scan_type,
-                    "model": settings.vlm_model,
-                    "elapsed_ms": elapsed_ms,
-                    "status": "error",
-                    "error": str(exc),
-                }
-            )
+    try:
+        for image_path in images:
+            base = {
+                "file": str(image_path),
+                "scan_type": scan_type,
+                "model": settings.vlm_model,
+                "prompt_version": PROMPT_VERSION,
+            }
+            start = time.perf_counter()
+            try:
+                prepared = prepare_image_bytes(
+                    image_path.read_bytes(),
+                    max_size_mb=settings.identification_max_image_mb,
+                    max_dimension_px=settings.identification_max_image_px,
+                )
+                scan_result = await provider.analyze_image(prepared, scan_type)
+                results.append(
+                    {
+                        **base,
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
+                        "status": "ok",
+                        "result": scan_result.model_dump(mode="json"),
+                    }
+                )
+            except Exception as exc:
+                results.append(
+                    {
+                        **base,
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
+                        "status": "error",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+    finally:
+        await provider.aclose()
 
     return results
 

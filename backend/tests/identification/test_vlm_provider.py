@@ -1,12 +1,13 @@
 """Testy adaptera OpenAI-compatible VLM z użyciem httpx.MockTransport."""
 
+import asyncio
 import json
-from pathlib import Path
 
 import httpx
 import pytest
 
 from app.modules.identification.ai.base import (
+    VLMBusyError,
     VLMProviderError,
     VLMResponseParseError,
     VLMTimeoutError,
@@ -14,19 +15,22 @@ from app.modules.identification.ai.base import (
 from app.modules.identification.ai.vlm_provider import OpenAICompatibleVLMProvider
 from app.modules.identification.config import IdentificationSettings
 
+IMAGE_BYTES = b"\xff\xd8\xff\xe0dummy-jpeg-bytes"
+
 
 def _settings(**overrides) -> IdentificationSettings:
     base = IdentificationSettings(_env_file=None)
     return base.model_copy(update=overrides)
 
 
-def _dummy_image(tmp_path: Path) -> Path:
-    path = tmp_path / "sample.jpg"
-    path.write_bytes(b"\xff\xd8\xff\xe0dummy-jpeg-bytes")
-    return path
+def _completion(content: str) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
 
-async def test_analyze_image_parses_clean_json_and_enriches_links(tmp_path: Path) -> None:
+_VALID_CONTENT = json.dumps({"summary": "Płytka testowa", "detections": []})
+
+
+async def test_analyze_image_parses_clean_json_and_enriches_links() -> None:
     captured: dict = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -35,13 +39,14 @@ async def test_analyze_image_parses_clean_json_and_enriches_links(tmp_path: Path
         content = json.dumps(
             {
                 "summary": "Płytka zasilacza 5V.",
-                "detected_device_name": None,
+                "device_manufacturer": None,
+                "device_model": None,
                 "detections": [
                     {
-                        "component_type": "regulator_napiecia",
+                        "category": "regulator napięcia",
                         "name": "Regulator LM7805",
                         "manufacturer": "Texas Instruments",
-                        "mpn": "LM7805",
+                        "part_number": "LM7805",
                         "package_type": "TO-220",
                         "ocr_marking": "LM7805CT",
                         "function_description": "Stabilizator liniowy 5V.",
@@ -52,88 +57,78 @@ async def test_analyze_image_parses_clean_json_and_enriches_links(tmp_path: Path
                 ],
             }
         )
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+        return _completion(content)
 
-    transport = httpx.MockTransport(handler)
-    async with httpx.AsyncClient(transport=transport) as client:
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
-        result = await provider.analyze_image(_dummy_image(tmp_path), "pcb")
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
 
     assert captured["url"] == "http://localhost:11434/v1/chat/completions"
     assert captured["body"]["model"] == "qwen3-vl:4b-instruct"
     assert captured["body"]["response_format"] == {"type": "json_object"}
+    image_url = captured["body"]["messages"][1]["content"][1]["image_url"]["url"]
+    assert image_url.startswith("data:image/jpeg;base64,")
     assert result.summary == "Płytka zasilacza 5V."
-    assert len(result.detections) == 1
     det = result.detections[0]
-    assert det.mpn == "LM7805"
+    assert det.part_number == "LM7805"
+    assert det.category == "regulator napięcia"
     assert det.bbox is not None
     assert det.bbox.w == pytest.approx(0.3)
-    assert det.datasheet_url == "https://www.alldatasheet.com/view.jsp?Searchword=LM7805"
+    assert (
+        det.alldatasheet_search_url
+        == "https://www.alldatasheet.com/view.jsp?Searchword=LM7805"
+    )
 
 
-async def test_analyze_image_strips_think_blocks_fences_and_drops_invalid_bbox(
-    tmp_path: Path,
-) -> None:
+async def test_analyze_image_strips_think_blocks_fences_and_rescales_bbox() -> None:
     raw_content = """<think>Analizuję układ i złącza...</think>
 ```json
 {
   "summary": "Stary router Wi-Fi.",
-  "detected_device_name": "TP-Link WR740N",
+  "device_manufacturer": "TP-Link",
+  "device_model": "TL-WR740N",
   "detections": [
     {
-      "component_type": "zasilacz",
+      "category": "moduł",
       "name": "Przetwornica step-down",
-      "mpn": "",
+      "part_number": "",
       "ocr_marking": "A7",
       "function_description": "Obniża napięcie zasilania.",
       "confidence": 1.25,
-      "bbox": {"x": 5.0, "y": 0.1, "w": 0.2, "h": 0.2}
+      "bbox": [500, 100, 700, 300]
     }
   ]
 }
 ```"""
 
-    def handler(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"choices": [{"message": {"content": raw_content}}]})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: _completion(raw_content))
+    ) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
-        result = await provider.analyze_image(_dummy_image(tmp_path), "device")
+        result = await provider.analyze_image(IMAGE_BYTES, "device")
 
-    assert result.detected_device_name == "TP-Link WR740N"
+    assert result.device_manufacturer == "TP-Link"
+    assert result.device_model == "TL-WR740N"
     det = result.detections[0]
-    assert det.mpn is None
+    assert det.part_number is None
     assert det.confidence == 1.0
-    assert det.bbox is None  # Niepoprawny bbox bezpiecznie zdegradowany do None
+    assert det.bbox is not None
+    assert (det.bbox.x, det.bbox.y, det.bbox.w, det.bbox.h) == pytest.approx((0.5, 0.1, 0.2, 0.2))
     assert det.smd_lookup_url == "https://www.smdcode.net/en/smd-code/A7"
 
 
-async def test_analyze_image_retries_without_response_format_when_unsupported(
-    tmp_path: Path,
-) -> None:
+async def test_analyze_image_retries_without_response_format_when_unsupported() -> None:
     calls: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content.decode("utf-8"))
-        calls.append(body)
+        calls.append(json.loads(request.content.decode("utf-8")))
         if len(calls) == 1:
             return httpx.Response(400, text="Unsupported parameter: response_format")
-        return httpx.Response(
-            200,
-            json={
-                "choices": [
-                    {
-                        "message": {
-                            "content": '{"summary": "Płytka testowa", "detections": []}'
-                        }
-                    }
-                ]
-            },
-        )
+        return _completion(_VALID_CONTENT)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
-        result = await provider.analyze_image(_dummy_image(tmp_path), "pcb")
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
 
     assert len(calls) == 2
     assert "response_format" in calls[0]
@@ -141,24 +136,53 @@ async def test_analyze_image_retries_without_response_format_when_unsupported(
     assert result.summary == "Płytka testowa"
 
 
-async def test_analyze_image_maps_http_timeout_and_parse_errors(tmp_path: Path) -> None:
-    image_path = _dummy_image(tmp_path)
+async def test_analyze_image_asks_again_once_after_invalid_json() -> None:
+    responses = iter(["to nie jest json", _VALID_CONTENT])
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _completion(next(responses))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert calls == 2
+    assert result.summary == "Płytka testowa"
+
+
+async def test_analyze_image_gives_up_after_two_invalid_responses() -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _completion('{"detections": []}')  # brak wymaganego summary
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        with pytest.raises(VLMResponseParseError):
+            await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert calls == OpenAICompatibleVLMProvider.MAX_PARSE_ATTEMPTS
+
+
+async def test_analyze_image_does_not_retry_http_errors_and_timeouts() -> None:
+    calls = 0
 
     def error_500(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
         return httpx.Response(500, text="Internal error")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(error_500)) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
-        with pytest.raises(VLMProviderError):
-            await provider.analyze_image(image_path, "pcb")
-
-    def bad_json(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"choices": [{"message": {"content": "to nie jest json"}}]})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(bad_json)) as client:
-        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
-        with pytest.raises(VLMResponseParseError):
-            await provider.analyze_image(image_path, "pcb")
+        with pytest.raises(VLMProviderError) as exc_info:
+            await provider.analyze_image(IMAGE_BYTES, "pcb")
+    assert type(exc_info.value) is VLMProviderError
+    assert calls == 1
 
     def timeout(_: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timeout")
@@ -166,4 +190,42 @@ async def test_analyze_image_maps_http_timeout_and_parse_errors(tmp_path: Path) 
     async with httpx.AsyncClient(transport=httpx.MockTransport(timeout)) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
         with pytest.raises(VLMTimeoutError):
-            await provider.analyze_image(image_path, "pcb")
+            await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+
+async def test_analyze_image_raises_busy_when_queue_wait_exceeds_limit() -> None:
+    release = asyncio.Event()
+
+    async def slow_handler(_: httpx.Request) -> httpx.Response:
+        await release.wait()
+        return _completion(_VALID_CONTENT)
+
+    settings = _settings(vlm_max_concurrency=1, vlm_queue_timeout_seconds=0.05)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(slow_handler)) as client:
+        provider = OpenAICompatibleVLMProvider(settings, http_client=client)
+        first = asyncio.create_task(provider.analyze_image(IMAGE_BYTES, "pcb"))
+        await asyncio.sleep(0.01)  # pierwsze żądanie zajmuje jedyny slot
+
+        with pytest.raises(VLMBusyError):
+            await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+        release.set()
+        assert (await first).summary == "Płytka testowa"
+        # Slot został zwolniony: kolejne żądanie przechodzi.
+        assert (await provider.analyze_image(IMAGE_BYTES, "pcb")).summary == "Płytka testowa"
+
+
+async def test_provider_reuses_own_client_and_closes_it() -> None:
+    provider = OpenAICompatibleVLMProvider(_settings())
+    client = provider._get_http_client()
+    assert provider._get_http_client() is client
+
+    await provider.aclose()
+    assert client.is_closed
+
+
+async def test_provider_does_not_close_injected_client() -> None:
+    async with httpx.AsyncClient() as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        await provider.aclose()
+        assert not client.is_closed
