@@ -3,7 +3,7 @@
  * Szkic nie łączy się z API; zdjęcia urządzeń z Wikimedia Commons z atrybucją.
  */
 window.BIMITY = {
-  server: { name: 'Bimity (lokalny)', version: '0.1.0', host: '127.0.0.1:8000', online: true },
+  server: { name: 'Elektroświadomość (lokalny)', version: '0.1.0', host: '127.0.0.1:8000', online: true },
 
   me: {
     name: 'Bartosz Faruga',
@@ -52,7 +52,7 @@ window.BIMITY = {
   slides: [
     { photo: 57, kicker: 'Odzysk', title: 'Każda płytka ma drugie życie.', stat: ['217', 'komponentów w katalogu'] },
     { photo: 70, kicker: 'Warsztat', title: 'Rozbierz. Odzyskaj. Zbuduj.', stat: ['11', 'instrukcji od społeczności'] },
-    { photo: null, kicker: 'Sieć Bimity', title: 'Stan sieci', network: true },
+    { photo: null, kicker: 'Sieć Elektroświadomości', title: 'Stan sieci', network: true },
     { photo: 56, kicker: 'Market', title: 'Nie wyrzucaj. Wystaw.', stat: ['7', 'aktywnych ogłoszeń'] },
     { photo: 60, kicker: 'Naprawa', title: 'Naprawa to też recykling.', stat: ['50', 'urządzeń z dokumentacją'] },
   ],

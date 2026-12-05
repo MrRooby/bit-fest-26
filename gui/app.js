@@ -1,4 +1,4 @@
-/* Bimity – szkic GUI na PC. Bez frameworka: routing po #, widoki składane z HTML. */
+/* Elektroświadomość – szkic GUI na PC. Bez frameworka: routing po #, widoki składane z HTML. */
 (function () {
   'use strict';
 
