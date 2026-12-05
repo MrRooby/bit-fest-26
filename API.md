@@ -214,6 +214,19 @@ Jak na OLX: rozmowa to ogłoszenie i dwie osoby. Bez websocketów, aplikacja odp
 - Nową rozmowę można zacząć tylko przy aktywnym ogłoszeniu (409); istniejąca trwa po zamknięciu.
 - Wiadomości są prywatne i nie trafiają do paczek.
 
+### `notifications` — powiadomienia
+
+Bez nowej tabeli i bez push: liczone na bieżąco z `messages`, `price_stats`, `listings` i `inventory_items`. Aplikacja odpytuje okresowo.
+
+| Metoda | Endpoint | Opis |
+|---|---|---|
+| GET | `/notifications?since=<czas>` | moje powiadomienia od najnowszych (`limit`/`offset`), z `since` i `now` w odpowiedzi |
+
+- Nieprzeczytane wiadomości do mnie, jedna pozycja na rozmowę (niezależnie od `since`).
+- Nowa mediana ceny przedmiotu z mojego zapasu lub aktywnych ogłoszeń, gdy weszła do niej sprzedaż po `since`. Bez kierunku zmiany, bo `price_stats` nie ma historii.
+- Nowe aktywne ogłoszenie `give`/`sell`/`trade` innej osoby z przedmiotem z mojego aktywnego `seek`, utworzone po `since`.
+- Bez `since`: ostatnie 7 dni. Każde powiadomienie ma `type`, `title`, `body`, `created_at` i cel nawigacji (`listing_id`, `with_username`, `item_type`, `item_id`).
+
 ### `images` — zdjęcia
 
 | Metoda | Endpoint | Opis |

@@ -68,6 +68,18 @@ Poziom: `points // LEVEL_STEP + 1` (od 1, kolejny co 100 punktów). Liczony w lo
 - Otwarcie rozmowy (`GET /listings/{id}/messages`) ustawia `read_at` wiadomościom do mnie.
 - Wiadomości są prywatne: nie trafiają do paczek `sync`. Nie dają punktów.
 
+## Powiadomienia (`modules/notifications`)
+
+`GET /api/notifications` liczy powiadomienia przy każdym zapytaniu z istniejących tabel (bez tabeli powiadomień, bez push). Aplikacja odpytuje okresowo i sama pamięta, co już obejrzała.
+
+- `since` domyślnie `NOW() - 7 dni` (zegar bazy). Strefa czasowa w `since` jest pomijana (jak w `sync`).
+- **Wiadomości** (`message`): nieprzeczytane wiadomości do mnie (`read_at IS NULL`), jedna pozycja na rozmowę (ogłoszenie + nadawca) z liczbą `count`. Niezależne od `since`: znikają dopiero po otwarciu rozmowy. Czas = najnowsza nieprzeczytana wiadomość.
+- **Ceny** (`price`): przedmioty z mojego zapasu (`inventory_items`, także prywatne) i moich aktywnych ogłoszeń (każdego typu). Powiadomienie, gdy wiersz `price_stats` okresu `all` ma medianę, a do przeliczenia (`sold_at <= computed_at`) weszła sprzedaż z `sold_at > since`. Czas = najnowsza taka sprzedaż.
+  - `price_stats` nie trzyma historii (wiersz jest nadpisywany, `computed_at` zmienia się przy każdym przeliczeniu, także bez zmiany ceny), więc powiadomienie mówi o nowej medianie bez kierunku zmiany. Warunek sprzedaży po `since` odsiewa codzienne przeliczenia bez nowych danych.
+  - Mediana pojawia się dopiero po przeliczeniu (do `PRICE_RECOMPUTE_INTERVAL_HOURS`), a czas powiadomienia to czas sprzedaży, więc może być wcześniejszy niż moment, w którym powiadomienie się pojawiło.
+- **Nowe oferty** (`listing`): aktywne ogłoszenia `give`/`sell`/`trade` innych osób utworzone po `since` z tym samym `component_id` albo `device_id` co moje aktywne `seek` (bez dopasowania komponentu w urządzeniu).
+- Kolejność: `created_at` malejąco. Stronicowanie `limit`/`offset` po złożeniu wszystkich trzech list.
+
 ## Katalog i edycja jak na wiki (`modules/catalog`)
 
 - Każdy zalogowany nickiem użytkownik może poprawiać każdy komponent i urządzenie oraz zmieniać zawartość urządzenia, nazwy handlowe i EAN. Autor (`created_by`) się nie zmienia.

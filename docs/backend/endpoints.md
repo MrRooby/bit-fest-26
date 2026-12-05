@@ -155,6 +155,22 @@ PostOut: `{id, thread_id, author, author_level, content, created_at, updated_at}
 
 ImageMeta: `{id, item_type, item_id, mime_type, size_bytes, author, license, source_url, uploaded_by (nick), created_at, url}`. Upload nie przyjmuje autora ani licencji.
 
+## notifications (`modules/notifications`)
+
+Liczone na bieżąco z istniejących tabel, bez własnej tabeli. Reguły: `domain-rules.md`.
+
+| Metoda | Ścieżka | X-User | Wejście | Odpowiedź |
+|---|---|---|---|---|
+| GET | `/api/notifications` | wymagany | Page, `since?` (datetime, domyślnie 7 dni wstecz wg zegara bazy) | `{items: [NotificationOut], total, limit, offset, since, now}`, najnowsze pierwsze |
+
+NotificationOut: `{id, type: message|price|listing, title, body, created_at, listing_id, with_username, item_type, item_id, count}`.
+
+- `id`: stały klucz (`message:<listing_id>:<nadawca>`, `price:<item_type>:<item_id>`, `listing:<listing_id>`).
+- `message`: cel `listing_id`, `with_username` = nick nadawcy tylko, gdy jestem wystawiającym (do `?with=`); `count` = liczba nieprzeczytanych.
+- `price`: cel `item_type` + `item_id`.
+- `listing`: cel `listing_id`, dodatkowo `item_type` + `item_id` przedmiotu.
+- `now`: czas bazy w chwili zapytania (aplikacja może go zapamiętać jako „obejrzane do”).
+
 ## sync (`modules/sync`)
 
 | Metoda | Ścieżka | X-User | Parametry | Odpowiedź |
