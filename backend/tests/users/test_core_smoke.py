@@ -17,7 +17,7 @@ async def test_models_read_every_table(db_session) -> None:
         models.User, models.Component, models.Device, models.DeviceTradeName, models.DeviceEan,
         models.DeviceComponent, models.Instruction, models.InstructionComponent,
         models.InventoryItem, models.Listing, models.Fault, models.ForumThread, models.ForumPost,
-        models.PointEvent, models.PriceStat, models.ContentVote, models.Image,
+        models.PointEvent, models.PriceStat, models.ContentVote, models.Image, models.Message,
     ):
         await db_session.execute(select(model).limit(1))
     assert await db_session.scalar(select(func.count()).select_from(models.Device)) == 50

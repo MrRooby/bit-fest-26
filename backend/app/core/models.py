@@ -280,3 +280,17 @@ class Image(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
     deleted_at: Mapped[datetime | None] = _deleted()
+
+
+class Message(Base):
+    """Wiadomość czatu przy ogłoszeniu (jak na OLX): rozmowa = ogłoszenie + dwie osoby."""
+
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    listing_id: Mapped[int] = mapped_column(ID, ForeignKey("listings.id", ondelete="CASCADE"), nullable=False)
+    sender_id: Mapped[int] = mapped_column(ID, ForeignKey("users.id"), nullable=False)
+    recipient_id: Mapped[int] = mapped_column(ID, ForeignKey("users.id"), nullable=False)
+    body: Mapped[str] = mapped_column(TEXT, nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = _created()

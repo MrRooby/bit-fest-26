@@ -53,6 +53,8 @@ erDiagram
     users ||--o{ images : "wrzuca"
     components ||--o{ price_stats : "mediana cen"
     devices ||--o{ price_stats : "mediana cen"
+    listings ||--o{ messages : "czat"
+    users ||--o{ messages : "pisze"
 ```
 
 ## Tabele
@@ -316,6 +318,24 @@ Zdjęcia przechowywane bezpośrednio w bazie. Dzięki temu cała zawartość ser
 Indeks: `(item_type, item_id)`.
 
 `max_allowed_packet` w MariaDB musi być większy niż największe zdjęcie (ustawiane w `docker-compose.yml`). Backend powinien zmniejszać zdjęcia przed zapisem, żeby baza i paczki nie puchły.
+
+### `messages`
+
+Czat przy ogłoszeniu, jak na OLX. Rozmowa to ogłoszenie i dwie osoby: wystawiający i zainteresowany. Bez osobnej tabeli rozmów, rozmowa wynika z `(listing_id, sender_id, recipient_id)`.
+
+| Kolumna | Typ | Uwagi |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | PK |
+| `listing_id` | BIGINT UNSIGNED | FK → `listings.id`, ON DELETE CASCADE |
+| `sender_id` | BIGINT UNSIGNED | FK → `users.id`, nadawca |
+| `recipient_id` | BIGINT UNSIGNED | FK → `users.id`, odbiorca; CHECK: inny niż nadawca |
+| `body` | TEXT | treść |
+| `read_at` | DATETIME | NULL, dopóki odbiorca nie otworzy rozmowy |
+| `created_at` | DATETIME | |
+
+Indeksy: `(listing_id, sender_id, recipient_id)`, `(recipient_id, read_at)` dla nieprzeczytanych, `(sender_id)`.
+
+Wiadomości są prywatne: nie trafiają do paczek do pracy lokalnej.
 
 ## Wycena
 

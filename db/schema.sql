@@ -233,3 +233,20 @@ CREATE TABLE images (
     KEY ix_images_updated (updated_at),
     CONSTRAINT fk_images_user FOREIGN KEY (uploaded_by) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE messages (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    listing_id   BIGINT UNSIGNED NOT NULL,
+    sender_id    BIGINT UNSIGNED NOT NULL,
+    recipient_id BIGINT UNSIGNED NOT NULL,
+    body         TEXT NOT NULL,
+    read_at      DATETIME NULL,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_messages_listing (listing_id, sender_id, recipient_id),
+    KEY ix_messages_recipient (recipient_id, read_at),
+    KEY ix_messages_sender (sender_id),
+    CONSTRAINT chk_messages_not_self CHECK (sender_id <> recipient_id),
+    CONSTRAINT fk_messages_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE,
+    CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id) REFERENCES users (id),
+    CONSTRAINT fk_messages_recipient FOREIGN KEY (recipient_id) REFERENCES users (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
