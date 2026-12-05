@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { configureCamera } from '@/modules/camera';
+import { configureCamera, startUploadQueue } from '@/modules/camera';
 import { SettingsProvider, useSettings } from '@/settings/SettingsProvider';
 import { FONT_ASSETS } from '@/theme/typography';
 import { useAppTheme } from '@/theme/useAppTheme';
@@ -34,6 +34,21 @@ function CameraBridge() {
       getBaseUrl: () => current.current.serverUrl,
       getUsername: () => current.current.username,
     });
+    // Kolejka zdjęć do /api/images: wysyła zaległe po starcie i po powrocie sieci.
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    startUploadQueue()
+      .then((unsubscribe) => {
+        if (cancelled) unsubscribe();
+        else stop = unsubscribe;
+      })
+      .catch(() => {
+        // Kolejka nie wystartowała (np. uszkodzony zapis); zdjęcia wyjdą przy następnym flush().
+      });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, []);
   return null;
 }
