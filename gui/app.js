@@ -20,6 +20,21 @@
   const TYPE_LABEL = { sell: 'sprzedam', give: 'oddam', seek: 'szukam', trade: 'wymienię' };
 
   const DT = window.BIMITY_DETAILS;
+  const CT = window.BIMITY_CONTENT;
+  const listingHref = (id) => `#/ogloszenie/${id}`;
+  const instrHref = (id) => `#/instrukcja/${id}`;
+  const threadHref = (id) => `#/watek/${id}`;
+  // Poziom jak w backendzie (core/points.py): co 100 pkt.
+  const levelOf = (nick) => Math.floor((CT.users[nick] ?? 0) / 100) + 1;
+  const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+  function dateLabel(s) {
+    const [y, m, d] = s.slice(0, 10).split('-');
+    return `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}${s.length > 10 ? `, ${s.slice(11)}` : ''}`;
+  }
+  function userCard(nick, note = '') {
+    return `<div class="user-card"><span class="ava">${esc(nick[0].toUpperCase())}</span>
+      <span class="u"><b>${esc(nick)}</b><small>Poziom ${levelOf(nick)} · ${CT.users[nick] ?? 0} pkt${note ? ` · ${note}` : ''}</small></span></div>`;
+  }
   const devHref = (id) => `#/urzadzenie/${id}`;
   const compHref = (pn) => `#/komponent/${encodeURIComponent(pn)}`;
   const itemHref = (x) => (x.device ? devHref(x.device) : x.pn && DT.components[x.pn] ? compHref(x.pn) : null);
@@ -35,7 +50,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0 };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null };
 
   // ---------- pomocnicze ----------
 
@@ -122,7 +137,7 @@
       viewOf() === 'list'
         ? `<div class="rows">${items
             .map(
-              (l) => `<a class="row" href="${itemHref(l) || '#/market'}">
+              (l) => `<a class="row" href="${listingHref(l.id)}">
           ${imgOrEmpty(l.photo, 'ph')}
           <div class="body"><span><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span></span>
             <span class="title">${esc(l.title)}</span>
@@ -133,7 +148,7 @@
             .join('')}</div>`
         : `<div class="tiles">${items
             .map(
-              (l) => `<a class="tile" href="${itemHref(l) || '#/market'}">${imgOrEmpty(l.photo, 'ph')}
+              (l) => `<a class="tile" href="${listingHref(l.id)}">${imgOrEmpty(l.photo, 'ph')}
           <div class="body"><span><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span></span>
             <span class="title">${esc(l.title)}</span>
             <span class="muted" style="font-size:11px">${icon('user')} ${esc(l.user)}</span>
@@ -191,7 +206,7 @@
   function craftCard(instr) {
     const p = progress(instr);
     const pct = Math.round((p.got / p.need) * 100);
-    return `<article class="craft"><span class="t">${esc(instr.title)}</span>
+    return `<article class="craft" data-href="${instrHref(instr.id)}"><a class="t" href="${instrHref(instr.id)}">${esc(instr.title)}</a>
       <span class="muted" style="font-size:11px">${icon('user')} ${esc(instr.author)}</span>
       ${partsHtml(instr)}
       <div class="meter ${p.got === p.need ? 'full' : ''}"><i style="width:${pct}%"></i></div>
@@ -213,7 +228,7 @@
         <div class="info"><span class="kicker">Craft of the month</span><h2>${esc(month.title)}</h2>
           <span class="muted">${icon('user')} ${esc(month.author)}</span>
           <span class="label">Potrzebne części</span>${partsHtml(month)}
-          <div style="margin-top:auto;display:flex;gap:8px"><button class="btn">Otwórz instrukcję</button><button class="btn ghost">Czego brakuje</button></div></div>
+          <div style="margin-top:auto;display:flex;gap:8px"><a class="btn" href="${instrHref(month.id)}">Otwórz instrukcję</a></div></div>
       </section>
       <div class="section-title"><h3>Z Twojego inventory</h3><span class="line"></span><span class="label">dopasowane do zapasu</span></div>
       <div class="crafts">${scored.map((x) => craftCard(x.i)).join('') || '<p class="muted">Brak dopasowań.</p>'}</div>
@@ -255,11 +270,11 @@
   }
 
   function forum() {
-    const rows = D.threads
+    const rows = CT.threads
       .filter((t) => match(t.title, t.user))
-      .map((t) => `<a class="row" href="#/forum"><div class="ic">${icon('message')}</div>
-        <div class="body"><span class="title">${esc(t.title)}</span><span class="user">${icon('user')} ${esc(t.user)} · ${t.when}</span></div>
-        <div class="side"><span class="label">odpowiedzi</span><span class="price other">${t.replies}</span></div></a>`)
+      .map((t) => `<a class="row" href="${threadHref(t.id)}"><div class="ic">${icon('message')}</div>
+        <div class="body"><span class="title">${esc(t.title)}</span><span class="user">${icon('user')} ${esc(t.user)} · ${dateLabel(t.created)}</span></div>
+        <div class="side"><span class="label">odpowiedzi</span><span class="price other">${t.posts.length - 1}</span></div></a>`)
       .join('');
     return `<div class="page"><div class="page-head"><h1>Forum</h1>${searchBar('szukaj wątku', false)}<span class="grow"></span>
       <button class="btn">${icon('plus')} Nowy wątek</button></div><div class="rows threads">${rows}</div></div>`;
@@ -284,7 +299,7 @@
     return links.length ? `<div class="docs">${links.join('')}</div>` : '<p class="muted small">Brak linków do dokumentacji. Dodaj, jeśli znasz.</p>';
   }
   function listingMini(l) {
-    return `<a class="mini-listing" href="#/market">${imgOrEmpty(l.photo, 'thumb')}
+    return `<a class="mini-listing" href="${listingHref(l.id)}">${imgOrEmpty(l.photo, 'thumb')}
       <span class="t"><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span><b>${esc(l.title)}</b>
       <small>${icon('user')} ${esc(l.user)} · ${icon('where')} ${distLabel(l.at)}</small></span>${priceHtml(l)}</a>`;
   }
@@ -390,6 +405,214 @@
       </div></div>`;
   }
 
+  // ---------- okno ogłoszenia ----------
+
+  // Rozmowy przy ogłoszeniu: wystawiający widzi osobną rozmowę z każdą osobą.
+  function conversations(l) {
+    const msgs = CT.messages[l.id] || [];
+    const me = D.me.nick;
+    if (l.user !== me) return [[l.user, msgs.filter((m) => m.from === me || m.to === me)]];
+    const by = {};
+    msgs.forEach((m) => { const other = m.from === me ? m.to : m.from; (by[other] ||= []).push(m); });
+    return Object.entries(by);
+  }
+  function chatHtml(l) {
+    const convs = conversations(l);
+    const mine = l.user === D.me.nick;
+    if (!convs.length) return '<p class="muted">Nikt jeszcze nie napisał w sprawie tego ogłoszenia.</p>';
+    if (!convs.some(([u]) => u === state.chatWith)) state.chatWith = convs[0][0];
+    const [withUser, msgs] = convs.find(([u]) => u === state.chatWith);
+    const tabs = mine && convs.length > 1
+      ? `<div class="tabs chat-tabs">${convs.map(([u, m]) => `<button data-chat="${esc(u)}" class="${u === withUser ? 'on' : ''}">${esc(u)} · ${m.length}</button>`).join('')}</div>`
+      : '';
+    const body = msgs.length
+      ? msgs.map((m) => `<div class="cmsg ${m.from === D.me.nick ? 'mine' : ''}"><span class="who">${esc(m.from)} <em>${dateLabel(m.at)}</em></span>${esc(m.body)}</div>`).join('')
+      : `<p class="muted small">Napisz pierwszą wiadomość do ${esc(withUser)}.</p>`;
+    return `${tabs}<div class="chat"><div class="chat-msgs">${body}</div>
+      <form class="chat-form" data-listing="${l.id}" data-to="${esc(withUser)}">
+        <input id="chat-input" placeholder="wiadomość do ${esc(withUser)}…" autocomplete="off" aria-label="Wiadomość">
+        <button class="btn" type="submit">${icon('send')} Wyślij</button></form></div>`;
+  }
+  function priceCompare(l, item) {
+    const all = item && item.medians && item.medians.all;
+    const med = all && all[0] != null ? all[0] : null;
+    if (l.type === 'sell') {
+      if (med == null) return '<span class="muted">Brak mediany do porównania: nikt jeszcze tego nie sprzedał.</span>';
+      const d = Math.round(((l.price - med) / med) * 100);
+      const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
+      return `mediana sprzedaży ${med.toLocaleString('pl-PL')} zł <span class="delta ${cls}">${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${Math.abs(d)}%</span>`;
+    }
+    return med != null ? `mediana sprzedaży ${med.toLocaleString('pl-PL')} zł` : '';
+  }
+  function nearestCity(at) {
+    return Object.entries(D.cities).sort((a, b) => km(a[1], at) - km(b[1], at))[0][0];
+  }
+  // Mała mapa z kafelków OSM (zoom 13), punkt na środku. Bez biblioteki i bez iframe.
+  function mapFrame(at, type) {
+    const z = 13;
+    const n = 2 ** z;
+    const [lat, lon] = at;
+    const r = (lat * Math.PI) / 180;
+    const fx = ((lon + 180) / 360) * n;
+    const fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+    const tx = Math.floor(fx);
+    const ty = Math.floor(fy);
+    let tiles = '';
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const left = Math.round((tx + dx - fx) * 256);
+        const top = Math.round((ty + dy - fy) * 256);
+        tiles += `<img src="https://tile.openstreetmap.org/${z}/${tx + dx}/${ty + dy}.png" alt="" style="left:calc(50% + ${left}px);top:calc(50% + ${top}px)">`;
+      }
+    }
+    return `<div class="mini-map"><div class="tiles-layer">${tiles}</div>
+      <span class="pin ${type}">${icon('where')}</span>
+      <a class="osm" href="https://www.openstreetmap.org/?mlat=${lat}&amp;mlon=${lon}#map=${z}/${lat}/${lon}" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>`;
+  }
+
+  function listingView(id) {
+    const l = D.listings.find((x) => x.id === Number(id));
+    if (!l) return notFound();
+    const x = CT.listings[l.id] || { faults: [], trust: 0, created: '' };
+    const mine = l.user === D.me.nick;
+    const item = l.device ? DT.devices[l.device] : DT.components[l.pn];
+    const href = itemHref(l);
+    const credit = l.photo ? D.photos[l.photo] : null;
+    const bigPrice = { sell: `${l.price} zł`, give: 'za darmo', trade: 'wymiana', seek: 'szuka' }[l.type];
+    const actions = mine
+      ? `<button class="btn">${icon('check')} ${l.type === 'give' ? 'Oddane' : 'Sprzedane'}</button><button class="btn ghost">Edytuj</button><button class="btn ghost">${icon('close')} Zamknij</button>`
+      : `<button class="btn" data-focus="chat-input">${icon('message')} Napisz</button><button class="btn ghost">${icon('check')} Potwierdzam</button>${href ? `<a class="btn ghost" href="${href}">${icon(l.device ? 'device' : 'chip')} W katalogu</a>` : ''}`;
+    const faults = x.faults.length
+      ? `<div class="faults"><span class="label">Usterki egzemplarza</span><ul>${x.faults.map((f) => `<li>${icon('close')} ${esc(f.text)}${f.pn ? ` <a href="${compHref(f.pn)}">${esc(f.pn)}</a>` : ''}</li>`).join('')}</ul></div>`
+      : '';
+    return `<div class="page detail">
+      ${crumbs([['Market', '#/market'], [TYPE_LABEL[l.type], null], [l.title, null]])}
+      <section class="d-hero">
+        <figure class="d-photo ${l.photo ? '' : 'chip-art'}">${l.photo ? `<img src="${photo(l.photo)}" alt="${esc(l.item)}">` : `<div class="chip-glyph">${icon('chip')}</div><div class="chip-pn">${esc(l.item)}</div>`}
+          ${credit ? `<figcaption>fot. ${esc(credit.author)} · ${esc(credit.license)} · Wikimedia Commons</figcaption>` : ''}</figure>
+        <div class="d-info">
+          <span class="l-top"><span class="tag ${l.type}">${TYPE_LABEL[l.type]}</span><span class="muted">wystawione ${dateLabel(x.created)}</span></span>
+          <h1>${esc(l.title)}</h1>
+          <div class="l-price"><b class="${l.type}">${bigPrice}</b><span>${priceCompare(l, item)}</span></div>
+          ${href ? `<a class="item-link" href="${href}">${icon(l.device ? 'device' : 'chip')}<span><small>przedmiot w katalogu</small><b>${esc(item.name || l.item)}</b></span>${icon('arrow')}</a>` : ''}
+          ${trustHtml(x.trust)}
+          <p class="desc">${esc(x.description || 'Wystawiający nie dodał opisu.')}</p>
+          ${faults}
+          <div class="actions">${actions}</div>
+        </div>
+      </section>
+      <div class="d-cols">
+        <section>
+          <div class="section-title"><h3>${mine ? 'Rozmowy z zainteresowanymi' : `Rozmowa z ${esc(l.user)}`}</h3><span class="line"></span></div>
+          ${chatHtml(l)}
+        </section>
+        <aside class="d-side">
+          <div class="section-title"><h3>${l.type === 'seek' ? 'Szuka' : 'Wystawia'}</h3><span class="line"></span></div>
+          ${userCard(l.user, mine ? 'to Ty' : '')}
+          <div class="section-title" style="margin-top:28px"><h3>Lokalizacja</h3><span class="line"></span></div>
+          <div class="where-line">${icon('where')} <b>${esc(nearestCity(l.at))}</b><span class="muted">${distLabel(l.at)} od ${esc(state.where)}</span></div>
+          ${mapFrame(l.at, l.type)}
+        </aside>
+      </div></div>`;
+  }
+
+  // ---------- okno instrukcji ----------
+
+  // Markdown z bazy: nagłówki, listy i akapity wystarczą dla instrukcji z seedów.
+  function markdown(src) {
+    let html = '';
+    let list = null;
+    const close = () => { if (list) { html += `</${list}>`; list = null; } };
+    src.split('\n').forEach((line) => {
+      let m;
+      if ((m = line.match(/^#{1,6}\s+(.*)/))) { close(); html += `<h3>${esc(m[1])}</h3>`; }
+      else if ((m = line.match(/^[-*]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${esc(m[1])}</li>`; }
+      else if ((m = line.match(/^\d+\.\s+(.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${esc(m[1])}</li>`; }
+      else if (line.trim()) { close(); html += `<p>${esc(line)}</p>`; }
+      else close();
+    });
+    close();
+    return html;
+  }
+  function instructionView(id) {
+    const i = D.instructions.find((x) => x.id === Number(id));
+    if (!i) return notFound();
+    const x = CT.instructions[i.id];
+    const qtyHave = Object.fromEntries(D.inventory.filter((it) => it.kind === 'component').map((it) => [it.name, it.qty]));
+    const p = progress(i);
+    const pct = Math.round((p.got / p.need) * 100);
+    const mine = i.author === D.me.nick;
+    const rows = i.parts
+      .map((pn) => {
+        const c = DT.components[pn];
+        const need = x.qty[pn] || 1;
+        const has = qtyHave[pn] || 0;
+        const ok = has >= need;
+        return `<a class="part-row need ${ok ? 'ok' : 'miss'}" href="${compHref(pn)}"><span class="pn">${esc(pn)}</span><span class="nm">${esc(c ? c.name : '')}</span>
+          <span class="qty">${need}×</span><span class="st">${ok ? `${icon('check')} masz ${has}` : `${icon('close')} brakuje`}</span></a>`;
+      })
+      .join('');
+    const missing = i.parts.filter((pn) => (qtyHave[pn] || 0) < (x.qty[pn] || 1));
+    const who = missing
+      .map((pn) => {
+        const c = DT.components[pn];
+        const offers = D.listings.filter((l) => l.pn === pn && l.type !== 'seek');
+        return `<div class="who-block"><span class="label">${esc(pn)}</span>
+          ${offers.map(listingMini).join('')}${holdersHtml(c ? c.holders : [])}</div>`;
+      })
+      .join('');
+    return `<div class="page detail">
+      ${crumbs([['Crafting', '#/crafting'], ['Instrukcje', '#/crafting'], [i.title, null]])}
+      <section class="i-hero">
+        <div class="d-info">
+          <span class="kicker">${i.id === D.craftOfMonth ? `${icon('star')} craft miesiąca` : 'instrukcja'}</span>
+          <h1>${esc(i.title)}</h1>
+          ${userCard(i.author, `dodano ${dateLabel(x.created)}`)}
+          <div class="actions">${mine ? `<button class="btn">Edytuj</button>` : ''}<button class="btn ${mine ? 'ghost' : ''}">${icon('arrow')} Pobierz offline</button></div>
+        </div>
+        <div class="i-progress ${p.got === p.need ? 'full' : ''}">
+          <span class="label">z Twojego inventory</span>
+          <b>${p.got}<small>/${p.need}</small></b>
+          <span class="sub">${p.got === p.need ? 'masz wszystkie części' : `brakuje ${p.need - p.got} części`}</span>
+          <div class="meter ${p.got === p.need ? 'full' : ''}"><i style="width:${pct}%"></i></div>
+        </div>
+      </section>
+      <div class="d-cols">
+        <section>
+          <div class="section-title"><h3>Potrzebne części</h3><span class="line"></span></div>
+          <div class="group">${rows}</div>
+          <div class="section-title" style="margin-top:30px"><h3>Jak zrobić</h3><span class="line"></span></div>
+          <article class="md">${markdown(x.body)}</article>
+        </section>
+        <aside class="d-side">
+          <div class="section-title"><h3>Kto ma brakujące</h3><span class="line"></span></div>
+          ${missing.length ? who : `<p class="muted small">Masz wszystko w zapasie. Do roboty.</p>`}
+        </aside>
+      </div></div>`;
+  }
+
+  // ---------- okno wątku ----------
+
+  function threadView(id) {
+    const t = CT.threads.find((x) => x.id === Number(id));
+    if (!t) return notFound();
+    const posts = t.posts
+      .map((p, k) => `<article class="post ${p.user === D.me.nick ? 'mine' : ''}">
+        <div class="post-who">${userCard(p.user)}${k === 0 ? '<span class="tag">autor wątku</span>' : ''}</div>
+        <div class="post-body"><span class="muted small">${dateLabel(p.at)}${k ? ` · odpowiedź ${k}` : ''}</span><p>${esc(p.body)}</p></div></article>`)
+      .join('');
+    return `<div class="page detail">
+      ${crumbs([['Forum', '#/forum'], [t.title, null]])}
+      <div class="page-head thread-head"><h1>${esc(t.title)}</h1><span class="grow"></span>
+        <span class="muted">${icon('user')} ${esc(t.user)} · ${dateLabel(t.created)} · ${t.posts.length - 1} odpowiedzi</span></div>
+      <div class="posts">${posts}</div>
+      <form class="reply" data-thread="${t.id}">
+        <div class="post-who">${userCard(D.me.nick)}</div>
+        <div class="reply-box"><textarea id="reply-input" rows="4" placeholder="Twoja odpowiedź…" aria-label="Odpowiedź"></textarea>
+          <button class="btn" type="submit">${icon('send')} Odpowiedz</button></div></form>
+    </div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -402,9 +625,10 @@
     return `<div class="page"><div class="page-head"><h1>Nie znaleziono</h1></div><p class="muted">Tego wpisu nie ma w szkicu. <a href="#/katalog">Wróć do katalogu</a>.</p></div>`;
   }
 
-  const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView };
-  // Okna szczegółów podświetlają zakładkę Katalog.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog' };
+  const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView };
+  // Okna szczegółów podświetlają zakładkę, z której pochodzą.
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum' };
 
   // ---------- render ----------
 
@@ -443,7 +667,11 @@
 
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button, a');
-    if (!t) return;
+    if (!t) {
+      const card = e.target.closest('[data-href]');
+      if (card) location.hash = card.dataset.href;
+      return;
+    }
     if (t.dataset.step) { step(Number(t.dataset.step)); clearInterval(timer); return; }
     if (t.dataset.slide) { state.slide = Number(t.dataset.slide) - 1; step(1); clearInterval(timer); return; }
     if (t.dataset.view) { state.views[route()] = t.dataset.view; render(); return; }
@@ -451,6 +679,8 @@
     if (t.dataset.cat) { state.category = t.dataset.cat; render(); return; }
     if (t.dataset.radius) { state.radius = Number(t.dataset.radius); keepScroll(); return; }
     if (t.dataset.period) { state.period = t.dataset.period; keepScroll(); return; }
+    if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
+    if (t.dataset.focus) { const f = $('#' + t.dataset.focus); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.focus({ preventScroll: true }); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }
     if (t.id === 'status-btn') { $('#server-pop').classList.toggle('open'); return; }
     if (t.id === 'server-close') { $('#server-pop').classList.remove('open'); }
@@ -469,7 +699,27 @@
     if (e.target.matches('[data-radius-range]')) { state.radius = [10, 25, 50, 100, 250, 600][Number(e.target.value)]; keepScroll(); return; }
     if (e.target.id === 'where') { state.where = e.target.value; render(); }
   });
-  window.addEventListener('hashchange', () => { state.q = ''; render(); $('#main').scrollTop = 0; });
+  window.addEventListener('hashchange', () => { state.q = ''; state.chatWith = null; render(); $('#main').scrollTop = 0; });
+
+  // Szkic nie ma API: wiadomości i odpowiedzi dopisują się tylko w pamięci strony.
+  const nowLabel = () => new Date().toISOString().slice(0, 16).replace('T', ' ');
+  document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (f.matches('.chat-form')) {
+      e.preventDefault();
+      const text = $('#chat-input').value.trim();
+      if (!text) return;
+      (CT.messages[f.dataset.listing] ||= []).push({ from: D.me.nick, to: f.dataset.to, body: text, at: nowLabel() });
+      keepScroll();
+      $('#chat-input').focus({ preventScroll: true });
+    } else if (f.matches('.reply')) {
+      e.preventDefault();
+      const text = $('#reply-input').value.trim();
+      if (!text) return;
+      CT.threads.find((t) => t.id === Number(f.dataset.thread)).posts.push({ user: D.me.nick, body: text, at: nowLabel() });
+      keepScroll();
+    }
+  });
 
   // ---------- AI Kaczka ----------
 

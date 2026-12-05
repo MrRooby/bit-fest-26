@@ -141,11 +141,6 @@ window.BIMITY = {
     { pn: 'PT2399', name: 'Układ echa audio', maker: 'Princeton Technology', category: 'audio' },
   ],
 
-  threads: [
-    { title: 'Jak bezpiecznie wylutować układy QFN?', user: 'salaan', replies: 2, when: 'dziś' },
-    { title: 'Wzmacniacz z TDA2030A z głośników komputerowych', user: 'awrness', replies: 1, when: 'dziś' },
-  ],
-
   leaderboard: [
     ['harry', 80], ['mrrooby', 67], ['salaan', 67], ['awrness', 67], ['arcy_morderca', 67], ['samara_morgaan', 37],
   ],
