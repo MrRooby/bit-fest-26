@@ -1008,6 +1008,25 @@
       </form></div>`;
   }
 
+  // ---------- powiadomienia ----------
+
+  const NOTIF_ICON = { message: 'message', price: 'tag', listing: 'market' };
+  function notifHref(n) {
+    if (n.type === 'message') return `#/rozmowy/${n.listing_id}/${encodeURIComponent(n.with_username)}`;
+    if (n.type === 'listing') return listingHref(n.listing_id);
+    if (n.item_type === 'device') return devHref(n.item_id);
+    const c = Object.values(DT.components).find((x) => x.id === n.item_id);
+    return c ? compHref(c.pn) : '#/katalog';
+  }
+  function renderNotifs() {
+    const list = CT.notifications;
+    $('#notif-count').textContent = list.filter((n) => !n.seen).length || '';
+    $('#notif-pop').innerHTML = `<div class="np-head"><span class="kicker">Powiadomienia</span><span class="muted small">${list.length}</span></div>
+      ${list.length ? list.map((n) => `<a class="np-item ${n.type} ${n.seen ? '' : 'new'}" href="${notifHref(n)}">${icon(NOTIF_ICON[n.type] || 'bell')}
+        <span><b>${esc(n.title)}</b><span>${esc(n.body)}</span><small>${dateLabel(n.created_at.replace('T', ' ').slice(0, 16))}</small></span></a>`).join('')
+      : '<p class="muted">Nic nowego.</p>'}`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -1103,7 +1122,14 @@
     if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
     if (t.dataset.focus) { const f = $('#' + t.dataset.focus); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.focus({ preventScroll: true }); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }
-    if (t.id === 'status-btn') { $('#server-pop').classList.toggle('open'); return; }
+    if (t.id === 'status-btn') { $('#server-pop').classList.toggle('open'); $('#notif-pop').classList.remove('open'); return; }
+    if (t.id === 'notif-btn') {
+      const open = $('#notif-pop').classList.toggle('open');
+      $('#server-pop').classList.remove('open');
+      if (!open) { CT.notifications.forEach((n) => { n.seen = true; }); renderNotifs(); }
+      return;
+    }
+    if (t.closest('#notif-pop')) { $('#notif-pop').classList.remove('open'); CT.notifications.forEach((n) => { n.seen = true; }); renderNotifs(); }
     if (t.id === 'server-close') { $('#server-pop').classList.remove('open'); }
   });
   document.addEventListener('input', (e) => {
@@ -1277,6 +1303,7 @@
   $('#me-nick').textContent = '@' + D.me.nick;
   $('#me-rank').textContent = `Poziom ${D.me.level} · ${D.me.points} pkt`;
   $('#status-host').textContent = D.server.host;
+  renderNotifs();
   $('#server-input').value = D.server.host;
   render();
 })();

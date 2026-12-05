@@ -15,8 +15,8 @@
       </button>
       <span class="spacer"></span>
       <div class="head-tools">
-        <button class="icon-btn" type="button" title="Powiadomienia"><i class="i" aria-hidden="true">&#xf009a;</i></button>
-        <button class="icon-btn" type="button" title="Ustawienia"><i class="i" aria-hidden="true">&#xf0493;</i></button>
+        <button class="icon-btn" id="notif-btn" type="button" title="Powiadomienia"><i class="i" aria-hidden="true">&#xf009a;</i><span class="bell-count" id="notif-count"></span></button>
+        <a class="icon-btn" id="settings-btn" href="#/ustawienia" title="Ustawienia"><i class="i" aria-hidden="true">&#xf0493;</i></a>
       </div>
     </header>
 
@@ -60,6 +60,8 @@
       <button type="submit" title="Wyślij"><i class="i" aria-hidden="true">&#xf048a;</i></button>
     </form>
   </section>
+
+  <div class="pop notif-pop" id="notif-pop" role="dialog" aria-label="Powiadomienia"></div>
 
   <div class="pop" id="server-pop" role="dialog" aria-label="Serwer">
     <span class="kicker">Serwer</span>
