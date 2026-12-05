@@ -3,6 +3,7 @@
 import asyncio
 import logging
 
+from app.core.trust import trust_rank
 from app.modules.identification.ai.base import IdentificationProvider
 from app.modules.identification.ai.prompts import PROMPT_VERSION
 from app.modules.identification.catalog import (
@@ -139,7 +140,8 @@ class IdentificationService:
                     confidence=det.confidence,
                     bbox=det.bbox,
                     matched_component_id=comp_match.id if comp_match else None,
-                    is_verified=comp_match.is_verified if comp_match else None,
+                    trust_points=comp_match.trust_points if comp_match else None,
+                    trust_rank=trust_rank(comp_match.trust_points) if comp_match else None,
                     doc_url=doc_url,
                     doc_source=doc_source,
                     smd_lookup_url=det.smd_lookup_url,
@@ -163,7 +165,8 @@ class IdentificationService:
             manufacturer_doc_url=(
                 device_match.manufacturer_doc_url if device_match else None
             ),
-            is_verified=device_match.is_verified if device_match else None,
+            trust_points=device_match.trust_points if device_match else None,
+            trust_rank=trust_rank(device_match.trust_points) if device_match else None,
             known_components=list(device_match.known_components) if device_match else [],
         )
 

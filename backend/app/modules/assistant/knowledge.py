@@ -28,7 +28,7 @@ class ComponentInfo(BaseModel):
     description: str | None = None
     manufacturer_doc_url: str | None = None
     alldatasheet_url: str | None = None
-    is_verified: bool = False
+    trust_points: int = Field(default=0, ge=0)
 
 
 class DeviceComponentInfo(BaseModel):
@@ -47,7 +47,7 @@ class DeviceInfo(BaseModel):
     category: str | None = None
     description: str | None = None
     manufacturer_doc_url: str | None = None
-    is_verified: bool = False
+    trust_points: int = Field(default=0, ge=0)
     trade_names: list[str] = Field(default_factory=list)
     components: list[DeviceComponentInfo] = Field(default_factory=list)
 

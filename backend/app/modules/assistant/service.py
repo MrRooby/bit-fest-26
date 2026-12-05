@@ -7,6 +7,7 @@ from collections.abc import Sequence
 import httpx
 from pydantic import BaseModel, Field
 
+from app.core.trust import TRUST_RANK_LABELS, trust_rank
 from app.modules.assistant.ai.base import LLMProvider
 from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
 from app.modules.assistant.ai.prompts import build_messages, trim_history
@@ -139,8 +140,8 @@ def _truncate(text: str | None, limit: int = MAX_DESCRIPTION_CHARS) -> str | Non
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _verified_label(is_verified: bool) -> str:
-    return "zweryfikowane przez społeczność" if is_verified else "jeszcze niezweryfikowane"
+def _trust_label(trust_points: int) -> str:
+    return f"ranga zaufania: {TRUST_RANK_LABELS[trust_rank(trust_points)]}"
 
 
 def _component_title(c: ComponentInfo) -> str:
@@ -167,7 +168,7 @@ class KnowledgeContext(BaseModel):
             lines = [f"[Komponent #{c.id}] {_component_title(c)}"]
             meta = [f"producent: {c.manufacturer}" if c.manufacturer else None,
                     f"kategoria: {c.category}" if c.category else None,
-                    _verified_label(c.is_verified)]
+                    _trust_label(c.trust_points)]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(c.description):
                 lines.append(f"Opis: {desc}")
@@ -180,7 +181,7 @@ class KnowledgeContext(BaseModel):
             lines = [f"[Urządzenie #{d.id}] {d.manufacturer} {d.model}"]
             meta = [f"nazwy handlowe: {', '.join(d.trade_names)}" if d.trade_names else None,
                     f"kategoria: {d.category}" if d.category else None,
-                    _verified_label(d.is_verified)]
+                    _trust_label(d.trust_points)]
             lines.append("; ".join(m for m in meta if m))
             if desc := _truncate(d.description):
                 lines.append(f"Opis: {desc}")
