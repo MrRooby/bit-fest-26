@@ -129,7 +129,9 @@ a { color: inherit; }
 .me .nick { color: var(--muted); font-size: 15px; }
 .me .rank { margin-top: 3px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 
-.menu { list-style: none; margin: 0; padding: 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+.menu { list-style: none; margin: 0; padding: 16px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.menu li { flex: 1; display: flex; }
+.menu li > a { flex: 1; }
 .menu a {
   display: flex; align-items: center; gap: 16px;
   padding: 16px 18px; text-decoration: none;
