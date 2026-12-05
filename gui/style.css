@@ -897,3 +897,25 @@ a.mini { text-decoration: none; }
 .new-user.invalid { border-color: var(--red); }
 .pack .actions.one { display: grid; }
 .pack .actions .btn { padding: 13px; }
+
+/* ---------- skaner ---------- */
+.scan { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
+.scan-main { display: flex; flex-direction: column; gap: 16px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mode { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border: 1px solid var(--line2); background: var(--panel); text-align: left; }
+.mode > .i { font-size: 38px; color: var(--muted); }
+.mode span { display: flex; flex-direction: column; gap: 4px; }
+.mode b { font-size: 19px; }
+.mode small { font-size: 14px; color: var(--muted); }
+.mode.on { border-color: var(--violet); background: var(--violet-soft); }
+.mode.on > .i { color: var(--violet); }
+.shot { position: relative; display: grid; place-items: center; min-height: 520px; border: 1px dashed var(--violet-line); background: var(--crust); cursor: pointer; overflow: hidden; }
+.shot:hover { border-color: var(--violet); }
+.shot.has { border-style: solid; }
+.shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.shot-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); }
+.shot-empty .i { font-size: 80px; color: var(--violet); }
+.shot-empty b { font-size: 20px; color: var(--text); }
+.scan .actions.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.scan .actions .btn { justify-content: center; padding: 16px; font-size: 15px; cursor: pointer; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; filter: none; }

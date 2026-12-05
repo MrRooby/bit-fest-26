@@ -53,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null, cdraft: null, offline: { catalog: null, photos: false, instr: new Set() } };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null, cdraft: null, offline: { catalog: null, photos: false, instr: new Set() }, scan: { mode: 'pcb', photo: null, history: [] } };
 
   // ---------- pomocnicze ----------
 
@@ -184,6 +184,7 @@
       .join('');
     return `<div class="page">
       <div class="page-head"><h1>Inventory</h1>${searchBar('szukaj w zapasie', false)}<span class="grow"></span>
+        <a class="btn ghost" href="#/skan">${icon('scan')} Skanuj</a>
         <button class="btn">${icon('plus')} Dodaj</button></div>
       <div class="stats">
         <div><b>${D.inventory.length}</b><span class="label">pozycji</span></div>
@@ -268,6 +269,7 @@
             .join('')}</div>`;
     return `<div class="page">
       <div class="page-head"><h1>Katalog</h1>${searchBar(isDev ? 'szukaj urządzenia: producent, model' : 'szukaj części: oznaczenie, nazwa', false)}<span class="grow"></span>
+        <a class="btn ghost" href="#/skan">${icon('scan')} Skanuj</a>
         <a class="btn" href="#/dodaj/${isDev ? 'urzadzenie' : 'komponent'}">${icon('plus')} Dodaj</a>
         <div class="seg" role="group" aria-label="Rodzaj">
           <button data-kind="devices" class="${isDev ? 'on' : ''}">${icon('device')} Urządzenia</button>
@@ -1103,6 +1105,34 @@
     $('#me-rank').textContent = `Poziom ${levelOf(nick)} · ${CT.users[nick]} pkt`;
   }
 
+  // ---------- skaner (Kaczka AI + VLM) ----------
+
+  function scanView() {
+    const s = state.scan;
+    const modes = [['pcb', 'chip', 'Płytka PCB', 'komponenty na płytce, z ramkami na zdjęciu'], ['device', 'device', 'Całe urządzenie', 'producent i model, znane części w środku']]
+      .map(([k, ic, t, sub]) => `<button class="mode ${s.mode === k ? 'on' : ''}" data-scan-mode="${k}">${icon(ic)}<span><b>${t}</b><small>${sub}</small></span></button>`)
+      .join('');
+    return `<div class="page detail">
+      <div class="page-head"><h1>Skanuj</h1><span class="grow"></span><span class="muted">${icon('duck')} Kaczka AI rozpozna, co masz na zdjęciu</span></div>
+      <div class="scan">
+        <section class="scan-main">
+          <div class="modes">${modes}</div>
+          <label class="shot ${s.photo ? 'has' : ''}">
+            ${s.photo ? `<img src="${s.photo}" alt="Zdjęcie do skanu">` : `<span class="shot-empty">${icon('camera')}<b>Zrób zdjęcie albo wybierz z dysku</b><small>JPG lub PNG, do 10 MB</small></span>`}
+            <input type="file" accept="image/*" capture="environment" id="scan-file" hidden></label>
+          <div class="actions two">
+            <label class="btn ghost" for="scan-file">${icon('image')} ${s.photo ? 'Inne zdjęcie' : 'Wybierz zdjęcie'}</label>
+            <button class="btn" data-scan-go="1" ${s.photo ? '' : 'disabled'}>${icon('scan')} Skanuj ${s.mode === 'pcb' ? 'płytkę' : 'urządzenie'}</button>
+          </div>
+        </section>
+        <aside class="d-side">
+          <div class="section-title"><h3>Historia skanów</h3><span class="line"></span></div>
+          ${s.history.length ? s.history.map((h) => `<div class="mini-listing"><img class="thumb" src="${h.photo}" alt=""><span class="t"><b>${h.mode === 'pcb' ? 'Płytka PCB' : 'Urządzenie'}</b><small>${dateLabel(h.at)}</small></span></div>`).join('')
+            : '<p class="muted">Brak skanów na tym komputerze.</p>'}
+        </aside>
+      </div></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -1116,9 +1146,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView, dodaj: catalogFormView, ustawienia: settingsView, uzytkownik: userPickView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView, dodaj: catalogFormView, ustawienia: settingsView, uzytkownik: userPickView, skan: scanView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum', dodaj: 'katalog' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum', dodaj: 'katalog', skan: 'inventory' };
 
   // ---------- render ----------
 
@@ -1180,6 +1210,7 @@
       keepScroll();
       return;
     }
+    if (t.dataset.scanMode) { state.scan.mode = t.dataset.scanMode; keepScroll(); return; }
     if (t.dataset.offCatalog) {
       state.offline.catalog = t.dataset.offCatalog === 'delete' ? null : dateLabel(new Date().toISOString().slice(0, 10));
       keepScroll();
@@ -1231,6 +1262,12 @@
     $('#main').scrollTop = top;
   }
   document.addEventListener('change', (e) => {
+    if (e.target.id === 'scan-file' && e.target.files[0]) {
+      const r = new FileReader();
+      r.onload = () => { state.scan.photo = r.result; keepScroll(); };
+      r.readAsDataURL(e.target.files[0]);
+      return;
+    }
     if (e.target.dataset.offPhotos) { state.offline.photos = e.target.checked; keepScroll(); return; }
     if (e.target.dataset.offAll) { state.offline.instr = new Set(e.target.checked ? D.instructions.map((i) => i.id) : []); keepScroll(); return; }
     if (e.target.dataset.offInstr) { const id = Number(e.target.dataset.offInstr); if (e.target.checked) state.offline.instr.add(id); else state.offline.instr.delete(id); keepScroll(); return; }
