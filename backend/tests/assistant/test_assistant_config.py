@@ -31,7 +31,8 @@ def test_defaults_disable_module_and_target_nvidia_nim(monkeypatch) -> None:
     assert settings.llm_queue_timeout_seconds == 15.0
     assert settings.llm_temperature == 0.2
     assert settings.llm_max_tokens == 1200
-    assert settings.llm_enable_thinking is None
+    assert settings.llm_model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert settings.llm_enable_thinking is False
     assert settings.is_ready is False
     assert settings.provider_type == "cloud"
 
@@ -51,13 +52,13 @@ def test_settings_can_be_overridden_from_env(monkeypatch) -> None:
     monkeypatch.setenv("LLM_API_KEY", "nvapi-test")
     monkeypatch.setenv("LLM_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
     monkeypatch.setenv("LLM_MAX_CONCURRENCY", "4")
-    monkeypatch.setenv("LLM_ENABLE_THINKING", "false")
+    monkeypatch.setenv("LLM_ENABLE_THINKING", "true")
 
     settings = AssistantSettings(_env_file=None)
     assert settings.is_ready is True
     assert settings.llm_model == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert settings.llm_max_concurrency == 4
-    assert settings.llm_enable_thinking is False
+    assert settings.llm_enable_thinking is True
 
 
 def test_local_base_url_is_reported_as_local(monkeypatch) -> None:

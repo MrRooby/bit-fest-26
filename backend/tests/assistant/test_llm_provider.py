@@ -35,7 +35,7 @@ def _settings(**overrides) -> AssistantSettings:
 
 def _completion(content, *, finish_reason: str = "stop", **extra) -> httpx.Response:
     body = {
-        "model": "mistralai/mistral-large-4-1t-a52b",
+        "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "choices": [{"message": {"content": content}, "finish_reason": finish_reason}],
         "usage": {"prompt_tokens": 120, "completion_tokens": 40, "total_tokens": 160},
         **extra,
@@ -63,15 +63,15 @@ async def test_complete_sends_openai_payload_and_returns_answer() -> None:
     assert captured["url"] == "https://integrate.api.nvidia.com/v1/chat/completions"
     assert captured["auth"] == "Bearer nvapi-test"
     body = captured["body"]
-    assert body["model"] == "mistralai/mistral-large-4-1t-a52b"
+    assert body["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert body["messages"] == MESSAGES
     assert body["temperature"] == 0.2
     assert body["max_tokens"] == 1200
     assert body["stream"] is False
-    assert "chat_template_kwargs" not in body
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
 
     assert result.answer == "NE555 to popularny układ czasowy."
-    assert result.model == "mistralai/mistral-large-4-1t-a52b"
+    assert result.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert result.finish_reason == "stop"
     assert result.usage.total_tokens == 160
 
@@ -83,8 +83,19 @@ async def test_thinking_toggle_is_sent_when_configured() -> None:
         captured["body"] = json.loads(request.content.decode("utf-8"))
         return _completion("ok")
 
-    await _complete(handler, llm_enable_thinking=False)
-    assert captured["body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    await _complete(handler, llm_enable_thinking=True)
+    assert captured["body"]["chat_template_kwargs"] == {"enable_thinking": True}
+
+
+async def test_thinking_param_is_omitted_when_none() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content.decode("utf-8"))
+        return _completion("ok")
+
+    await _complete(handler, llm_enable_thinking=None)
+    assert "chat_template_kwargs" not in captured["body"]
 
 
 async def test_think_block_and_reasoning_content_are_dropped() -> None:
@@ -107,7 +118,7 @@ async def test_think_block_and_reasoning_content_are_dropped() -> None:
     result = await _complete(handler)
     assert result.answer == "To timer."
     # Brak pola "model" w odpowiedzi: bierzemy model z konfiguracji.
-    assert result.model == "mistralai/mistral-large-4-1t-a52b"
+    assert result.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
     assert result.usage.total_tokens is None
 
 

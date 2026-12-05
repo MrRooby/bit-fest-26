@@ -25,7 +25,9 @@ class AssistantSettings(BaseSettings):
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
     # Klucz wyłącznie w .env, nigdy w repozytorium ani w aplikacji mobilnej.
     llm_api_key: str = ""
-    llm_model: str = "mistralai/mistral-large-4-1t-a52b"
+    # Wybrany w porównaniu modeli NIM (12.2026): ~2-5 s na odpowiedź, dobra polszczyzna.
+    # Zapas: nvidia/nemotron-3.5-lightning-30b-a3b.
+    llm_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     llm_timeout_seconds: float = Field(default=45.0, gt=0.0)
     llm_max_concurrency: int = Field(default=2, ge=1)
     # Ile żądanie czeka na wolny slot, zanim backend odpowie "zajęte".
@@ -33,8 +35,9 @@ class AssistantSettings(BaseSettings):
     llm_temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     llm_max_tokens: int = Field(default=1200, ge=64)
     # Przełącznik trybu "thinking" modeli NIM (chat_template_kwargs.enable_thinking).
-    # None = nie wysyłamy parametru (dla modeli i serwerów, które go nie znają).
-    llm_enable_thinking: bool | None = None
+    # Domyślnie wyłączony: z rozumowaniem odpowiedzi NIM trwają dziesiątki sekund.
+    # None (tylko z kodu) = nie wysyłamy parametru.
+    llm_enable_thinking: bool | None = False
 
     assistant_max_question_chars: int = Field(default=1000, ge=50)
     # Krótka historia rozmowy przekazywana przez aplikację w każdym żądaniu.
