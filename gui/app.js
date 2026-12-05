@@ -70,7 +70,7 @@
       .map((s, i) => {
         if (s.network) {
           const top = D.leaderboard.slice(0, 3).map(([n, p], k) => `<span>${k + 1}. ${esc(n)} · ${p} pkt</span>`).join('');
-          return `<div class="slide scan ${i === state.slide ? 'on' : ''}">
+          return `<div class="slide ${i === state.slide ? 'on' : ''}">
             <div class="netgrid"><span class="kicker">${s.kicker}</span><h2 style="margin:12px 0 0;font-size:40px">Stan sieci</h2>
             <div class="cells">
               <div class="cell"><b>${D.stats.users}</b><span class="label">warsztatowców</span></div>
@@ -82,7 +82,7 @@
             </div><div class="board"><span class="label">ranking</span>${top}</div></div></div>`;
         }
         const credit = D.photos[s.photo];
-        return `<div class="slide scan ${i === state.slide ? 'on' : ''}">
+        return `<div class="slide ${i === state.slide ? 'on' : ''}">
           <img src="${photo(s.photo)}" alt="${esc(credit.device)}">
           <div class="copy"><span class="kicker">${s.kicker}</span><h2>${esc(s.title)}</h2>
             <div class="big"><b>${s.stat[0]}</b><span class="muted">${s.stat[1]}</span></div></div>
