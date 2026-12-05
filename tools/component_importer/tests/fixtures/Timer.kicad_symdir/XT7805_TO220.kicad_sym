@@ -1,0 +1,8 @@
+(kicad_symbol_lib
+	(version 20251024)
+	(symbol "XT7805_TO220"
+		(property "Value" "XT7805_TO220" (at 0 0 0))
+		(property "Datasheet" "https://www.mouser.com/datasheet/xt7805.pdf" (at 0 0 0))
+		(property "Description" "Positive 1A 35V Linear Regulator, Fixed Output 5V, TO-220" (at 0 0 0))
+	)
+)

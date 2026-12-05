@@ -1,0 +1,21 @@
+{"head": {"vars": ["item", "label", "description", "manufacturerLabel", "websites", "classes"]},
+ "results": {"bindings": [
+  {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q1"},
+   "label": {"type": "literal", "value": "Intel XC8700K"},
+   "description": {"type": "literal", "value": "desktop processor"},
+   "manufacturerLabel": {"type": "literal", "value": "Intel Corporation"},
+   "websites": {"type": "literal", "value": "https://ark.example.org/x https://www.intel.com/xc8700k"},
+   "classes": {"type": "literal", "value": "Q115722011 Q122967152"}},
+  {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q2"},
+   "label": {"type": "literal", "value": "XM328P"},
+   "manufacturerLabel": {"type": "literal", "value": "Atmel"},
+   "websites": {"type": "literal", "value": ""},
+   "classes": {"type": "literal", "value": "Q115722011 Q165678"}},
+  {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q3"},
+   "label": {"type": "literal", "value": "Some Tower"},
+   "classes": {"type": "literal", "value": "Q115722011"}},
+  {"item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q4"},
+   "label": {"type": "literal", "value": "XR317"},
+   "description": {"type": "literal", "value": "adjustable linear voltage regulator"},
+   "classes": {"type": "literal", "value": "Q115722011 Q3092713"}}
+ ]}}

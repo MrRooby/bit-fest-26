@@ -1,0 +1,12 @@
+(kicad_symbol_lib
+	(version 20251024)
+	(generator "test")
+	(symbol "XT555D"
+		(property "Reference" "U" (at 0 0 0))
+		(property "Value" "XT555D" (at 0 0 0))
+		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/xt555.pdf" (at 0 0 0))
+		(property "Description" "Precision Timers, 555 compatible, SOIC-8" (at 0 0 0))
+		(property "ki_keywords" "single timer 555" (at 0 0 0))
+		(symbol "XT555D_0_1" (rectangle (start -8 8) (end 8 -8)))
+	)
+)

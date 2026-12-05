@@ -1,0 +1,8 @@
+(kicad_symbol_lib
+	(version 20251024)
+	(symbol "Q_NPN_EBC"
+		(property "Value" "Q_NPN_EBC" (at 0 0 0))
+		(property "Datasheet" "~" (at 0 0 0))
+		(property "Description" "NPN transistor, emitter/base/collector" (at 0 0 0))
+	)
+)
