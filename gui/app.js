@@ -158,7 +158,8 @@
             .join('')}</div>`;
     return `<div class="page">
       <div class="page-head"><h1>Market</h1>${searchBar('szukaj: nazwa, część, użytkownik')}<span class="grow"></span>${viewToggle()}
-        <button class="btn">${icon('plus')} Wystaw</button></div>
+        <a class="btn ghost" href="#/rozmowy">${icon('message')} Rozmowy${unreadCount() ? ` <span class="pill">${unreadCount()}</span>` : ''}</a>
+        <a class="btn" href="#/wystaw">${icon('plus')} Wystaw</a></div>
       <div class="chips"><span class="label" style="align-self:center;margin-right:6px">od ${state.where} · ${items.length} ogłoszeń</span></div>
       ${body}</div>`;
   }
@@ -476,6 +477,7 @@
     if (!l) return notFound();
     const x = CT.listings[l.id] || { faults: [], trust: 0, created: '' };
     const mine = l.user === D.me.nick;
+    if (routeParam(2)) state.chatWith = routeParam(2);
     const item = l.device ? DT.devices[l.device] : DT.components[l.pn];
     const href = itemHref(l);
     const credit = l.photo ? D.photos[l.photo] : null;
@@ -763,6 +765,47 @@
       </div></div>`;
   }
 
+  // ---------- rozmowy ----------
+
+  // Wszystkie rozmowy z moim udziałem: para ogłoszenie + rozmówca.
+  function allChats() {
+    const me = D.me.nick;
+    const out = [];
+    Object.entries(CT.messages).forEach(([lid, msgs]) => {
+      const by = {};
+      msgs.filter((m) => m.from === me || m.to === me).forEach((m) => { const o = m.from === me ? m.to : m.from; (by[o] ||= []).push(m); });
+      Object.entries(by).forEach(([withUser, list]) => {
+        const l = D.listings.find((x) => x.id === Number(lid));
+        if (l) out.push({ l, withUser, list, last: list[list.length - 1], unread: list[list.length - 1].from !== me });
+      });
+    });
+    return out.sort((a, b) => b.last.at.localeCompare(a.last.at));
+  }
+  const unreadCount = () => allChats().filter((c) => c.unread).length;
+  function chatsView() {
+    const chats = allChats();
+    const [lid, withUser] = [routeParam(), routeParam(2)];
+    const open = chats.find((c) => String(c.l.id) === lid && c.withUser === withUser) || chats[0];
+    const list = chats
+      .map((c) => `<a class="conv ${c === open ? 'on' : ''} ${c.unread ? 'unread' : ''}" href="#/rozmowy/${c.l.id}/${encodeURIComponent(c.withUser)}">
+        ${imgOrEmpty(c.l.photo, 'thumb')}
+        <span class="c-body"><span class="c-top"><b>${esc(c.withUser)}</b><em>${dateLabel(c.last.at)}</em></span>
+          <span class="c-title"><span class="tag ${c.l.type}">${TYPE_LABEL[c.l.type]}</span> ${esc(c.l.title)}</span>
+          <span class="c-last">${c.last.from === D.me.nick ? 'Ty: ' : ''}${esc(c.last.body)}</span></span>
+        ${c.unread ? '<span class="dot-new" title="nieprzeczytane"></span>' : ''}</a>`)
+      .join('');
+    const pane = open
+      ? `<div class="conv-head">${listingMini(open.l)}</div>
+        <div class="chat"><div class="chat-msgs">${open.list.map((m) => `<div class="cmsg ${m.from === D.me.nick ? 'mine' : ''}"><span class="who">${esc(m.from)} <em>${dateLabel(m.at)}</em></span>${esc(m.body)}</div>`).join('')}</div>
+        <form class="chat-form" data-listing="${open.l.id}" data-to="${esc(open.withUser)}">
+          <input id="chat-input" placeholder="wiadomość do ${esc(open.withUser)}…" autocomplete="off" aria-label="Wiadomość">
+          <button class="btn" type="submit">${icon('send')} Wyślij</button></form></div>`
+      : '<p class="muted">Nie masz jeszcze żadnych rozmów. Napisz do kogoś z poziomu ogłoszenia.</p>';
+    return `<div class="page">
+      <div class="page-head"><h1>Rozmowy</h1><span class="grow"></span><a class="btn ghost" href="#/market">${icon('market')} Market</a></div>
+      <div class="convs"><nav class="conv-list">${list}</nav><section class="conv-pane">${pane}</section></div></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -776,17 +819,17 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market' };
 
   // ---------- render ----------
 
   function route() {
     return (location.hash.replace(/^#\/?/, '').split('/')[0] || '').toLowerCase();
   }
-  function routeParam() {
-    const p = location.hash.replace(/^#\/?/, '').split('/')[1];
+  function routeParam(n = 1) {
+    const p = location.hash.replace(/^#\/?/, '').split('/')[n];
     return p ? decodeURIComponent(p) : '';
   }
 
@@ -799,6 +842,8 @@
     $('#main').innerHTML = view(routeParam());
     const menu = MENU_OF[r] || r;
     document.querySelectorAll('.menu a').forEach((a) => a.classList.toggle('active', a.dataset.route === menu));
+    $('.menu a[data-route="market"] .badge').textContent = unreadCount();
+    $('.menu a[data-route="market"] .badge').hidden = !unreadCount();
     $('.nav .me').classList.toggle('active', (r === 'profil' && !routeParam()) || r === 'ranking');
     if (focused) {
       const q = $('#q');
