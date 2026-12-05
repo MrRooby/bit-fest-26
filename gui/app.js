@@ -53,7 +53,7 @@
     return all && all[0] != null ? `mediana z ${all[1]} sprzedaży` : 'brak sprzedaży';
   }
 
-  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null };
+  const state = { views: { market: 'list', katalog: 'tiles' }, radius: 100, period: '90', where: 'Kraków', q: '', catalog: 'devices', category: 'wszystkie', slide: 0, chatWith: null, type: 'all', pin: null, draft: null, modal: false, idraft: null, cdraft: null };
 
   // ---------- pomocnicze ----------
 
@@ -254,10 +254,10 @@
     const body = isDev
       ? viewOf() === 'tiles'
         ? `<div class="tiles">${items
-            .map((d) => `<a class="tile" href="${devHref(devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted" style="font-size:11px">${esc(d.category)}</span></div></a>`)
+            .map((d) => `<a class="tile" href="${devHref(d.id || devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted" style="font-size:11px">${esc(d.category)}</span></div></a>`)
             .join('')}</div>`
         : `<div class="rows cat-rows">${items
-            .map((d) => `<a class="row" href="${devHref(devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted">${esc(d.category)}</span></div><div class="side"><span class="label">urządzenie</span></div></a>`)
+            .map((d) => `<a class="row" href="${devHref(d.id || devIdByPhoto(d.photo))}">${imgOrEmpty(d.photo, 'ph', 'device')}<div class="body"><span class="title">${esc(d.name)}</span><span class="muted">${esc(d.category)}</span></div><div class="side"><span class="label">urządzenie</span></div></a>`)
             .join('')}</div>`
       : viewOf() === 'tiles'
         ? `<div class="tiles">${items
@@ -268,6 +268,7 @@
             .join('')}</div>`;
     return `<div class="page">
       <div class="page-head"><h1>Katalog</h1>${searchBar(isDev ? 'szukaj urządzenia: producent, model' : 'szukaj części: oznaczenie, nazwa', false)}<span class="grow"></span>
+        <a class="btn" href="#/dodaj/${isDev ? 'urzadzenie' : 'komponent'}">${icon('plus')} Dodaj</a>
         <div class="seg" role="group" aria-label="Rodzaj">
           <button data-kind="devices" class="${isDev ? 'on' : ''}">${icon('device')} Urządzenia</button>
           <button data-kind="components" class="${!isDev ? 'on' : ''}">${icon('chip')} Komponenty</button></div>
@@ -343,7 +344,7 @@
         <figure class="d-photo">${d.photo ? `<img src="${photo(d.photo)}" alt="${esc(d.name)}">` : `<div class="empty-photo">${icon('device')}</div>`}
           ${meta ? `<figcaption>fot. ${esc(meta.author)} · ${esc(meta.license)} · Wikimedia Commons</figcaption>` : ''}</figure>
         <div class="d-info">
-          <span class="kicker">${esc(d.category || 'urządzenie')}</span>
+          <span class="kicker">${esc(d.category || 'urządzenie')}<a class="edit-link" href="#/dodaj/urzadzenie/${d.id}">${icon('pencil')} edytuj</a></span>
           <h1>${esc(d.name)}</h1>
           <div class="maker">${icon('tag')} ${esc(d.manufacturer)}</div>
           ${trustHtml(d.trust)}
@@ -383,7 +384,7 @@
       <section class="d-hero">
         <figure class="d-photo chip-art"><div class="chip-glyph">${icon('chip')}</div><div class="chip-pn">${esc(c.pn)}</div></figure>
         <div class="d-info">
-          <span class="kicker">${esc(c.category || 'komponent')}</span>
+          <span class="kicker">${esc(c.category || 'komponent')}<a class="edit-link" href="#/dodaj/komponent/${encodeURIComponent(c.pn)}">${icon('pencil')} edytuj</a></span>
           <h1 class="pn-title">${esc(c.pn)}</h1>
           <div class="sub">${esc(c.name)}</div>
           <div class="maker">${icon('tag')} ${esc(c.maker || 'producent nieznany')}</div>
@@ -953,6 +954,60 @@
       </form></div>`;
   }
 
+  // ---------- dodawanie i edycja w katalogu ----------
+
+  function catDraft(kind, ref) {
+    if (kind === 'urzadzenie') {
+      const d = ref && DT.devices[ref];
+      return { kind, from: ref || '', manufacturer: d ? d.manufacturer : '', model: d ? d.model : '', category: d ? d.category || '' : '', description: d ? d.description || '' : '',
+        doc: d ? d.doc || '' : '', tradeNames: d ? d.tradeNames.join(', ') : '', eans: d ? d.eans.join(', ') : '', parts: d ? d.components.map((c) => ({ pn: c.pn, qty: c.qty })) : [] };
+    }
+    const c = ref && DT.components[ref];
+    return { kind, from: ref || '', pn: c ? c.pn : '', name: c ? c.name : '', maker: c ? c.maker || '' : '', category: c ? c.category || '' : '', description: c ? c.description || '' : '', doc: c ? c.doc || '' : '', ads: c ? c.ads || '' : '' };
+  }
+  function catalogFormView(kind) {
+    kind = kind === 'urzadzenie' ? 'urzadzenie' : 'komponent';
+    const ref = routeParam(2);
+    if (!state.cdraft || state.cdraft.kind !== kind || state.cdraft.from !== ref) state.cdraft = catDraft(kind, ref);
+    const d = state.cdraft;
+    const isDev = kind === 'urzadzenie';
+    const cats = [...new Set((isDev ? Object.values(DT.devices) : Object.values(DT.components)).map((x) => x.category).filter(Boolean))].sort();
+    const inp = (key, label, ph, extra = '') => `<div class="field"><span class="label">${label}</span><input data-cdraft="${key}" value="${esc(d[key])}" placeholder="${ph}" autocomplete="off" ${extra}></div>`;
+    const comps = Object.values(DT.components).sort((a, b) => a.pn.localeCompare(b.pn));
+    const parts = isDev
+      ? `<div class="field"><span class="label">Co jest w środku</span>
+          ${d.parts.length ? `<div class="parts-edit">${d.parts.map((p, k) => `<div class="part-edit"><span class="pn">${esc(p.pn)}</span><span class="nm">${esc((DT.components[p.pn] || {}).name || '')}</span>
+            <div class="stepper small"><button type="button" data-cpart-qty="${k}:-1">−</button><b>${p.qty}</b><button type="button" data-cpart-qty="${k}:1">+</button></div>
+            <button type="button" class="mini" data-cpart-del="${k}">usuń</button></div>`).join('')}</div>` : ''}
+          <div class="fault-form"><select id="cpart" aria-label="Komponent"><option value="">dodaj komponent z katalogu…</option>${comps.map((c) => `<option value="${esc(c.pn)}">${esc(c.pn)} · ${esc(c.name)}</option>`).join('')}</select>
+            <button type="button" class="btn ghost" data-cpart-add="1">${icon('plus')} Dodaj</button></div></div>`
+      : '';
+    const back = ref ? (isDev ? devHref(ref) : compHref(ref)) : '#/katalog';
+    return `<div class="page detail">
+      ${crumbs([['Katalog', '#/katalog'], [isDev ? 'Urządzenia' : 'Komponenty', '#/katalog'], [ref ? 'Edycja' : 'Nowy wpis', null]])}
+      <div class="page-head"><h1>${ref ? 'Edytuj' : 'Dodaj'} ${isDev ? 'urządzenie' : 'komponent'}</h1></div>
+      <form class="edit-form cat-form">
+        <div class="form-main">
+          ${isDev
+            ? `<div class="two-col">${inp('manufacturer', 'Producent', 'np. TP-Link')}${inp('model', 'Model', 'np. TL-WR841N v9')}</div>`
+            : `<div class="two-col">${inp('pn', 'Oznaczenie', 'np. NE555', 'class="mono"')}${inp('maker', 'Producent', 'np. Texas Instruments')}</div>${inp('name', 'Nazwa', 'np. Timer 555')}`}
+          <div class="field"><span class="label">Kategoria</span><input data-cdraft="category" value="${esc(d.category)}" list="cat-list" placeholder="wybierz albo wpisz" autocomplete="off">
+            <datalist id="cat-list">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
+          <div class="field"><span class="label">Opis</span><textarea data-cdraft="description" rows="4" placeholder="do czego służy, w czym występuje">${esc(d.description)}</textarea></div>
+          ${isDev ? `<div class="two-col">${inp('tradeNames', 'Nazwy handlowe', 'po przecinku')}${inp('eans', 'Kody EAN', 'po przecinku')}</div>` : ''}
+          ${parts}
+        </div>
+        <aside class="form-side">
+          ${inp('doc', 'Dokumentacja producenta', 'https://…', 'type="url"')}
+          ${isDev ? '' : inp('ads', 'AllDatasheet', 'https://www.alldatasheet.com/…', 'type="url"')}
+          <div class="field"><span class="label">Zdjęcie</span>
+            <label class="drop">${icon('image')}<span><b>Przeciągnij zdjęcie</b> albo kliknij</span><input type="file" accept="image/*" hidden></label>
+            <div class="two-col"><input placeholder="autor zdjęcia" aria-label="Autor zdjęcia"><input placeholder="licencja, np. CC BY-SA 4.0" aria-label="Licencja"></div></div>
+          <div class="form-foot"><a class="btn ghost" href="${back}">Anuluj</a><button class="btn big" type="submit">${icon('check')} Zapisz</button></div>
+        </aside>
+      </form></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -966,9 +1021,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView, rozmowy: chatsView, wystaw: sellView, 'nowa-instrukcja': instructionFormView, 'nowy-watek': newThreadView, dodaj: catalogFormView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory', rozmowy: 'market', wystaw: 'market', 'nowa-instrukcja': 'crafting', 'nowy-watek': 'forum', dodaj: 'katalog' };
 
   // ---------- render ----------
 
@@ -1030,6 +1085,9 @@
       keepScroll();
       return;
     }
+    if (t.dataset.cpartQty) { const [k, dq] = t.dataset.cpartQty.split(':').map(Number); const p = state.cdraft.parts[k]; p.qty = Math.max(1, p.qty + dq); keepScroll(); return; }
+    if (t.dataset.cpartDel) { state.cdraft.parts.splice(Number(t.dataset.cpartDel), 1); keepScroll(); return; }
+    if (t.dataset.cpartAdd) { const pn = $('#cpart').value; if (pn && !state.cdraft.parts.some((p) => p.pn === pn)) { state.cdraft.parts.push({ pn, qty: 1 }); keepScroll(); } return; }
     if (t.dataset.ipartQty) { const [k, dq] = t.dataset.ipartQty.split(':').map(Number); const p = state.idraft.parts[k]; p.qty = Math.max(1, p.qty + dq); keepScroll(); return; }
     if (t.dataset.ipartDel) { state.idraft.parts.splice(Number(t.dataset.ipartDel), 1); keepScroll(); return; }
     if (t.dataset.ipartAdd) { const pn = $('#ipart').value; if (pn && !state.idraft.parts.some((p) => p.pn === pn)) { state.idraft.parts.push({ pn, qty: 1 }); keepScroll(); } return; }
@@ -1050,6 +1108,7 @@
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
+    if (e.target.dataset.cdraft) state.cdraft[e.target.dataset.cdraft] = e.target.value;
     if (e.target.dataset.idraft) {
       state.idraft[e.target.dataset.idraft] = e.target.value;
       if (e.target.dataset.idraft === 'body') $('#md-preview').innerHTML = markdown(e.target.value);
@@ -1102,6 +1161,33 @@
       CT.users[D.me.nick] += 5;
       state.draft = null;
       location.hash = listingHref(id);
+    } else if (f.matches('.cat-form')) {
+      e.preventDefault();
+      const d = state.cdraft;
+      const list = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
+      if (d.kind === 'urzadzenie') {
+        if (!d.manufacturer.trim() || !d.model.trim()) { f.classList.add('invalid'); return; }
+        const id = Number(d.from) || Math.max(...Object.keys(DT.devices).map(Number)) + 1;
+        const old = DT.devices[id] || { photo: null, trust: 0, listings: [], holders: [], medians: {} };
+        const name = d.model.startsWith(d.manufacturer) ? d.model.trim() : `${d.manufacturer.trim()} ${d.model.trim()}`;
+        DT.devices[id] = { ...old, id, name, manufacturer: d.manufacturer.trim(), model: d.model.trim(), category: d.category.trim() || null, description: d.description.trim() || null,
+          doc: d.doc.trim() || null, tradeNames: list(d.tradeNames), eans: list(d.eans),
+          components: d.parts.map((p) => { const c = DT.components[p.pn] || {}; return { pn: p.pn, name: c.name || '', category: c.category || null, qty: p.qty }; }) };
+        if (!d.from) { D.devices.push({ id, name, category: d.category.trim() || 'inne', photo: null }); CT.users[D.me.nick] += 15; }
+        state.cdraft = null;
+        location.hash = devHref(id);
+      } else {
+        const pn = d.pn.trim();
+        if (!pn || !d.name.trim()) { f.classList.add('invalid'); return; }
+        const old = DT.components[d.from] || { id: 0, trust: 0, devices: [], instructions: [], holders: [], listings: [], medians: {} };
+        if (d.from && d.from !== pn) delete DT.components[d.from];
+        DT.components[pn] = { ...old, pn, name: d.name.trim(), maker: d.maker.trim() || null, category: d.category.trim() || null, description: d.description.trim() || null, doc: d.doc.trim() || null, ads: d.ads.trim() || null };
+        const row = D.components.find((x) => x.pn === (d.from || pn));
+        const entry = { pn, name: d.name.trim(), maker: d.maker.trim(), category: d.category.trim() || 'inne' };
+        if (row) Object.assign(row, entry); else { D.components.push(entry); CT.users[D.me.nick] += 5; }
+        state.cdraft = null;
+        location.hash = compHref(pn);
+      }
     } else if (f.matches('.thread-form')) {
       e.preventDefault();
       const title = $('#nt-title').value.trim();

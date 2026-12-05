@@ -829,3 +829,12 @@ a.mini { text-decoration: none; }
 .stepper.small b { min-width: 48px; font-size: 18px; }
 .form-foot { display: flex; justify-content: flex-end; gap: 10px; }
 .form-foot .btn { min-width: 200px; justify-content: center; }
+
+/* ---------- formularz katalogu ---------- */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.field input.mono { font-size: 20px !important; font-weight: 700; color: var(--mustard); letter-spacing: 0.04em; }
+.cat-form.invalid .form-main { border-color: var(--red); }
+.edit-link { margin-left: 16px; font-size: 13px; letter-spacing: 0.1em; color: var(--muted); text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+.edit-link:hover { color: var(--violet); }
+.form-side .form-foot { justify-content: stretch; }
+.form-side .form-foot .btn { flex: 1; min-width: 0; }
