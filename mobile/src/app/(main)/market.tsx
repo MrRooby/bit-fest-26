@@ -1,7 +1,7 @@
 /**
  * Market z projektu (`market()`, market.png): filtr typu, rodzaj przedmiotu, Lista / Mapa,
  * „Dodaj ogłoszenie” i lista ogłoszeń. Domyślnie tylko aktywne.
- * Mapa powstanie osobno (react-native-webview); na razie lista ogłoszeń z lokalizacją.
+ * Mapa: Leaflet z OpenStreetMap (features/market/map), pod nią lista ogłoszeń z lokalizacją.
  * Parametry trasy `component_id` / `device_id` zawężają listę do jednego przedmiotu.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,16 +21,23 @@ import { MarketActions, type MarketAction } from '@/features/market/components/M
 import { ErrorCard, Loading } from '@/features/market/components/QueryState';
 import { Select } from '@/features/market/components/Select';
 import { TypeFilter } from '@/features/market/components/TypeFilter';
+import { ListingMap } from '@/features/market/map/ListingMap';
+import type { MapPoint } from '@/features/market/map/mapHtml';
+import { useT } from '@/i18n/useT';
 import {
   ITEM_KIND_OPTIONS,
+  LISTING_TYPE_LABELS,
   filterListings,
+  hasLocation,
   idParam,
+  listingPriceLabel,
   type ItemKindFilter,
   type TypeFilter as TypeFilterValue,
 } from '@/features/market/logic';
 
 export default function MarketScreen() {
   const router = useRouter();
+  const t = useT();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ component_id?: string; device_id?: string }>();
   const componentId = idParam(params.component_id);
@@ -61,6 +68,17 @@ export default function MarketScreen() {
     );
     return filterListings(items, type, itemKind);
   }, [mapListings.data, type, itemKind, componentId, deviceId]);
+  const mapPoints = useMemo<MapPoint[]>(
+    () =>
+      located.filter(hasLocation).map((l) => ({
+        id: l.id,
+        lat: Number(l.latitude),
+        lng: Number(l.longitude),
+        title: l.title,
+        subtitle: `${t(LISTING_TYPE_LABELS[l.type])} · ${t(listingPriceLabel(l))}`,
+      })),
+    [located, t],
+  );
 
   if (settings.offline) {
     return (
@@ -111,10 +129,7 @@ export default function MarketScreen() {
 
       {mode === 'map' ? (
         <>
-          <Card notice>
-            <AppText bold>Mapa jest w przygotowaniu.</AppText>
-            <AppText variant="p">Poniżej aktywne ogłoszenia z lokalizacją (współrzędne).</AppText>
-          </Card>
+          <ListingMap points={mapPoints} onOpen={(id) => router.push(`/listing/${id}`)} />
           {mapListings.isPending ? (
             <Loading />
           ) : mapListings.isError ? (
