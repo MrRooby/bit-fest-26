@@ -768,14 +768,16 @@
       </section>
       <div class="d-cols">
         <section>
-          <div class="section-title"><h3>Usterki egzemplarza</h3><span class="line"></span><span class="label">${it.faults.length}</span></div>
+          ${dd ? `<div class="section-title"><h3>Usterki egzemplarza</h3><span class="line"></span><span class="label">${it.faults.length}</span></div>
           ${faults}
           <form class="fault-form">
             <input id="fault-text" placeholder="np. uszkodzone GPU, nie łapie Wi-Fi 5 GHz…" autocomplete="off" aria-label="Opis usterki">
             ${parts.length ? `<select id="fault-pn" aria-label="Uszkodzony komponent"><option value="">komponent (opcjonalnie)</option>${parts.map((c) => `<option>${esc(c.pn)}</option>`).join('')}</select>` : ''}
             <button class="btn" type="submit">${icon('plus')} Dodaj usterkę</button></form>
-          ${dd ? `<div class="section-title" style="margin-top:30px"><h3>Co jest w środku</h3><span class="line"></span></div>
-          <div class="group">${dd.components.map((c) => `<a class="part-row" href="${compHref(c.pn)}"><span class="pn">${esc(c.pn)}</span><span class="nm">${esc(c.name)}</span><span class="qty">${c.qty * it.qty}×</span>${icon('right')}</a>`).join('')}</div>` : ''}
+          <div class="section-title" style="margin-top:30px"><h3>Co jest w środku</h3><span class="line"></span></div>
+          <div class="group">${dd.components.map((c) => `<a class="part-row" href="${compHref(c.pn)}"><span class="pn">${esc(c.pn)}</span><span class="nm">${esc(c.name)}</span><span class="qty">${c.qty * it.qty}×</span>${icon('right')}</a>`).join('')}</div>`
+            : `<div class="section-title"><h3>Do czego się przyda</h3><span class="line"></span></div>
+          ${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('') ? `<div class="crafts">${D.instructions.filter((i) => i.parts.includes(it.pn)).map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze go nie używa.</p>'}`}
         </section>
         <aside class="d-side">
           <div class="section-title"><h3>Wycena</h3><span class="line"></span></div>
@@ -877,9 +879,9 @@
           ${d.type === 'sell' ? `<div class="field"><span class="label">Cena</span>
             <div class="price-in"><input data-draft="price" type="number" min="0" step="1" value="${esc(d.price)}" placeholder="0"><span>zł</span></div>
             <span class="hint">${med ? `mediana sprzedaży: <b>${med[0].toLocaleString('pl-PL')} zł</b> z ${med[1]} sprzedaży <button type="button" class="mini" data-use-median="${med[0]}">użyj</button>` : 'brak sprzedaży tego przedmiotu, cenę ustalasz sam'}</span></div>` : ''}
-          <div class="field"><span class="label">Usterki egzemplarza</span>
+          ${it && it.device ? `<div class="field"><span class="label">Usterki egzemplarza</span>
             ${d.faults.length ? `<ul class="fault-list">${d.faults.map((f, k) => `<li>${icon('close')}<span>${esc(f)}</span><button type="button" class="mini" data-dfault-del="${k}">usuń</button></li>`).join('')}</ul>` : ''}
-            <div class="fault-form"><input id="dfault" placeholder="np. zbity wyświetlacz" autocomplete="off"><button type="button" class="btn ghost" data-dfault-add="1">${icon('plus')} Dodaj</button></div></div>
+            <div class="fault-form"><input id="dfault" placeholder="np. zbity wyświetlacz" autocomplete="off"><button type="button" class="btn ghost" data-dfault-add="1">${icon('plus')} Dodaj</button></div></div>` : ''}
           <div class="field"><span class="label">Zdjęcia</span>
             <label class="drop">${icon('image')}<span><b>Przeciągnij zdjęcia</b> albo kliknij, żeby wybrać</span><input type="file" accept="image/*" multiple hidden></label></div>
         </div>
@@ -1267,7 +1269,7 @@
       }
       const id = Math.max(...D.listings.map((l) => l.id)) + 1;
       D.listings.unshift({ id, device: it.device, pn: it.pn, type: d.type, title: d.title.trim(), price: d.type === 'sell' ? Number(d.price) : null, user: D.me.nick, at: D.cities[d.city], photo: it.photo, item: it.name });
-      CT.listings[id] = { description: d.desc.trim() || null, trust: 0, created: new Date().toISOString().slice(0, 10), faults: d.faults.map((text) => ({ text, pn: null })) };
+      CT.listings[id] = { description: d.desc.trim() || null, trust: 0, created: new Date().toISOString().slice(0, 10), faults: it.device ? d.faults.map((text) => ({ text, pn: null })) : [] };
       CT.users[D.me.nick] += 5;
       state.draft = null;
       location.hash = listingHref(id);
