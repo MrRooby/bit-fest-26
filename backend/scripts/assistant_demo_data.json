@@ -1,0 +1,48 @@
+{
+  "components": [
+    {
+      "id": 1,
+      "part_number": "NE555",
+      "name": "Timer",
+      "manufacturer": "Texas Instruments",
+      "category": "układ scalony",
+      "description": "Układ czasowy pracujący jako przerzutnik monostabilny lub astabilny.",
+      "manufacturer_doc_url": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+      "is_verified": true
+    },
+    {
+      "id": 2,
+      "part_number": "LM7805",
+      "name": "Stabilizator napięcia 5 V",
+      "category": "regulator napięcia",
+      "alldatasheet_url": "https://www.alldatasheet.com/view.jsp?Searchword=LM7805"
+    },
+    {
+      "id": 3,
+      "part_number": "BC547",
+      "name": "Tranzystor NPN małej mocy",
+      "category": "tranzystor"
+    }
+  ],
+  "devices": [
+    {
+      "id": 10,
+      "manufacturer": "Przykład",
+      "model": "ATX-450",
+      "category": "zasilacz ATX",
+      "description": "Zasilacz komputerowy ATX 450 W (dane przykładowe do testów).",
+      "components": [
+        {"component": {"id": 2, "part_number": "LM7805", "name": "Stabilizator napięcia 5 V"}, "quantity": 1},
+        {"component": {"id": 3, "part_number": "BC547", "name": "Tranzystor NPN małej mocy"}, "quantity": 2}
+      ]
+    }
+  ],
+  "instructions": [
+    {
+      "id": 100,
+      "title": "Migacz LED na NE555",
+      "content": "Układ astabilny na NE555 sterujący diodą LED przez tranzystor BC547.",
+      "component_ids": [1, 3]
+    }
+  ]
+}
