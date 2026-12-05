@@ -76,7 +76,7 @@ Wszystkie endpointy pod prefiksem `/api`.
 
 Poziom wyliczany z `users.points` według progów w konfiguracji backendu (nie w bazie): co 100 punktów kolejny poziom.
 
-Konto `system` (autor danych startowych) jest ukryte: nie ma go w `/users`, w rankingu, a `/users/system` zwraca 404.
+Konto `system` (autor danych startowych) jest ukryte: nie ma go w `/users`, w rankingu, a `/users/system` i `/users/system/inventory` zwracają 404.
 
 ### `catalog` — komponenty i urządzenia
 

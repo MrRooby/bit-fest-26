@@ -151,5 +151,4 @@ Stan na moment pisania; kod jest źródłem prawdy.
 - `GET /instructions` ma dodatkowy parametr `q` (szukanie w tytule).
 - Paczka `/sync/instructions` nie ma parametru `images`; zdjęcia są tylko w `/sync/catalog?images=true` i tylko dla komponentów i urządzeń.
 - Kody błędów spoza listy w `API.md`: 413, 415, 304. Kod 400 nie jest używany. `limit > 200` jest przycinany, nie daje błędu.
-- Ukrycie użytkownika `system` nie obejmuje `GET /users/system/inventory` (zwraca 200 z publicznym zapasem).
 - Moduł `assistant` nie ma `router.py` i nie jest podpięty w `main.py`, mimo że `docs/llm/` opisuje `/api/assistant/*`.

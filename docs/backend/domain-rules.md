@@ -86,8 +86,8 @@ Poziom: `points // LEVEL_STEP + 1` (od 1, kolejny co 100 punktów). Liczony w lo
 
 ## Użytkownik `system`
 
-- Autor danych startowych. Ukryty w `GET /users`, w `GET /leaderboard`, a `GET /users/system` zwraca 404.
-- Nie jest ukryty w innych miejscach (np. `GET /users/system/inventory`, `created_by` w katalogu, `X-User: system` działa).
+- Autor danych startowych. Ukryty w `GET /users`, w `GET /leaderboard`, a `GET /users/system` i `GET /users/system/inventory` zwracają 404.
+- Nie jest ukryty w innych miejscach (`created_by` w katalogu, `X-User: system` działa).
 
 ## Zdjęcia (`modules/images`)
 

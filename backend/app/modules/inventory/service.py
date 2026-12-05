@@ -17,6 +17,7 @@ from app.modules.inventory.schemas import (
     InventoryItemUpdate,
 )
 from app.modules.inventory.stock import REQUIREMENTS_CTE, USER_STOCK_CTE
+from app.modules.users.service import SYSTEM_USERNAME
 
 
 def _fault_out(fault: Fault) -> FaultOut:
@@ -101,7 +102,8 @@ async def list_my_inventory(db: AsyncSession, user: User, paging: PageParams) ->
 async def list_public_inventory(db: AsyncSession, username: str, paging: PageParams) -> Page[InventoryItemOut]:
     """Publiczny zapas innej osoby: tylko pozycje z `is_public = TRUE`."""
     owner = await db.scalar(select(User).where(User.username == username))
-    if owner is None:
+    # Konto `system` jest ukryte jak w module users.
+    if owner is None or owner.username == SYSTEM_USERNAME:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Nie ma użytkownika {username!r}.")
     return await _list_items(db, owner.id, paging, public_only=True)
 

@@ -99,3 +99,7 @@ async def test_system_user_hidden(api_client) -> None:
     assert "system" not in {u["username"] for u in board["items"]}
     assert board["total"] == len(board["items"])
     assert (await api_client.get("/api/users/system")).status_code == 404
+
+
+async def test_system_inventory_hidden(api_client) -> None:
+    assert (await api_client.get("/api/users/system/inventory")).status_code == 404
