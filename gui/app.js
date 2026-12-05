@@ -90,17 +90,12 @@
       })
       .join('');
     const dots = D.slides.map((_, i) => `<button data-slide="${i}" class="${i === state.slide ? 'on' : ''}" aria-label="Slajd ${i + 1}"></button>`).join('');
-    return `<div class="page">
+    return `<div class="page full">
       <section class="hero" aria-roledescription="karuzela">${slides}
         <button class="arrow prev" data-step="-1" aria-label="Poprzedni">${icon('left')}</button>
         <button class="arrow next" data-step="1" aria-label="Następny">${icon('right')}</button>
         <div class="dots">${dots}</div></section>
-      <nav class="home-row">
-        <a href="#/market">${icon('market')}<div><b>Market</b><span>${D.stats.listings} ogłoszeń w okolicy</span></div></a>
-        <a href="#/inventory">${icon('inventory')}<div><b>Inventory</b><span>${D.inventory.length} pozycji w zapasie</span></div></a>
-        <a href="#/crafting">${icon('crafting')}<div><b>Crafting</b><span>${craftable().length} do zrobienia od ręki</span></div></a>
-        <a href="#/katalog">${icon('catalog')}<div><b>Katalog</b><span>${D.stats.devices} urządzeń · ${D.stats.components} części</span></div></a>
-      </nav></div>`;
+      </div>`;
   }
 
   function market() {
@@ -327,12 +322,12 @@
     const box = $('#duck-msgs');
     box.insertAdjacentHTML('beforeend', `<div class="msg me"><span class="who">${esc(D.me.nick)}</span>${esc(text)}</div>`);
     input.value = '';
-    const img = $('#duck-face');
-    img.src = 'img/talk_open.png';
+    const faces = [$('#duck-face'), $('#duck-stage-img')];
+    faces.forEach((f) => { f.src = 'img/talk_open.png'; });
     setTimeout(() => {
       box.insertAdjacentHTML('beforeend', `<div class="msg"><span class="who">AI Kaczka</span>${esc(duckReplies[replyIdx++ % duckReplies.length])}</div>`);
       box.scrollTop = box.scrollHeight;
-      img.src = 'img/idle_closed.png';
+      faces.forEach((f) => { f.src = 'img/idle_closed.png'; });
     }, 700);
     box.scrollTop = box.scrollHeight;
   });
