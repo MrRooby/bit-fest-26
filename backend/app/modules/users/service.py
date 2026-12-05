@@ -20,6 +20,11 @@ from app.modules.users.schemas import (
 )
 
 
+# Konto systemowe (autor danych startowych) nie pokazuje się w listach, rankingu ani profilach.
+SYSTEM_USERNAME = "system"
+_VISIBLE = User.username != SYSTEM_USERNAME
+
+
 def _summary(user: User) -> UserSummary:
     return UserSummary(username=user.username, points=user.points, level=level_for(user.points))
 
@@ -36,9 +41,9 @@ def me_response(user: User) -> MeResponse:
 
 
 async def list_users(db: AsyncSession, page: PageParams) -> Page[UserSummary]:
-    total = await db.scalar(select(func.count()).select_from(User))
+    total = await db.scalar(select(func.count()).select_from(User).where(_VISIBLE))
     users = await db.scalars(
-        select(User).order_by(User.username).limit(page.limit).offset(page.offset)
+        select(User).where(_VISIBLE).order_by(User.username).limit(page.limit).offset(page.offset)
     )
     return Page(items=[_summary(u) for u in users], total=total or 0, limit=page.limit, offset=page.offset)
 
@@ -64,7 +69,7 @@ async def create_user(db: AsyncSession, data: UserCreate) -> MeResponse:
 
 
 async def public_profile(db: AsyncSession, username: str) -> PublicProfile:
-    user = await db.scalar(select(User).where(User.username == username))
+    user = await db.scalar(select(User).where(User.username == username, _VISIBLE))
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Nie ma użytkownika {username!r}.")
     listings = await db.scalars(
@@ -115,9 +120,10 @@ async def point_history(db: AsyncSession, user: User, page: PageParams) -> Page[
 
 
 async def leaderboard(db: AsyncSession, page: PageParams) -> Page[LeaderboardEntry]:
-    total = await db.scalar(select(func.count()).select_from(User))
+    total = await db.scalar(select(func.count()).select_from(User).where(_VISIBLE))
     users = await db.scalars(
         select(User)
+        .where(_VISIBLE)
         .order_by(User.points.desc(), User.username)
         .limit(page.limit)
         .offset(page.offset)

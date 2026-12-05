@@ -12,7 +12,7 @@ async def test_list_users_paged_without_email(api_client) -> None:
     response = await api_client.get("/api/users", params={"limit": 3})
     assert response.status_code == 200
     body = response.json()
-    assert body["total"] >= 7
+    assert body["total"] >= 6
     assert body["limit"] == 3 and body["offset"] == 0
     assert len(body["items"]) == 3
     for item in body["items"]:
@@ -89,3 +89,13 @@ async def test_leaderboard_sorted_by_points(api_client) -> None:
     assert points == sorted(points, reverse=True)
     assert [item["position"] for item in items] == list(range(1, len(items) + 1))
     assert all("email" not in item for item in items)
+
+
+async def test_system_user_hidden(api_client) -> None:
+    users = (await api_client.get("/api/users", params={"limit": 200})).json()
+    assert "system" not in {u["username"] for u in users["items"]}
+    assert users["total"] == len(users["items"])
+    board = (await api_client.get("/api/leaderboard", params={"limit": 200})).json()
+    assert "system" not in {u["username"] for u in board["items"]}
+    assert board["total"] == len(board["items"])
+    assert (await api_client.get("/api/users/system")).status_code == 404
