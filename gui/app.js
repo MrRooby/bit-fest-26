@@ -168,13 +168,13 @@
     const pieces = D.inventory.reduce((s, it) => s + it.qty, 0);
     const rows = items
       .map(
-        (it) => `<tr>
+        (it, _i, _a, ci = myItems().find((x) => x.id === invIdOf(it)) || it) => `<tr>
         <td style="width:70px">${imgOrEmpty(it.photo, 'thumb', it.kind === 'device' ? 'device' : 'chip')}</td>
-        <td class="nm"><a href="${it.device ? devHref(it.device) : compHref(it.name)}"><b>${esc(it.name)}</b></a><span>${esc(it.sub || it.category)}</span></td>
+        <td class="nm"><a href="#/zapas/${invIdOf(it)}"><b>${esc(it.name)}</b></a><span>${esc(it.sub || it.category)}</span></td>
         <td><span class="tag">${it.kind === 'device' ? 'urządzenie' : 'komponent'}</span></td>
-        <td class="qty">${it.qty}<span class="muted" style="font-size:11px;font-weight:400"> szt.</span></td>
-        <td><span class="vis">${icon('eye')} publiczne</span></td>
-        <td><div class="acts"><button class="mini">${icon('tag')} wystaw</button><button class="mini">${icon('crafting')} craft</button></div></td></tr>`,
+        <td class="qty">${ci.qty}<span class="muted" style="font-size:11px;font-weight:400"> szt.</span></td>
+        <td>${ci.public ? `<span class="vis">${icon('eye')} publiczne</span>` : '<span class="vis off">prywatne</span>'}${ci.faults && ci.faults.length ? ` <span class="tag fault">${ci.faults.length} ${ci.faults.length === 1 ? 'usterka' : 'usterki'}</span>` : ''}</td>
+        <td><div class="acts"><a class="mini" href="#/wystaw/zapas-${invIdOf(it)}">${icon('tag')} wystaw</a><a class="mini" href="#/zapas/${invIdOf(it)}">${icon('arrow')} szczegóły</a></div></td></tr>`,
       )
       .join('');
     return `<div class="page">
@@ -709,6 +709,60 @@
       <div class="ranking">${rows}</div></div>`;
   }
 
+  // ---------- okno pozycji zapasu ----------
+
+  const myItems = () => CT.inventories[D.me.nick] || [];
+  const invIdOf = (it) => (myItems().find((x) => (it.device ? x.device === it.device : x.pn === it.name)) || {}).id;
+  function inventoryItemView(id) {
+    const it = myItems().find((x) => x.id === Number(id));
+    if (!it) return notFound();
+    const dd = it.device ? DT.devices[it.device] : null;
+    const cc = it.pn ? DT.components[it.pn] : null;
+    const href = it.device ? devHref(it.device) : compHref(it.pn);
+    const ph = dd && dd.photo;
+    const parts = dd ? dd.components : [];
+    const faults = it.faults.length
+      ? `<ul class="fault-list">${it.faults.map((f, k) => `<li>${icon('close')}<span>${esc(f.text)}${f.pn ? ` <a href="${compHref(f.pn)}">${esc(f.pn)}</a>` : ''}</span><button class="mini" data-fault-del="${k}" title="Usuń usterkę">usuń</button></li>`).join('')}</ul>`
+      : '<p class="muted">Egzemplarz bez zgłoszonych usterek.</p>';
+    return `<div class="page detail">
+      ${crumbs([['Inventory', '#/inventory'], [it.device ? 'urządzenie' : 'komponent', null], [it.name, null]])}
+      <section class="d-hero">
+        <figure class="d-photo ${ph ? '' : 'chip-art'}">${ph ? `<img src="${photo(ph)}" alt="${esc(it.name)}">` : `<div class="chip-glyph">${icon(it.device ? 'device' : 'chip')}</div><div class="chip-pn">${esc(it.name)}</div>`}</figure>
+        <div class="d-info">
+          <span class="kicker">mój zapas · ${it.device ? 'urządzenie' : 'komponent'}</span>
+          <h1 class="${it.pn ? 'pn-title' : ''}">${esc(it.name)}</h1>
+          ${cc ? `<div class="sub">${esc(cc.name)}</div>` : ''}
+          <a class="item-link" href="${href}">${icon(it.device ? 'device' : 'chip')}<span><small>w katalogu</small><b>${esc(dd ? dd.name : cc ? `${cc.pn} · ${cc.category || ''}` : it.name)}</b></span>${icon('arrow')}</a>
+          <div class="inv-ctl">
+            <div><span class="label">Ilość</span>
+              <div class="stepper"><button data-qty="-1" aria-label="Mniej">−</button><b>${it.qty}</b><button data-qty="1" aria-label="Więcej">+</button></div></div>
+            <div><span class="label">Widoczność</span>
+              <div class="seg vis-seg"><button data-public="1" class="${it.public ? 'on' : ''}">${icon('eye')} publiczne</button><button data-public="0" class="${it.public ? '' : 'on'}">prywatne</button></div></div>
+          </div>
+          <p class="muted small">${it.public ? 'Inni widzą tę pozycję w „Kto ma” i na Twoim profilu.' : 'Tylko Ty widzisz tę pozycję.'}</p>
+          <div class="actions two"><a class="btn" href="#/wystaw/zapas-${it.id}">${icon('tag')} Wystaw ogłoszenie</a><a class="btn ghost" href="#/crafting">${icon('crafting')} Co z tego zrobię</a></div>
+        </div>
+      </section>
+      <div class="d-cols">
+        <section>
+          <div class="section-title"><h3>Usterki egzemplarza</h3><span class="line"></span><span class="label">${it.faults.length}</span></div>
+          ${faults}
+          <form class="fault-form">
+            <input id="fault-text" placeholder="np. uszkodzone GPU, nie łapie Wi-Fi 5 GHz…" autocomplete="off" aria-label="Opis usterki">
+            ${parts.length ? `<select id="fault-pn" aria-label="Uszkodzony komponent"><option value="">komponent (opcjonalnie)</option>${parts.map((c) => `<option>${esc(c.pn)}</option>`).join('')}</select>` : ''}
+            <button class="btn" type="submit">${icon('plus')} Dodaj usterkę</button></form>
+          ${dd ? `<div class="section-title" style="margin-top:30px"><h3>Co jest w środku</h3><span class="line"></span></div>
+          <div class="group">${dd.components.map((c) => `<a class="part-row" href="${compHref(c.pn)}"><span class="pn">${esc(c.pn)}</span><span class="nm">${esc(c.name)}</span><span class="qty">${c.qty * it.qty}×</span>${icon('right')}</a>`).join('')}</div>` : ''}
+        </section>
+        <aside class="d-side">
+          <div class="section-title"><h3>Wycena</h3><span class="line"></span></div>
+          <div class="value-box">${medianText((dd || cc || {}).medians) === '—' ? '<b class="none">brak wyceny</b>' : `<b>${medianText((dd || cc || {}).medians)}</b>`}<span class="muted">${medianNote((dd || cc || {}).medians)} · za sztukę</span></div>
+          <div class="section-title" style="margin-top:28px"><h3>Kto jeszcze ma</h3><span class="line"></span></div>
+          ${holdersHtml(((dd || cc || {}).holders || []).filter((h) => h.user !== D.me.nick))}
+        </aside>
+      </div></div>`;
+  }
+
   function chartPanels(key, kind, item, listingIds) {
     const C = window.BIMITY_CHARTS;
     const realListings = D.listings.filter((l) => listingIds.includes(l.id));
@@ -722,9 +776,9 @@
   }
 
   const VIEWS = { '': home, market, inventory, crafting, katalog, forum, urzadzenie: deviceView, komponent: componentView,
-    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView };
+    ogloszenie: listingView, instrukcja: instructionView, watek: threadView, profil: profileView, ranking: rankingView, zapas: inventoryItemView };
   // Okna szczegółów podświetlają zakładkę, z której pochodzą.
-  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum' };
+  const MENU_OF = { urzadzenie: 'katalog', komponent: 'katalog', ogloszenie: 'market', instrukcja: 'crafting', watek: 'forum', zapas: 'inventory' };
 
   // ---------- render ----------
 
@@ -776,6 +830,14 @@
     if (t.dataset.cat) { state.category = t.dataset.cat; render(); return; }
     if (t.dataset.radius) { state.radius = Number(t.dataset.radius); keepScroll(); return; }
     if (t.dataset.period) { state.period = t.dataset.period; keepScroll(); return; }
+    if (t.dataset.qty || t.dataset.public || t.dataset.faultDel) {
+      const it = myItems().find((x) => x.id === Number(routeParam()));
+      if (t.dataset.qty) it.qty = Math.max(1, it.qty + Number(t.dataset.qty));
+      if (t.dataset.public) it.public = t.dataset.public === '1';
+      if (t.dataset.faultDel) it.faults.splice(Number(t.dataset.faultDel), 1);
+      keepScroll();
+      return;
+    }
     if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
     if (t.dataset.focus) { const f = $('#' + t.dataset.focus); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.focus({ preventScroll: true }); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }
@@ -809,6 +871,13 @@
       (CT.messages[f.dataset.listing] ||= []).push({ from: D.me.nick, to: f.dataset.to, body: text, at: nowLabel() });
       keepScroll();
       $('#chat-input').focus({ preventScroll: true });
+    } else if (f.matches('.fault-form')) {
+      e.preventDefault();
+      const text = $('#fault-text').value.trim();
+      if (!text) return;
+      const pn = $('#fault-pn') ? $('#fault-pn').value : '';
+      myItems().find((x) => x.id === Number(routeParam())).faults.push({ text, pn: pn || null });
+      keepScroll();
     } else if (f.matches('.reply')) {
       e.preventDefault();
       const text = $('#reply-input').value.trim();
