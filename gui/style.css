@@ -69,7 +69,7 @@ a { color: inherit; }
   display: grid;
   grid-template-columns: 1fr var(--nav-w);
   grid-template-rows: var(--head-h) 1fr;
-  grid-template-areas: 'head head' 'main nav';
+  grid-template-areas: 'head nav' 'main nav';
 }
 
 .head {
@@ -89,7 +89,7 @@ a { color: inherit; }
 
 .status {
   display: flex; align-items: center; gap: 10px;
-  height: 42px; padding: 0 16px; margin-right: 4px;
+  height: 52px; padding: 0 16px;
   border: 1px solid var(--line); background: transparent;
   font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text);
 }
@@ -97,7 +97,9 @@ a { color: inherit; }
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green-hi); box-shadow: 0 0 8px var(--green); }
 .status.off .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
 .head .spacer { flex: 1; }
-.head-tools { display: flex; gap: 6px; padding: 0 16px; }
+.head-tools { display: flex; gap: 8px; padding: 0 14px 16px; }
+.head-tools .status { flex: 1; justify-content: center; white-space: nowrap; letter-spacing: 0.08em; padding: 0 10px; }
+.head-tools .icon-btn { width: 52px; height: 52px; font-size: 22px; }
 .icon-btn {
   width: 42px; height: 42px; display: grid; place-items: center;
   border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 20px;
@@ -407,7 +409,7 @@ a { color: inherit; }
 /* ---------- okno serwera ---------- */
 
 .pop {
-  position: fixed; top: calc(var(--head-h) - 4px); right: 16px; z-index: 30; width: 340px;
+  position: fixed; top: 16px; right: calc(var(--nav-w) + 10px); z-index: 30; width: 340px;
   background: var(--bg2); border: 1px solid var(--accent-line); padding: 18px; display: none;
   box-shadow: 0 14px 40px rgba(0,0,0,0.5);
 }
@@ -840,7 +842,7 @@ a.mini { text-decoration: none; }
 .icon-btn { position: relative; text-decoration: none; }
 .bell-count:empty { display: none; }
 .bell-count { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; display: grid; place-items: center; background: var(--violet); color: var(--crust); font-size: 12px; font-weight: 700; }
-.notif-pop { left: auto; right: 64px; width: 480px; padding: 0; }
+.notif-pop { width: 480px; padding: 0; }
 .np-head { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 18px; border-bottom: 1px solid var(--line); }
 .notif-pop > .muted { padding: 18px; margin: 0; }
 .np-item { display: grid; grid-template-columns: 40px 1fr; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); text-decoration: none; }

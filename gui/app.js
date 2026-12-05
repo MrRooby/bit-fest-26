@@ -1233,6 +1233,7 @@
     if (t.dataset.chat) { state.chatWith = t.dataset.chat; keepScroll(); return; }
     if (t.dataset.focus) { const f = $('#' + t.dataset.focus); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); f.focus({ preventScroll: true }); return; }
     if (t.id === 'duck-btn' || t.id === 'duck-close') { toggleDuck(); return; }
+    if (t.id === 'status-btn' || t.id === 'notif-btn') { const top = `${t.getBoundingClientRect().top}px`; $('#server-pop').style.top = top; $('#notif-pop').style.top = top; }
     if (t.id === 'status-btn') { $('#server-pop').classList.toggle('open'); $('#notif-pop').classList.remove('open'); return; }
     if (t.id === 'notif-btn') {
       const open = $('#notif-pop').classList.toggle('open');
