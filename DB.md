@@ -15,7 +15,7 @@ Projekt schematu na podstawie `PLAN.md`. Miejsca oznaczone **[do decyzji]** to o
 - Każdy community serwer stawia się tak samo, bez migracji.
 - Cały schemat w jednym pliku `db/schema.sql`, montowanym w kontenerze MariaDB do `/docker-entrypoint-initdb.d/`. MariaDB wykonuje go automatycznie przy pierwszym starcie (pusty wolumen).
 - Zmiana schematu: poprawić `db/schema.sql`, usunąć wolumen i postawić bazę od nowa (`docker compose down -v && docker compose up`). Dane z bazy wtedy znikają.
-- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`).
+- Dane startowe: `db/seed.sql`, wgrywane ręcznie na postawioną bazę (`docker compose exec -T db sh -c 'mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < db/seed.sql`), potem w kolejności: `seed2.sql`, `seed_users.sql`, `seed_content.sql`, `seed_images.sql`, `seed_photos.sql`.
 
 ## Diagram
 
@@ -316,6 +316,9 @@ Zdjęcia przechowywane bezpośrednio w bazie. Dzięki temu cała zawartość ser
 | `item_id` | BIGINT UNSIGNED | id rekordu |
 | `data` | MEDIUMBLOB | plik zdjęcia, do 16 MB |
 | `mime_type` | VARCHAR(50) | np. `image/jpeg` |
+| `source_url` | VARCHAR(2048) | NULL, skąd pochodzi zdjęcie (dla zdjęć z wolnych licencji) |
+| `author` | VARCHAR(255) | NULL, autor zdjęcia |
+| `license` | VARCHAR(100) | NULL, licencja, np. `CC BY-SA 4.0` |
 | `uploaded_by` | BIGINT UNSIGNED | FK → `users.id` |
 | `created_at`, `updated_at`, `deleted_at` | DATETIME | do synchronizacji paczek |
 
