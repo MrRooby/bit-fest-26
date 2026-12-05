@@ -18,9 +18,12 @@ from app.modules.assistant.ai.prompts import build_messages, trim_history
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import (
     AssistantKnowledgeLookup,
+    BuildableProjectInfo,
     ComponentInfo,
     DeviceInfo,
     InstructionInfo,
+    InventoryKnowledgeLookup,
+    UserInventorySummary,
     normalize_term,
 )
 from app.modules.assistant.schemas import (
@@ -268,23 +271,92 @@ def _component_title(c: ComponentInfo) -> str:
     return f"{part_number} — {name}" if name and name != part_number else part_number
 
 
+def _format_inventory_project(
+    proj: BuildableProjectInfo, *, section_header: str | None = None
+) -> tuple[str, SourceRef]:
+    title = _single_line(proj.title)
+    lines = [section_header] if section_header else []
+    lines.append(f"[Instrukcja #{proj.instruction_id}] {title}")
+    if excerpt := _truncate(proj.content):
+        lines.append(f"Opis: {excerpt}")
+    if proj.missing_components:
+        missing_parts: list[str] = []
+        for mc in proj.missing_components:
+            mc_pn = _single_line(mc.part_number)
+            mc_name = _truncate(mc.name, 80)
+            mc_label = f"{mc_pn} — {mc_name}" if mc_name and mc_name != mc_pn else mc_pn
+            part_str = (
+                f"{mc_label}: brakuje {mc.missing_qty} "
+                f"(masz {mc.owned_qty}/{mc.required_qty})"
+            )
+            extras: list[str] = []
+            if mc.public_holders_count > 0:
+                extras.append(f"publiczni posiadacze: {mc.public_holders_count}")
+            if mc.active_listings_count > 0:
+                extras.append(f"aktywne ogłoszenia: {mc.active_listings_count}")
+            if extras:
+                part_str += f" [{', '.join(extras)}]"
+            missing_parts.append(part_str)
+        lines.append("Brakujące części: " + "; ".join(missing_parts))
+    return (
+        "\n".join(lines),
+        SourceRef(type="instruction", id=proj.instruction_id, title=title, url=None),
+    )
+
+
+def _append_inventory_entries(
+    entries: list[tuple[str, SourceRef | None]], inventory: UserInventorySummary
+) -> None:
+    if inventory.items:
+        item_lines = ["[Zapas użytkownika]"]
+        for item in inventory.items:
+            pn = _single_line(item.part_number)
+            name = _truncate(item.name, 120) or ""
+            label = f"{pn} — {name}" if name and name != pn else pn
+            line = f"- {label} x{item.quantity}"
+            if from_dev := _truncate(item.from_device, 80):
+                line += f" (z: {from_dev})"
+            item_lines.append(line)
+        entries.append(("\n".join(item_lines), None))
+
+    for section_header, projects in (
+        ("[Projekty wykonalne w 100%]", inventory.buildable_100),
+        ("[Projekty z brakiem 1–2 części]", inventory.almost_buildable),
+    ):
+        for idx, proj in enumerate(projects):
+            entries.append(
+                _format_inventory_project(
+                    proj, section_header=section_header if idx == 0 else None
+                )
+            )
+
+
 class KnowledgeContext(BaseModel):
     """Rekordy z bazy przekazane modelowi jako dane referencyjne."""
 
     components: list[ComponentInfo] = Field(default_factory=list)
     devices: list[DeviceInfo] = Field(default_factory=list)
     instructions: list[InstructionInfo] = Field(default_factory=list)
+    inventory: UserInventorySummary | None = None
 
     @property
     def is_empty(self) -> bool:
-        return not (self.components or self.devices or self.instructions)
+        has_inventory = bool(
+            self.inventory
+            and (
+                self.inventory.items
+                or self.inventory.buildable_100
+                or self.inventory.almost_buildable
+            )
+        )
+        return not (self.components or self.devices or self.instructions or has_inventory)
 
     def build_prompt_and_sources(self) -> tuple[str | None, list[SourceRef]]:
         """Buduje tekst kontekstu (<= MAX_CONTEXT_CHARS) i dokładnie odpowiadające mu źródła."""
         if self.is_empty:
             return None, []
 
-        entries: list[tuple[str, SourceRef]] = []
+        entries: list[tuple[str, SourceRef | None]] = []
         for c in self.components:
             title = _component_title(c)
             lines = [f"[Komponent #{c.id}] {title}"]
@@ -355,19 +427,31 @@ class KnowledgeContext(BaseModel):
                 ("\n".join(lines), SourceRef(type="instruction", id=i.id, title=title))
             )
 
+        if self.inventory is not None:
+            _append_inventory_entries(entries, self.inventory)
+
         kept_blocks: list[str] = []
         kept_sources: list[SourceRef] = []
+        seen_sources: set[tuple[str, int]] = set()
         used_chars = 0
         for block, source in entries:
             sep_len = 2 if kept_blocks else 0
             if used_chars + sep_len + len(block) <= MAX_CONTEXT_CHARS:
                 kept_blocks.append(block)
-                kept_sources.append(source)
+                if source is not None:
+                    key = (source.type, source.id)
+                    if key not in seen_sources:
+                        seen_sources.add(key)
+                        kept_sources.append(source)
                 used_chars += sep_len + len(block)
                 continue
             if not kept_blocks:
                 kept_blocks.append(block[: MAX_CONTEXT_CHARS - 1].rstrip() + "…")
-                kept_sources.append(source)
+                if source is not None:
+                    key = (source.type, source.id)
+                    if key not in seen_sources:
+                        seen_sources.add(key)
+                        kept_sources.append(source)
             break
 
         return "\n\n".join(kept_blocks), kept_sources
@@ -410,6 +494,14 @@ class AssistantService:
         self._knowledge = knowledge
 
     @property
+    def settings(self) -> AssistantSettings:
+        return self._settings
+
+    @property
+    def knowledge(self) -> AssistantKnowledgeLookup | None:
+        return self._knowledge
+
+    @property
     def is_ready(self) -> bool:
         return self._settings.is_ready and self._provider is not None
 
@@ -425,17 +517,29 @@ class AssistantService:
             max_question_chars=self._settings.assistant_max_question_chars,
         )
 
-    async def lookup(self, request: AskRequest, history: Sequence[ChatTurn]) -> KnowledgeContext:
+    async def lookup(
+        self,
+        request: AskRequest,
+        history: Sequence[ChatTurn],
+        *,
+        user_id: int | None = None,
+    ) -> KnowledgeContext:
         """Pre-lookup w bazie. Awaria bazy nie blokuje odpowiedzi: wtedy brak kontekstu."""
         if self._knowledge is None:
             return KnowledgeContext()
         try:
-            return await self._lookup(request, history)
+            return await self._lookup(request, history, user_id=user_id)
         except Exception:
             logger.exception("Pre-lookup asystenta w bazie nie powiódł się.")
             return KnowledgeContext()
 
-    async def _lookup(self, request: AskRequest, history: Sequence[ChatTurn]) -> KnowledgeContext:
+    async def _lookup(
+        self,
+        request: AskRequest,
+        history: Sequence[ChatTurn],
+        *,
+        user_id: int | None = None,
+    ) -> KnowledgeContext:
         assert self._knowledge is not None
         kb = self._knowledge
 
@@ -464,6 +568,12 @@ class AssistantService:
             tasks.append(
                 ("history_devices", kb.search_devices(history_terms, MAX_DEVICES, text=last_user))
             )
+        if (
+            request.include_inventory
+            and user_id is not None
+            and isinstance(kb, InventoryKnowledgeLookup)
+        ):
+            tasks.append(("user_inventory", kb.get_user_inventory_summary(user_id)))
 
         results = await asyncio.gather(*(coro for _, coro in tasks), return_exceptions=True)
 
@@ -513,9 +623,10 @@ class AssistantService:
             components=components,
             devices=devices,
             instructions=_unique_by_id(instructions)[:MAX_INSTRUCTIONS],
+            inventory=buckets.get("user_inventory"),
         )
 
-    async def ask(self, request: AskRequest) -> AskResponse:
+    async def ask(self, request: AskRequest, *, user_id: int | None = None) -> AskResponse:
         """Odpowiada na pytanie. Wyjątki LLM (ai/base.py) przechodzą wyżej do routera."""
         if not self.is_ready or self._provider is None:
             raise AssistantDisabledError("Asystent AI jest wyłączony na tym serwerze.")
@@ -530,7 +641,7 @@ class AssistantService:
             max_chars=self._settings.assistant_max_history_chars,
         )
         last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
-        context = await self.lookup(request, history)
+        context = await self.lookup(request, history, user_id=user_id)
         reference_text, sources = context.build_prompt_and_sources()
 
         messages = build_messages(

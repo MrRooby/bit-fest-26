@@ -24,6 +24,9 @@ class AssistantSettings(BaseSettings):
     # Moduł jest opcjonalny: community serwer bez klucza API działa bez niego.
     assistant_enabled: bool = False
 
+    # Opcjonalny URL bazy MariaDB (brak = brak kontekstu z bazy).
+    database_url: str | None = None
+
     llm_provider: Literal["openai_compatible"] = "openai_compatible"
     llm_base_url: str = "https://integrate.api.nvidia.com/v1"
     # Klucz wyłącznie w .env, nigdy w repozytorium ani w aplikacji mobilnej.
@@ -46,6 +49,7 @@ class AssistantSettings(BaseSettings):
     # Krótka historia rozmowy przekazywana przez aplikację w każdym żądaniu.
     assistant_max_history_turns: int = Field(default=6, ge=0)
     assistant_max_history_chars: int = Field(default=4000, ge=0)
+    assistant_rate_limit_per_minute: int = Field(default=30, ge=0)
 
     @field_validator("llm_enable_thinking", mode="before")
     @classmethod

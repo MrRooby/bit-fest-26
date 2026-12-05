@@ -1,10 +1,15 @@
 """Testy implementacji w pamięci AssistantKnowledgeLookup."""
 
 from app.modules.assistant.knowledge import (
+    BuildableProjectInfo,
     ComponentInfo,
     DeviceInfo,
     InMemoryKnowledgeLookup,
     InstructionInfo,
+    InventoryKnowledgeLookup,
+    MissingComponentInfo,
+    UserInventoryItemInfo,
+    UserInventorySummary,
     normalize_term,
 )
 
@@ -96,3 +101,73 @@ async def test_short_names_do_not_match_inside_words() -> None:
     kb = _devices_kb()
     assert await kb.search_devices([], limit=3, text="Gotowy projekt na Go?") == []
     assert await kb.search_devices([], limit=3, text="wzmacniacz cmoy") == [CMOY]
+
+
+# --- InventoryKnowledgeLookup w pamięci --------------------------------------------------
+
+
+async def test_in_memory_satisfies_inventory_knowledge_lookup_protocol() -> None:
+    kb = InMemoryKnowledgeLookup()
+    assert isinstance(kb, InventoryKnowledgeLookup)
+
+
+async def test_in_memory_resolve_user_id_strips_and_casefolds() -> None:
+    kb = InMemoryKnowledgeLookup(users={" Jan_Kowalski ": 42, "ania": 7})
+    assert await kb.resolve_user_id("jan_kowalski") == 42
+    assert await kb.resolve_user_id("  JAN_KOWALSKI ") == 42
+    assert await kb.resolve_user_id("Ania") == 7
+    assert await kb.resolve_user_id("   ") is None
+    assert await kb.resolve_user_id("nieznany") is None
+
+
+async def test_in_memory_get_user_inventory_summary_and_limit() -> None:
+    summary = UserInventorySummary(
+        user_id=42,
+        items=[
+            UserInventoryItemInfo(part_number="NE555", name="Timer", quantity=2),
+            UserInventoryItemInfo(
+                part_number="LM386", name="Wzmacniacz", quantity=1, from_device="Korg monotron"
+            ),
+        ],
+        buildable_100=[
+            BuildableProjectInfo(instruction_id=1, title="Projekt A", content="..."),
+            BuildableProjectInfo(instruction_id=2, title="Projekt B", content="..."),
+        ],
+        almost_buildable=[
+            BuildableProjectInfo(
+                instruction_id=3,
+                title="Projekt C",
+                content="...",
+                missing_components=[
+                    MissingComponentInfo(
+                        component_id=9,
+                        part_number="LED-5MM",
+                        name="Dioda LED",
+                        required_qty=2,
+                        owned_qty=1,
+                        missing_qty=1,
+                        public_holders_count=3,
+                        active_listings_count=1,
+                    )
+                ],
+            ),
+            BuildableProjectInfo(instruction_id=4, title="Projekt D", content="..."),
+        ],
+    )
+    kb = InMemoryKnowledgeLookup(users={"jan": 42}, inventory_by_user={42: summary})
+
+    assert await kb.get_user_inventory_summary(999) is None
+
+    full = await kb.get_user_inventory_summary(42)
+    assert full == summary
+
+    limited = await kb.get_user_inventory_summary(42, limit=1)
+    assert limited is not None
+    assert len(limited.items) == 2
+    assert [p.instruction_id for p in limited.buildable_100] == [1]
+    assert [p.instruction_id for p in limited.almost_buildable] == [3]
+
+    zero_limit = await kb.get_user_inventory_summary(42, limit=0)
+    assert zero_limit is not None
+    assert zero_limit.buildable_100 == []
+    assert zero_limit.almost_buildable == []

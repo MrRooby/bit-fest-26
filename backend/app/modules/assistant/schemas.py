@@ -38,6 +38,7 @@ class AskRequest(BaseModel):
     question: str = Field(max_length=HARD_MAX_MESSAGE_CHARS)
     component_id: int | None = Field(default=None, ge=1)
     device_id: int | None = Field(default=None, ge=1)
+    include_inventory: bool = False
     history: list[ChatTurn] = Field(default_factory=list, max_length=HARD_MAX_HISTORY_TURNS)
 
     @field_validator("question")

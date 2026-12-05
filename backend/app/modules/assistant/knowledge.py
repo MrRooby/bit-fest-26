@@ -11,8 +11,8 @@ Odpowiednik w MariaDB: `REGEXP_REPLACE(LOWER(kolumna), '[[:space:]_./-]+', '')`.
 """
 
 import re
-from collections.abc import Iterable, Sequence
-from typing import Protocol
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -59,6 +59,57 @@ class InstructionInfo(BaseModel):
     title: str
     content: str
     component_ids: list[int] = Field(default_factory=list)
+
+
+class UserInventoryItemInfo(BaseModel):
+    """Pozycja zapasu użytkownika (komponent luzem albo z rozbiórki urządzenia)."""
+
+    part_number: str
+    name: str
+    quantity: int = Field(default=1, ge=1)
+    from_device: str | None = None
+
+
+class MissingComponentInfo(BaseModel):
+    """Brakujący komponent do wykonania instrukcji wraz z podażą w społeczności."""
+
+    component_id: int
+    part_number: str
+    name: str
+    required_qty: int = Field(ge=1)
+    owned_qty: int = Field(default=0, ge=0)
+    missing_qty: int = Field(ge=1)
+    public_holders_count: int = Field(default=0, ge=0)
+    active_listings_count: int = Field(default=0, ge=0)
+
+
+class BuildableProjectInfo(BaseModel):
+    """Instrukcja możliwa do zbudowania w 100% lub z drobnymi brakami."""
+
+    instruction_id: int
+    title: str
+    content: str
+    missing_components: list[MissingComponentInfo] = Field(default_factory=list)
+
+
+class UserInventorySummary(BaseModel):
+    """Podsumowanie zapasu użytkownika i projektów DIY do zbudowania."""
+
+    user_id: int
+    items: list[UserInventoryItemInfo] = Field(default_factory=list)
+    buildable_100: list[BuildableProjectInfo] = Field(default_factory=list)
+    almost_buildable: list[BuildableProjectInfo] = Field(default_factory=list)
+
+
+@runtime_checkable
+class InventoryKnowledgeLookup(Protocol):
+    """Interfejs tylko do odczytu zapasu użytkownika i projektów DIY."""
+
+    async def resolve_user_id(self, username: str) -> int | None: ...
+
+    async def get_user_inventory_summary(
+        self, user_id: int, limit: int = 8
+    ) -> UserInventorySummary | None: ...
 
 
 class AssistantKnowledgeLookup(Protocol):
@@ -113,10 +164,16 @@ class InMemoryKnowledgeLookup:
         components: Sequence[ComponentInfo] = (),
         devices: Sequence[DeviceInfo] = (),
         instructions: Sequence[InstructionInfo] = (),
+        users: Mapping[str, int] | None = None,
+        inventory_by_user: Mapping[int, UserInventorySummary] | None = None,
     ) -> None:
         self._components = {c.id: c for c in components}
         self._devices = {d.id: d for d in devices}
         self._instructions = list(instructions)
+        self._users = {
+            k.strip().casefold(): int(v) for k, v in (users or {}).items() if k.strip()
+        }
+        self._inventory_by_user = dict(inventory_by_user or {})
 
     async def get_component(self, component_id: int) -> ComponentInfo | None:
         return self._components.get(component_id)
@@ -160,3 +217,23 @@ class InMemoryKnowledgeLookup:
         wanted = set(component_ids)
         found = [i for i in self._instructions if wanted.intersection(i.component_ids)]
         return found[:limit]
+
+    async def resolve_user_id(self, username: str) -> int | None:
+        key = username.strip().casefold()
+        if not key:
+            return None
+        return self._users.get(key)
+
+    async def get_user_inventory_summary(
+        self, user_id: int, limit: int = 8
+    ) -> UserInventorySummary | None:
+        summary = self._inventory_by_user.get(user_id)
+        if summary is None:
+            return None
+        capped = max(0, limit)
+        return summary.model_copy(
+            update={
+                "buildable_100": summary.buildable_100[:capped],
+                "almost_buildable": summary.almost_buildable[:capped],
+            }
+        )
