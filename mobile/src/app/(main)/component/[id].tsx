@@ -24,8 +24,10 @@ import { useComponent, useInstructionsForComponent, useVote } from '@/features/c
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
 import { Actions, DetailLine, DocsCard, PricesCard, Section, WhoHas } from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
-import { ErrorCard, Loading, NotFoundScreen, OfflineScreen } from '@/features/catalog/components/StateViews';
+import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
+import { useLocalImages, usePackageReady } from '@/features/offline/api';
+import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
 
 export default function ComponentScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -36,10 +38,21 @@ export default function ComponentScreen() {
   const { settings } = useSettings();
   const component = useComponent(id);
   const images = useItemImages('component', id);
+  const localImages = useLocalImages('component', id);
+  const ready = usePackageReady('catalog');
+  const instructionsReady = usePackageReady('instructions');
   const instructions = useInstructionsForComponent(id);
   const vote = useVote();
 
-  if (settings.offline) return <OfflineScreen title="Komponent" />;
+  if (settings.offline && ready !== true) {
+    return ready === undefined ? (
+      <Screen>
+        <Loading />
+      </Screen>
+    ) : (
+      <OfflineDataScreen title="Komponent" name="catalog" />
+    );
+  }
   if (id === null) return <NotFoundScreen />;
 
   const c = component.data;
@@ -64,7 +77,11 @@ export default function ComponentScreen() {
           <Heading title={c.name} raw />
           <HeroImages
             alt={c.name}
-            images={(images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))}
+            images={
+              settings.offline
+                ? (localImages.data ?? [])
+                : (images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))
+            }
           />
           <TrustBadge rank={c.trust_rank} points={c.trust_points} />
           <Card>
@@ -96,14 +113,16 @@ export default function ComponentScreen() {
           </Section>
 
           <Section title="Kto ma">
-            <WhoHas type="component" id={c.id} />
+            {settings.offline ? <ServerOnlyNote /> : <WhoHas type="component" id={c.id} />}
           </Section>
 
           <Section title="Instrukcje">
             {instructions.isError ? (
               <ErrorCard error={instructions.error} onRetry={() => instructions.refetch()} />
             ) : null}
-            {instructions.data?.items.length === 0 ? (
+            {settings.offline && instructionsReady === false ? (
+              <ServerOnlyNote text="Instrukcje nie są pobrane." />
+            ) : instructions.data?.items.length === 0 ? (
               <AppText variant="p">Brak powiązanych instrukcji.</AppText>
             ) : null}
             {instructions.data?.items.map((i) => (
@@ -118,7 +137,7 @@ export default function ComponentScreen() {
           </Section>
 
           <Section title="Wycena / rynek">
-            <PricesCard type="component" id={c.id} />
+            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} />}
           </Section>
 
           <Actions>
@@ -127,6 +146,7 @@ export default function ComponentScreen() {
               icon={ThumbsUp}
               variant="secondary"
               onPress={confirm}
+              disabled={settings.offline}
               loading={vote.isPending}
               style={styles.action}
             />
@@ -135,9 +155,11 @@ export default function ComponentScreen() {
               icon={Pencil}
               variant="secondary"
               onPress={() => router.push({ pathname: '/component/edit', params: { id: String(c.id) } })}
+              disabled={settings.offline}
               style={styles.action}
             />
           </Actions>
+          {settings.offline ? <ServerOnlyNote text="Potwierdzanie i edycja wymagają połączenia z serwerem." /> : null}
         </>
       ) : null}
     </Screen>

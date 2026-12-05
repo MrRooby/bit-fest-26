@@ -2,6 +2,7 @@
  * Katalog z projektu (`catalog()`, catalog.png): wyszukiwarka, Komponenty / Urządzenia / Instrukcje,
  * kategoria i minimalna ranga zaufania (tylko komponenty: backend filtruje tylko je), licznik i lista.
  * Parametr `q` z Home wypełnia wyszukiwarkę, `type` wybiera rodzaj listy.
+ * W trybie offline lista pochodzi z pobranych paczek (Pobrane dane); bez paczki pokazuje komunikat.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Plus } from 'lucide-react-native';
@@ -17,7 +18,6 @@ import { Chips } from '@/ui/Chip';
 import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { ItemCard } from '@/ui/ItemCard';
-import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import type { TrustRank } from '@/ui/trust';
 
@@ -38,6 +38,8 @@ import {
 } from '@/features/catalog/logic';
 import type { CatalogType } from '@/features/catalog/types';
 import { useDebounced } from '@/features/catalog/useDebounced';
+import { usePackageReady } from '@/features/offline/api';
+import { OfflineDataNotice, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
 
 const TYPE_OPTIONS: readonly { value: CatalogType; label: string }[] = [
   { value: 'component', label: 'Komponenty' },
@@ -81,6 +83,9 @@ export default function CatalogScreen() {
   const devices = useDeviceList(q, type === 'device');
   const instructions = useInstructionList(q, type === 'instruction');
   const list = type === 'component' ? components : type === 'device' ? devices : instructions;
+  const packageName = type === 'instruction' ? 'instructions' : 'catalog';
+  const ready = usePackageReady(packageName);
+  const missingPackage = settings.offline && ready !== true;
   const total = list.data?.pages[0]?.total;
 
   const categoryOptions = [
@@ -94,21 +99,21 @@ export default function CatalogScreen() {
         title="Katalog"
         description={type === 'instruction' ? 'Instrukcje napraw i odzysku elektroniki.' : undefined}
       />
-      {settings.offline ? (
-        <OfflineNotice />
+      <Field
+        label={type === 'instruction' ? 'Szukaj instrukcji' : 'Szukaj w katalogu'}
+        value={search}
+        onChangeText={setSearch}
+        placeholder={type === 'instruction' ? 'Tytuł instrukcji' : 'np. NE555, Lenovo, 019233…'}
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        accessibilityLabel={t('Szukaj w katalogu')}
+      />
+      <Chips options={TYPE_OPTIONS} value={type} onChange={setType} />
+      {missingPackage ? (
+        ready === undefined ? <Loading /> : <OfflineDataNotice name={packageName} />
       ) : (
         <>
-          <Field
-            label={type === 'instruction' ? 'Szukaj instrukcji' : 'Szukaj w katalogu'}
-            value={search}
-            onChangeText={setSearch}
-            placeholder={type === 'instruction' ? 'Tytuł instrukcji' : 'np. NE555, Lenovo, 019233…'}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            accessibilityLabel={t('Szukaj w katalogu')}
-          />
-          <Chips options={TYPE_OPTIONS} value={type} onChange={setType} />
           {type === 'component' ? (
             <>
               <Dropdown
@@ -126,11 +131,13 @@ export default function CatalogScreen() {
             icon={Plus}
             variant="secondary"
             onPress={() => router.push(ADD[type].href)}
+            disabled={settings.offline}
             style={styles.add}
           />
+          {settings.offline ? <ServerOnlyNote text="Dodawanie wymaga połączenia z serwerem." /> : null}
           {total !== undefined ? (
             <AppText raw variant="small" style={styles.count}>
-              {`${t(resultsLabel(total))} · ${t('baza serwera')}`}
+              {`${t(resultsLabel(total))} · ${t(settings.offline ? 'pobrane dane' : 'baza serwera')}`}
             </AppText>
           ) : null}
 
@@ -174,7 +181,7 @@ export default function CatalogScreen() {
                     key={i.id}
                     noImage
                     title={i.title}
-                    meta={`${i.author.username} · ${t(componentsCountLabel(i.component_count))}`}
+                    meta={[i.author.username, t(componentsCountLabel(i.component_count))].filter(Boolean).join(' · ')}
                     onPress={() => router.push(`/instruction/${i.id}`)}
                   />
                 )),

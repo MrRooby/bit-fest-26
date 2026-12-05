@@ -23,8 +23,10 @@ import { useDevice, useVote } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
 import { Actions, DetailLine, DocsCard, PricesCard, Section, WhoHas } from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
-import { ErrorCard, Loading, NotFoundScreen, OfflineScreen } from '@/features/catalog/components/StateViews';
+import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
+import { useLocalImages, usePackageReady } from '@/features/offline/api';
+import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
 
 export default function DeviceScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -35,9 +37,19 @@ export default function DeviceScreen() {
   const { settings } = useSettings();
   const device = useDevice(id);
   const images = useItemImages('device', id);
+  const localImages = useLocalImages('device', id);
+  const ready = usePackageReady('catalog');
   const vote = useVote();
 
-  if (settings.offline) return <OfflineScreen title="Urządzenie" />;
+  if (settings.offline && ready !== true) {
+    return ready === undefined ? (
+      <Screen>
+        <Loading />
+      </Screen>
+    ) : (
+      <OfflineDataScreen title="Urządzenie" name="catalog" />
+    );
+  }
   if (id === null) return <NotFoundScreen />;
 
   const d = device.data;
@@ -63,7 +75,11 @@ export default function DeviceScreen() {
           <Heading title={deviceTitle(d)} raw />
           <HeroImages
             alt={deviceTitle(d)}
-            images={(images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))}
+            images={
+              settings.offline
+                ? (localImages.data ?? [])
+                : (images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))
+            }
           />
           <TrustBadge rank={d.trust_rank} points={d.trust_points} />
           <Card>
@@ -97,11 +113,11 @@ export default function DeviceScreen() {
           </Section>
 
           <Section title="Kto ma">
-            <WhoHas type="device" id={d.id} />
+            {settings.offline ? <ServerOnlyNote /> : <WhoHas type="device" id={d.id} />}
           </Section>
 
           <Section title="Wycena">
-            <PricesCard type="device" id={d.id} />
+            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="device" id={d.id} />}
           </Section>
 
           <Actions>
@@ -110,6 +126,7 @@ export default function DeviceScreen() {
               icon={ThumbsUp}
               variant="secondary"
               onPress={confirm}
+              disabled={settings.offline}
               loading={vote.isPending}
               style={styles.action}
             />
@@ -118,9 +135,11 @@ export default function DeviceScreen() {
               icon={Pencil}
               variant="secondary"
               onPress={() => router.push({ pathname: '/device/edit', params: { id: String(d.id) } })}
+              disabled={settings.offline}
               style={styles.action}
             />
           </Actions>
+          {settings.offline ? <ServerOnlyNote text="Potwierdzanie i edycja wymagają połączenia z serwerem." /> : null}
         </>
       ) : null}
     </Screen>

@@ -2,6 +2,7 @@
  * Instrukcja z projektu (`guideDetail()`, GUI.md ekran 11): tytuł, autor, zdjęcia z podpisem,
  * potrzebne komponenty z „mam / brakuje” i „Kto ma” dla braków, treść Markdown.
  * Edycja i usuwanie tylko dla autora (backend zwraca 403 innym).
+ * W trybie offline treść pochodzi z pobranej paczki instrukcji (bez autora, zdjęć i „mam / brakuje”).
  */
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -27,9 +28,11 @@ import { useInstruction, useInstructionMissing, useInvalidateCatalog } from '@/f
 import { Actions, LinkLine, Section } from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
 import { MarkdownView } from '@/features/catalog/components/MarkdownView';
-import { ErrorCard, Loading, NotFoundScreen, OfflineScreen } from '@/features/catalog/components/StateViews';
+import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { formatPrice, LISTING_TYPE_LABELS, routeId, sameUser } from '@/features/catalog/logic';
 import type { MissingComponent } from '@/features/catalog/types';
+import { usePackageReady } from '@/features/offline/api';
+import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
 
 function MissingDetails({ item }: { item: MissingComponent }) {
   const router = useRouter();
@@ -71,6 +74,7 @@ export default function InstructionScreen() {
   const { settings } = useSettings();
   const instruction = useInstruction(id);
   const missing = useInstructionMissing(id);
+  const ready = usePackageReady('instructions');
   const invalidate = useInvalidateCatalog();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = useMutation({
@@ -83,7 +87,15 @@ export default function InstructionScreen() {
     onError: (error) => toast.show(describeError(error)),
   });
 
-  if (settings.offline) return <OfflineScreen title="Instrukcja" />;
+  if (settings.offline && ready !== true) {
+    return ready === undefined ? (
+      <Screen>
+        <Loading />
+      </Screen>
+    ) : (
+      <OfflineDataScreen title="Instrukcja" name="instructions" />
+    );
+  }
   if (id === null) return <NotFoundScreen />;
 
   const ins = instruction.data;
@@ -103,7 +115,7 @@ export default function InstructionScreen() {
       {ins ? (
         <>
           <Heading title={ins.title} raw />
-          <AppText raw variant="p">{`${t('Autor')}: ${ins.author.username}`}</AppText>
+          {ins.author.username ? <AppText raw variant="p">{`${t('Autor')}: ${ins.author.username}`}</AppText> : null}
           <HeroImages
             alt={ins.title}
             images={ins.images.map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))}
@@ -112,6 +124,7 @@ export default function InstructionScreen() {
           <Section title="Potrzebne komponenty">
             {ins.components.length === 0 ? <AppText variant="p">Brak</AppText> : null}
             {missing.isError ? <ErrorCard error={missing.error} onRetry={() => missing.refetch()} /> : null}
+            {settings.offline ? <ServerOnlyNote text="Stan „mam / brakuje” wymaga połączenia z serwerem." /> : null}
             {ins.components.map((c) => {
               const lack = missingById.get(c.component_id);
               return (
@@ -129,7 +142,7 @@ export default function InstructionScreen() {
                     }
                   >
                     <AppText raw color={colors.accent} style={styles.part} numberOfLines={2}>
-                      {`${c.name} (${c.part_number}) · ${c.quantity} ${t('szt.')}`}
+                      {`${c.name ? `${c.name} (${c.part_number})` : c.part_number} · ${c.quantity} ${t('szt.')}`}
                     </AppText>
                   </LinkLine>
                   {lack ? <MissingDetails item={lack} /> : null}

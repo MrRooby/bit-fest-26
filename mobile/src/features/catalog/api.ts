@@ -2,9 +2,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Page } from '@/api/types';
+import { ApiError } from '@/api/client';
 import { useApi } from '@/api/useApi';
 import { useSettings } from '@/settings/SettingsProvider';
 import type { TrustRank } from '@/ui/trust';
+
+import { OFFLINE_SUPPORTED, readLocal } from '@/features/offline/api';
 
 import { nextOffset, PAGE_SIZE, uniqueCategories } from './logic';
 import type {
@@ -34,97 +37,132 @@ export const catalogKeys = {
   search: (type: 'component' | 'device', q: string) => ['catalog', 'search', type, q] as const,
 };
 
-/** Zapytania wyłączone w trybie offline (paczki offline w etapie 8). */
+/** Zapytania tylko do serwera: wyłączone w trybie offline. */
 function useOnline(): boolean {
   const { settings } = useSettings();
   return !settings.offline;
+}
+
+/**
+ * Źródło odczytu katalogu: serwer albo (w trybie offline) pobrane paczki w SQLite.
+ * Klucze lokalnych zapytań dostają na końcu `local`, żeby nie mieszać ich z danymi serwera.
+ */
+function useSource() {
+  const { settings } = useSettings();
+  const local = settings.offline;
+  return {
+    local,
+    enabled: !local || OFFLINE_SUPPORTED,
+    key: <K extends readonly unknown[]>(key: K) => (local ? ([...key, 'local'] as const) : key),
+  };
+}
+
+/** Brak rekordu w pobranej paczce traktujemy jak 404 serwera. */
+function found<T>(value: T | null): T {
+  if (value === null) throw new ApiError(404, 'Nie ma tego wpisu w pobranych danych.');
+  return value;
 }
 
 type ListFilters = { q: string; category: string; trust: '' | TrustRank };
 
 export function useComponentList({ q, category, trust }: ListFilters, enabled: boolean) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useInfiniteQuery({
-    queryKey: catalogKeys.list('component', { q, category, trust }),
+    queryKey: source.key(catalogKeys.list('component', { q, category, trust })),
     queryFn: ({ pageParam }) =>
-      api<Page<ComponentOut>>('/api/components', {
-        query: { q, category, trust_rank: trust, limit: PAGE_SIZE, offset: pageParam },
-      }),
+      source.local
+        ? readLocal((repo) => repo.listComponents({ q, category, trust, limit: PAGE_SIZE, offset: pageParam }))
+        : api<Page<ComponentOut>>('/api/components', {
+            query: { q, category, trust_rank: trust, limit: PAGE_SIZE, offset: pageParam },
+          }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
-    enabled: enabled && online,
+    enabled: enabled && source.enabled,
   });
 }
 
 export function useDeviceList(q: string, enabled: boolean) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useInfiniteQuery({
-    queryKey: catalogKeys.list('device', { q }),
+    queryKey: source.key(catalogKeys.list('device', { q })),
     queryFn: ({ pageParam }) =>
-      api<Page<DeviceOut>>('/api/devices', { query: { q, limit: PAGE_SIZE, offset: pageParam } }),
+      source.local
+        ? readLocal((repo) => repo.listDevices({ q, limit: PAGE_SIZE, offset: pageParam }))
+        : api<Page<DeviceOut>>('/api/devices', { query: { q, limit: PAGE_SIZE, offset: pageParam } }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
-    enabled: enabled && online,
+    enabled: enabled && source.enabled,
   });
 }
 
 export function useInstructionList(q: string, enabled: boolean) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useInfiniteQuery({
-    queryKey: catalogKeys.list('instruction', { q }),
+    queryKey: source.key(catalogKeys.list('instruction', { q })),
     queryFn: ({ pageParam }) =>
-      api<Page<InstructionSummary>>('/api/instructions', { query: { q, limit: PAGE_SIZE, offset: pageParam } }),
+      source.local
+        ? readLocal((repo) => repo.listInstructions({ q, limit: PAGE_SIZE, offset: pageParam }))
+        : api<Page<InstructionSummary>>('/api/instructions', { query: { q, limit: PAGE_SIZE, offset: pageParam } }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
-    enabled: enabled && online,
+    enabled: enabled && source.enabled,
   });
 }
 
 /** Kategorie komponentów do filtra (`GET /api/components/categories`), alfabetycznie po polsku. */
 export function useComponentCategories(enabled: boolean) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useQuery({
-    queryKey: catalogKeys.categories,
+    queryKey: source.key(catalogKeys.categories),
     queryFn: async () => {
-      const categories = await api<string[]>('/api/components/categories');
+      const categories = source.local
+        ? await readLocal((repo) => repo.componentCategories())
+        : await api<string[]>('/api/components/categories');
       return uniqueCategories(categories.map((category) => ({ category })));
     },
-    enabled: enabled && online,
+    enabled: enabled && source.enabled,
     staleTime: 5 * 60_000,
   });
 }
 
 export function useComponent(id: number | null) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useQuery({
-    queryKey: catalogKeys.component(id ?? 0),
-    queryFn: () => api<ComponentDetail>(`/api/components/${id}`),
-    enabled: id !== null && online,
+    queryKey: source.key(catalogKeys.component(id ?? 0)),
+    queryFn: async () =>
+      source.local
+        ? found(await readLocal((repo) => repo.getComponent(id!)))
+        : api<ComponentDetail>(`/api/components/${id}`),
+    enabled: id !== null && source.enabled,
   });
 }
 
 export function useDevice(id: number | null) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useQuery({
-    queryKey: catalogKeys.device(id ?? 0),
-    queryFn: () => api<DeviceDetail>(`/api/devices/${id}`),
-    enabled: id !== null && online,
+    queryKey: source.key(catalogKeys.device(id ?? 0)),
+    queryFn: async () =>
+      source.local ? found(await readLocal((repo) => repo.getDevice(id!))) : api<DeviceDetail>(`/api/devices/${id}`),
+    enabled: id !== null && source.enabled,
   });
 }
 
 export function useInstruction(id: number | null) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useQuery({
-    queryKey: catalogKeys.instruction(id ?? 0),
-    queryFn: () => api<InstructionOut>(`/api/instructions/${id}`),
-    enabled: id !== null && online,
+    queryKey: source.key(catalogKeys.instruction(id ?? 0)),
+    queryFn: async () =>
+      source.local
+        ? found(await readLocal((repo) => repo.getInstruction(id!)))
+        : api<InstructionOut>(`/api/instructions/${id}`),
+    enabled: id !== null && source.enabled,
   });
 }
 
@@ -168,12 +206,14 @@ export function useItemListings(type: 'component' | 'device', id: number | null)
 
 export function useInstructionsForComponent(componentId: number | null) {
   const api = useApi();
-  const online = useOnline();
+  const source = useSource();
   return useQuery({
-    queryKey: catalogKeys.instructionsFor(componentId ?? 0),
+    queryKey: source.key(catalogKeys.instructionsFor(componentId ?? 0)),
     queryFn: () =>
-      api<Page<InstructionSummary>>('/api/instructions', { query: { component_id: componentId, limit: 20 } }),
-    enabled: componentId !== null && online,
+      source.local
+        ? readLocal((repo) => repo.listInstructions({ componentId, limit: 20, offset: 0 }))
+        : api<Page<InstructionSummary>>('/api/instructions', { query: { component_id: componentId, limit: 20 } }),
+    enabled: componentId !== null && source.enabled,
   });
 }
 
