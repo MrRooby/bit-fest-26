@@ -431,9 +431,28 @@ Projekt: `mobile/`, Expo SDK 58 (React Native 0.88, TypeScript 6), szablon `blan
 | `mobile/src/modules/camera/index.ts` | publiczne API modułu z przykładem użycia |
 | `mobile/src/dev/CameraDebugScreen.tsx` | **roboczy** ekran testowy, podpięty w `App.tsx`; do zastąpienia przez GUI |
 
-Kontrola jakości: `npm run typecheck`, `npm run lint`, `npm test` (44 testy jednostkowe z sekcji 5.1), `npx expo-doctor` (20/20).
+Poza modułem aparatu (punkty 3–6 z listy „co bez frontendu”):
 
-Nie zrobione: testy na urządzeniach z sekcji 5.2 (wymagają Android SDK i telefonu), `android.package`, wspólny klient API (moduł dostaje adres i nick przez `configureCamera`), przeniesienie kolejki do SQLite, gdy powstanie baza lokalna z etapu 3.
+| Plik | Zawartość |
+|---|---|
+| `mobile/src/modules/camera/hooks/useCameraPermission.ts` | stan uprawnienia, odświeżany po powrocie z ustawień |
+| `mobile/src/modules/identification/storage/identificationDb.ts` | SQLite historii skanów (`identification.db`, migracje przez `PRAGMA user_version`), repozytorium |
+| `mobile/src/modules/identification/scanService.ts` | `captureAndScan`, `scanPhoto`, `sendScan` (ponowienie), `resumeRecoveredCapture`, `deleteScan`, `startIdentificationStorage` |
+| `mobile/src/modules/identification/hooks/` | `useIdentificationStatus`, `useIdentificationScan`, `useScanHistory` |
+| `mobile/src/modules/identification/overlayGeometry.ts` | `containRect`, `bboxToViewRect`, `hitTest` dla `ScanImageOverlay` |
+| `mobile/src/modules/docs/openDocUrl.ts` | linki do dokumentacji w Custom Tabs, tylko http(s), zapas: `Linking.openURL` |
+
+Odstępstwa schematu SQLite od `ai_docks/etap_3_frontend_rn.md` (bo backend jest synchroniczny i nie ma endpointów review/confirm):
+- brak `remote_scan_id`, `remote_detection_id`, `review_status`, `confirmed_component_id`;
+- statusy `pending_upload` → `processing` → `completed` | `failed`, bez `queued`;
+- kolumny wykryć nazwane jak pola API (`category`, `part_number`, `doc_url`, `doc_source`, ...) plus `position` (numer `#1`, `#2` w GUI);
+- urządzenie z `known_components` zapisane jako `device_json`.
+
+Skan trafia do bazy jako `pending_upload` przed wysłaniem, więc brak sieci czy zamknięcie aplikacji nie gubi go.
+
+Kontrola jakości: `npm run typecheck`, `npm run lint`, `npm test` (84 testy; repozytorium SQLite testowane na prawdziwym SQLite przez `node:sqlite`), `npx expo-doctor` (20/20). Hooki React nie mają testów jednostkowych (brak biblioteki do testów hooków); ich logika siedzi w testowanych funkcjach.
+
+Nie zrobione: testy na urządzeniach z sekcji 5.2 (emulator S21: osobny agent; prawdziwy S21: HEIC, 64 Mpx, aplikacja aparatu Samsunga), `android.package`, wspólny klient API (moduł dostaje adres i nick przez `configureCamera`), przeniesienie kolejki uploadu z AsyncStorage do SQLite.
 
 Uruchomienie na telefonie (dev build, nie Expo Go): Android SDK + `adb`, telefon z debugowaniem USB, potem w `mobile/`: `npx expo run:android`.
 
