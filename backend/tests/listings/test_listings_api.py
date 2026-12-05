@@ -226,14 +226,31 @@ async def test_sold_flow(api_client: httpx.AsyncClient, db_session: AsyncSession
     assert patch.status_code == 409
 
 
-async def test_sold_only_for_sell_type(api_client: httpx.AsyncClient) -> None:
+async def test_give_closed_with_zero_price(api_client: httpx.AsyncClient) -> None:
     created = await _create(api_client, MRROOBY, type="give")
-    response = await api_client.post(
-        f"/api/listings/{created['id']}/sold",
-        json={"sold_price": "0", "buyer_username": "harry"},
-        headers=MRROOBY,
+    url = f"/api/listings/{created['id']}/sold"
+    paid = await api_client.post(url, json={"sold_price": "5", "buyer_username": "harry"}, headers=MRROOBY)
+    assert paid.status_code == 422
+    response = await api_client.post(url, json={"buyer_username": "harry"}, headers=MRROOBY)
+    assert response.status_code == 200, response.text
+    assert response.json()["sold_price"] == 0.0
+    assert response.json()["is_active"] is False
+
+
+async def test_sold_rules_per_type(api_client: httpx.AsyncClient) -> None:
+    sell = await _create(api_client, MRROOBY, type="sell", price="20.00")
+    no_price = await api_client.post(
+        f"/api/listings/{sell['id']}/sold", json={"buyer_username": "harry"}, headers=MRROOBY
     )
-    assert response.status_code == 422
+    assert no_price.status_code == 422
+    for type_ in ("seek", "trade"):
+        created = await _create(api_client, MRROOBY, type=type_)
+        response = await api_client.post(
+            f"/api/listings/{created['id']}/sold",
+            json={"sold_price": "0", "buyer_username": "harry"},
+            headers=MRROOBY,
+        )
+        assert response.status_code == 422
 
 
 async def test_faults(api_client: httpx.AsyncClient, db_session: AsyncSession) -> None:

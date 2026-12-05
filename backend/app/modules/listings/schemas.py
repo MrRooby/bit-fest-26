@@ -132,7 +132,8 @@ class ListingDetail(ListingOut):
 
 
 class SoldIn(BaseModel):
-    sold_price: Price
+    # Wymagana przy 'sell'; przy 'give' pomijana albo 0 (oddanie za darmo liczy się do median jako 0).
+    sold_price: Price | None = None
     buyer_username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 

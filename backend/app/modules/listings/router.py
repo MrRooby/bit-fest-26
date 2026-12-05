@@ -90,7 +90,7 @@ async def close_listing(listing_id: int, db: DbSession, user: CurrentUser) -> Re
 
 @router.post("/listings/{listing_id}/sold", response_model=ListingDetail)
 async def mark_sold(listing_id: int, data: SoldIn, db: DbSession, user: CurrentUser) -> ListingDetail:
-    """Oznaczenie jako sprzedane: punkty `item_sold` dla autora i `item_bought` dla kupującego."""
+    """Sprzedaż (`sell`, z ceną) albo oddanie za darmo (`give`, cena 0): punkty `item_sold` i `item_bought`."""
     return await service.mark_sold(db, user, listing_id, data)
 
 

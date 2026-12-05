@@ -203,7 +203,7 @@ Ogłoszenia: jedna wspólna tabela dla mapy („oddam / szukam”) i marketu (�
 | `longitude` | DECIMAL(9,6) | NULL |
 | `is_active` | BOOLEAN | domyślnie TRUE |
 | `trust_points` | INT UNSIGNED | domyślnie 0, punkty zaufania: suma wag głosów z `content_votes` |
-| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane |
+| `sold_price` | DECIMAL(10,2) | NULL, cena faktycznej sprzedaży, wpisywana przez sprzedającego przy oznaczeniu jako sprzedane; przy oddaniu za darmo (`give`) 0 |
 | `buyer_id` | BIGINT UNSIGNED | NULL, FK → `users.id`, kupujący; wskazywany przy oznaczeniu jako sprzedane |
 | `sold_at` | DATETIME | NULL, kiedy sprzedano; ustawienie go zamyka ogłoszenie (`is_active` = FALSE) |
 | `created_at`, `updated_at` | DATETIME | |
@@ -327,7 +327,7 @@ Cenę ustala wolny rynek, więc nie ma tabeli z cenami. Automatyczna wycena jest
 
 ### Mediany cen
 
-Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`):
+Dla każdego komponentu i urządzenia liczona jest mediana cen sprzedaży (`listings.sold_price`, według `sold_at`). Oddania za darmo (`give` z `sold_price` = 0) też się liczą: gdy dużo osób oddaje coś za darmo, mediana spada.
 
 - ogólna (cała historia),
 - z ostatniego miesiąca,

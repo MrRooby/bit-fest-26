@@ -127,7 +127,7 @@ Poziom wyliczany z `users.points` według progów w konfiguracji backendu (nie w
 | GET | `/listings/{id}` | szczegóły + usterki + zdjęcia + mediana cen przedmiotu |
 | POST | `/listings` | dodanie (punkty `listing_added`) |
 | PATCH / DELETE | `/listings/{id}` | edycja / zamknięcie przez autora |
-| POST | `/listings/{id}/sold` | oznaczenie jako sprzedane: `sold_price`, `buyer_username`; punkty `item_sold` dla sprzedającego i `item_bought` dla kupującego |
+| POST | `/listings/{id}/sold` | zamknięcie transakcji: `sell` ze `sold_price`, `give` z ceną 0 (oddane za darmo zaniża medianę); `buyer_username`; punkty `item_sold` dla wystawiającego i `item_bought` dla odbierającego |
 | POST / DELETE | `/listings/{id}/faults`, `/faults/{id}` | usterki wystawionego egzemplarza |
 
 Ogłoszenia są zwracane niezależnie od rangi zaufania; aplikacja pokazuje rangę przy każdym.

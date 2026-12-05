@@ -116,6 +116,28 @@ async def test_recompute_week_month_all(db_session: AsyncSession) -> None:
     }
 
 
+async def test_recompute_free_giveaways_lower_median(db_session: AsyncSession) -> None:
+    users = await _user_ids(db_session)
+    comp_id = await _new_component(db_session, "TEST-GIVE", users["mrrooby"])
+    now = await db_session.scalar(select(func.now()))
+    for price in ("30", "40"):
+        db_session.add(Listing(
+            user_id=users["harry"], type="sell", title="t", component_id=comp_id, is_active=False,
+            sold_price=Decimal(price), buyer_id=users["salaan"], sold_at=now - timedelta(days=1),
+        ))
+    # Trzy oddania za darmo (give zamknięte z ceną 0) ściągają medianę w dół.
+    for _ in range(3):
+        db_session.add(Listing(
+            user_id=users["awrness"], type="give", title="t", component_id=comp_id, is_active=False,
+            sold_price=Decimal("0"), buyer_id=users["salaan"], sold_at=now - timedelta(days=1),
+        ))
+    await db_session.commit()
+
+    await recompute_prices(db_session, now=now)
+    stats = await _stats(db_session, "component", comp_id)
+    assert stats["week"] == (Decimal("0.00"), 5)
+
+
 async def test_recompute_even_count_and_stale_rows(db_session: AsyncSession) -> None:
     monotron = await db_session.scalar(select(Device.id).where(Device.model == "monotron"))
     users = await _user_ids(db_session)

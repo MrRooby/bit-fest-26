@@ -278,15 +278,29 @@ async def close_listing(db: AsyncSession, user: User, listing_id: int) -> None:
 
 
 async def mark_sold(db: AsyncSession, user: User, listing_id: int, data: SoldIn) -> ListingDetail:
-    """Sprzedaż: zamyka ogłoszenie, punkty `item_sold` i `item_bought` w jednej transakcji."""
+    """Sprzedaż albo oddanie za darmo: zamyka ogłoszenie, punkty `item_sold` i `item_bought` w jednej transakcji."""
     listing = await _get_listing(db, listing_id, for_update=True)
     _ensure_author(listing, user)
     if listing.sold_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="To ogłoszenie jest już oznaczone jako sprzedane.")
-    if listing.type != "sell":
+    if listing.type == "sell":
+        if data.sold_price is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Podaj cenę sprzedaży (sold_price)."
+            )
+        sold_price = data.sold_price
+    elif listing.type == "give":
+        # Oddane za darmo wchodzi do median z ceną 0, więc zaniża wycenę przedmiotu.
+        if data.sold_price not in (None, 0):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Ogłoszenie typu 'give' zamyka się z ceną 0.",
+            )
+        sold_price = Decimal(0)
+    else:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Jako sprzedane można oznaczyć tylko ogłoszenie typu 'sell'.",
+            detail="Jako sprzedane lub oddane można oznaczyć tylko ogłoszenie typu 'sell' albo 'give'.",
         )
     buyer = await db.scalar(select(User).where(User.username == data.buyer_username))
     if buyer is None:
@@ -296,7 +310,7 @@ async def mark_sold(db: AsyncSession, user: User, listing_id: int, data: SoldIn)
             status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Kupujący nie może być sprzedającym."
         )
 
-    listing.sold_price = data.sold_price
+    listing.sold_price = sold_price
     listing.buyer_id = buyer.id
     listing.sold_at = func.now()
     listing.is_active = False
