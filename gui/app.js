@@ -339,7 +339,7 @@
         <div><b>${medianText(d.medians)}</b><span class="label">${medianNote(d.medians)}</span></div>
       </div>
       <div class="d-cols">
-        <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span><span class="label">kliknij część</span></div>
+        <section><div class="section-title"><h3>Co jest w środku</h3><span class="line"></span></div>
           ${parts || '<p class="muted">Lista części jest pusta. Dodaj, co znalazłeś w środku.</p>'}</section>
         ${sideBlocks(d.listings, d.holders)}
       </div></div>`;
@@ -379,7 +379,7 @@
       </div>
       <div class="d-cols">
         <section>
-          <div class="section-title"><h3>Występuje w urządzeniach</h3><span class="line"></span><span class="label">skąd odzyskać</span></div>
+          <div class="section-title"><h3>Występuje w urządzeniach</h3><span class="line"></span></div>
           ${devices ? `<div class="tiles small">${devices}</div>` : '<p class="muted">Nie ma jeszcze urządzeń z tą częścią w katalogu.</p>'}
           <div class="section-title" style="margin-top:30px"><h3>Do czego się przyda</h3><span class="line"></span></div>
           ${instrs.length ? `<div class="crafts">${instrs.map(craftCard).join('')}</div>` : '<p class="muted">Żadna instrukcja jeszcze jej nie używa.</p>'}
