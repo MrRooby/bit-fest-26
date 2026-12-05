@@ -4,6 +4,8 @@ import { ArrowLeft, Bell, House, Settings } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useNewNotificationsCount } from '@/features/notifications/api';
+import { badgeLabel } from '@/features/notifications/logic';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { IconButton } from '@/ui/IconButton';
 
@@ -14,6 +16,8 @@ export function TopBar() {
   const pathname = usePathname();
   const canGoBack = useCanGoBack();
   const isHome = pathname === '/';
+  // Liczba nowych powiadomień od ostatniego obejrzenia (odświeżana co 60 s, tylko online).
+  const newCount = useNewNotificationsCount();
 
   return (
     <View
@@ -27,7 +31,12 @@ export function TopBar() {
         {!isHome ? <IconButton icon={House} label="Strona główna" onPress={() => router.dismissTo('/')} /> : null}
       </View>
       <View style={styles.side}>
-        <IconButton icon={Bell} label="Powiadomienia" onPress={() => router.navigate('/notifications')} />
+        <IconButton
+          icon={Bell}
+          label="Powiadomienia"
+          badge={badgeLabel(newCount)}
+          onPress={() => router.navigate('/notifications')}
+        />
         <IconButton icon={Settings} label="Ustawienia" onPress={() => router.navigate('/settings')} />
       </View>
     </View>
