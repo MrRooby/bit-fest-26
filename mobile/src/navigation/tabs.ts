@@ -1,38 +1,38 @@
-/** Zakładki dolnej nawigacji z projektu (kolejność jak w `#bottom-nav`; ikony w BottomBar). */
+/** Zakładki dolnej nawigacji z projektu (zgodne z panelem bocznym PC; ikony w tabIcons). */
 import type { Tone } from '@/theme/tones';
 
-export type TabId = 'catalog' | 'stock' | 'market' | 'community' | 'profile';
+export type TabId = 'market' | 'stock' | 'crafting' | 'catalog' | 'forum';
 
 export type TabDef = {
   id: TabId;
   label: string;
-  href: '/catalog' | '/stock' | '/market' | '/community' | '/profile';
+  href: '/market' | '/stock' | '/crafting' | '/catalog' | '/forum';
   /** Kolor aktywnej zakładki z palety. */
   tone: Tone;
 };
 
 export const TABS: readonly TabDef[] = [
-  { id: 'catalog', label: 'Katalog', href: '/catalog', tone: 'accent' },
-  { id: 'stock', label: 'Inventory', href: '/stock', tone: 'green' },
   { id: 'market', label: 'Market', href: '/market', tone: 'info' },
-  { id: 'community', label: 'Społeczność', href: '/community', tone: 'red' },
-  { id: 'profile', label: 'Profil', href: '/profile', tone: 'text' },
+  { id: 'stock', label: 'Inventory', href: '/stock', tone: 'green' },
+  { id: 'crafting', label: 'Crafting', href: '/crafting', tone: 'text' },
+  { id: 'catalog', label: 'Katalog', href: '/catalog', tone: 'accent' },
+  { id: 'forum', label: 'Forum', href: '/forum', tone: 'red' },
 ];
 
 const SEGMENT_TO_TAB = new Map<string, TabId>([
+  ['market', 'market'],
+  ['listing', 'market'],
+  ['conversations', 'market'],
+  ['stock', 'stock'],
+  ['crafting', 'crafting'],
+  ['instruction', 'crafting'],
   ['catalog', 'catalog'],
   ['component', 'catalog'],
   ['device', 'catalog'],
-  ['instruction', 'catalog'],
-  ['stock', 'stock'],
-  ['market', 'market'],
-  ['listing', 'market'],
-  ['community', 'community'],
-  ['thread', 'community'],
-  ['chat', 'community'],
-  ['profile', 'profile'],
-  ['leaderboard', 'profile'],
-  ['person', 'profile'],
+  ['forum', 'forum'],
+  ['community', 'forum'],
+  ['thread', 'forum'],
+  ['chat', 'forum'],
 ]);
 
 /**

@@ -37,7 +37,9 @@ export function AppText({ variant = 'body', bold, color, raw, style, children, .
     eyebrow: colors.accent,
     label: colors.muted,
   };
-  const isBold = bold ?? (variant === 'h1' || variant === 'h2' || variant === 'h3' || variant === 'title');
+  const isBrand = variant === 'h1' || variant === 'h2';
+  const isBold = bold ?? (variant === 'h3' || variant === 'title');
+  const fontFamily = isBrand ? FONT.brand : isBold ? FONT.bold : FONT.regular;
   const content = raw
     ? children
     : Children.map(children, (child) => (typeof child === 'string' ? t(child) : child));
@@ -48,7 +50,7 @@ export function AppText({ variant = 'body', bold, color, raw, style, children, .
       style={[
         styles.base,
         styles[variant],
-        { color: color ?? variantColor[variant], fontFamily: isBold ? FONT.bold : FONT.regular },
+        { color: color ?? variantColor[variant], fontFamily },
         style,
       ]}
     >
@@ -59,8 +61,8 @@ export function AppText({ variant = 'body', bold, color, raw, style, children, .
 
 const styles = StyleSheet.create<Record<TextVariant | 'base', TextStyle>>({
   base: { fontSize: 14 },
-  h1: { fontSize: 25, lineHeight: 31, letterSpacing: -0.8, marginTop: 3, marginBottom: 10 },
-  h2: { fontSize: 16, letterSpacing: 0.9, marginTop: 22, marginBottom: 10 },
+  h1: { fontSize: 30, lineHeight: 36, letterSpacing: 1.8, textTransform: 'uppercase', marginTop: 3, marginBottom: 10 },
+  h2: { fontSize: 19, lineHeight: 24, letterSpacing: 1.4, textTransform: 'uppercase', marginTop: 22, marginBottom: 10 },
   h3: { fontSize: 15, marginBottom: 6 },
   title: { fontSize: 15, lineHeight: 21 },
   body: { fontSize: 14, lineHeight: 21 },

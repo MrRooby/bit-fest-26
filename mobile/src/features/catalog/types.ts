@@ -29,6 +29,9 @@ export type ComponentOut = Trusted & {
   created_by: number;
   created_at: string;
   updated_at: string;
+  median_price?: number | string | null;
+  has_free_listing?: boolean;
+  active_listing_type?: ListingType | null;
 };
 
 export type ComponentDevice = Trusted & {
@@ -54,6 +57,9 @@ export type DeviceOut = Trusted & {
   created_by: number;
   created_at: string;
   updated_at: string;
+  median_price?: number | string | null;
+  has_free_listing?: boolean;
+  active_listing_type?: ListingType | null;
 };
 
 export type DeviceComponent = Trusted & {

@@ -33,11 +33,11 @@ import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'chat' | 'forum';
 
-function PhoneCommunityScreen() {
+export function PhoneForumScreen({ initialMode = 'forum' }: { initialMode?: Mode }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
-  const [mode, setMode] = useState<Mode>('chat');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const conversations = useConversations(mode === 'chat');
   const [q, setQ] = useState('');
   const [tag, setTag] = useState<string | null>(null);
@@ -59,8 +59,8 @@ function PhoneCommunityScreen() {
 
   const unreadCount = unread.data ?? 0;
   const options = [
-    { value: 'chat' as const, label: unreadCount > 0 ? `Czat (${unreadCount})` : 'Czat' },
     { value: 'forum' as const, label: 'Forum' },
+    { value: 'chat' as const, label: unreadCount > 0 ? `Czat (${unreadCount})` : 'Czat' },
   ];
 
   function openChat(conversation: Conversation) {
@@ -79,7 +79,7 @@ function PhoneCommunityScreen() {
 
   return (
     <Screen refreshing={active.isRefetching} onRefresh={settings.offline ? undefined : refresh}>
-      <Heading title="Społeczność" />
+      <Heading title="Forum" />
       <Chips options={options} value={mode} onChange={setMode} />
       {settings.offline ? (
         <OfflineNotice />
@@ -205,5 +205,5 @@ const styles = StyleSheet.create({
 });
 
 export default function CommunityScreen() {
-  return useWideLayout() ? <Redirect href="/forum" /> : <PhoneCommunityScreen />;
+  return useWideLayout() ? <Redirect href="/forum" /> : <PhoneForumScreen initialMode="chat" />;
 }

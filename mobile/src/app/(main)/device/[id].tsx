@@ -130,7 +130,19 @@ function PhoneDeviceScreen() {
           </Section>
 
           <Section title="Wycena">
-            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="device" id={d.id} name={deviceTitle(d)} />}
+            {settings.offline ? (
+              <ServerOnlyNote />
+            ) : (
+              <PricesCard
+                type="device"
+                id={d.id}
+                name={deviceTitle(d)}
+                category={d.category}
+                medianPrice={d.median_price}
+                hasFreeListing={d.has_free_listing}
+                activeListingType={d.active_listing_type}
+              />
+            )}
           </Section>
 
           <CatalogActions>

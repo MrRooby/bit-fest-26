@@ -194,6 +194,10 @@ function PhoneCatalogScreen() {
                 meta={c.category}
                 extra={[c.part_number, c.manufacturer].filter(Boolean).join(' · ')}
                 rank={c.trust_rank}
+                category={c.category}
+                medianPrice={c.median_price}
+                hasFreeListing={c.has_free_listing}
+                activeListingType={c.active_listing_type}
               />
             );
           }
@@ -207,6 +211,10 @@ function PhoneCatalogScreen() {
                 meta={d.category}
                 extra={`${d.model} · ${d.manufacturer}`}
                 rank={d.trust_rank}
+                category={d.category}
+                medianPrice={d.median_price}
+                hasFreeListing={d.has_free_listing}
+                activeListingType={d.active_listing_type}
               />
             );
           }

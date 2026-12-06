@@ -21,6 +21,10 @@ type Props = {
   onPress?: () => void;
   /** Znaczniki pod tytułem (np. ranga zaufania). */
   tags?: ReactNode;
+  /** Element obok tytułu (np. ranga zaufania w linii z nazwą). */
+  titleSuffix?: ReactNode;
+  /** Prawa kolumna karty (np. cena lub typ oferty). */
+  right?: ReactNode;
   /** Tytuł i metadane z bazy: bez tłumaczenia. */
   raw?: boolean;
   /** Bez miniatury (np. lista rozmów). */
@@ -31,7 +35,20 @@ type Props = {
   metaTone?: Tone;
 };
 
-export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = true, noImage, tone, metaTone }: Props) {
+export function ItemCard({
+  title,
+  meta,
+  extra,
+  imageUri,
+  onPress,
+  tags,
+  titleSuffix,
+  right,
+  raw = true,
+  noImage,
+  tone,
+  metaTone,
+}: Props) {
   const { colors } = useAppTheme();
   return (
     <Card onPress={onPress} accessibilityLabel={title} tone={tone}>
@@ -44,9 +61,18 @@ export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = tr
           </View>
         )}
         <View style={styles.text}>
-          <AppText variant="title" raw={raw} numberOfLines={2}>
-            {title}
-          </AppText>
+          {titleSuffix ? (
+            <View style={styles.titleRow}>
+              <AppText variant="title" raw={raw} numberOfLines={2} style={styles.titleShrink}>
+                {title}
+              </AppText>
+              <View style={styles.titleSuffix}>{titleSuffix}</View>
+            </View>
+          ) : (
+            <AppText variant="title" raw={raw} numberOfLines={2}>
+              {title}
+            </AppText>
+          )}
           {meta ? (
             <AppText variant="meta" raw={raw} numberOfLines={2} color={metaTone ? toneColor(colors, metaTone) : undefined}>
               {meta}
@@ -59,6 +85,7 @@ export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = tr
             </AppText>
           ) : null}
         </View>
+        {right ? <View style={styles.right}>{right}</View> : null}
       </View>
     </Card>
   );
@@ -69,5 +96,9 @@ const styles = StyleSheet.create({
   thumb: { width: 64, height: 64, borderWidth: 1 },
   empty: { alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, minWidth: 0 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  titleShrink: { flexShrink: 1 },
+  titleSuffix: { marginTop: -4 },
+  right: { minWidth: 84, alignItems: 'flex-end', justifyContent: 'center' },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
 });

@@ -15,7 +15,8 @@ import { usePrices, useItemListings } from '../api';
 import { Tag } from '@/ui/Tag';
 
 import { formatPrice, LISTING_TYPE_LABELS, sortDocs } from '../logic';
-import type { DocLink } from '../types';
+import type { DocLink, ListingType } from '../types';
+import { resolveCatalogPrice } from '../valuation';
 import { PriceHistoryChart } from './PriceHistoryChart';
 import { ErrorCard, Loading } from './StateViews';
 
@@ -90,7 +91,23 @@ export function DocsCard({ docs }: { docs: readonly DocLink[] }) {
 }
 
 /** Wycena: mediany 7 dni / 30 dni / całość, podaż i popyt oraz wykres historii cen. */
-export function PricesCard({ type, id, name }: { type: 'component' | 'device'; id: number; name?: string }) {
+export function PricesCard({
+  type,
+  id,
+  name,
+  category,
+  medianPrice,
+  hasFreeListing,
+  activeListingType,
+}: {
+  type: 'component' | 'device';
+  id: number;
+  name?: string;
+  category?: string | null;
+  medianPrice?: number | string | null;
+  hasFreeListing?: boolean;
+  activeListingType?: ListingType | null;
+}) {
   const t = useT();
   const prices = usePrices(type, id);
   if (prices.isPending) return <Loading />;
@@ -101,17 +118,33 @@ export function PricesCard({ type, id, name }: { type: 'component' | 'device'; i
     `${t('30 dni')} ${formatPrice(medians.month?.median_price)}`,
     `${t('całość')} ${formatPrice(medians.all?.median_price)}`,
   ].join(' · ');
-  const rawBase = medians.month?.median_price ?? medians.all?.median_price ?? medians.week?.median_price;
-  const basePrice = rawBase != null && Number.isFinite(Number(rawBase)) ? Number(rawBase) : null;
+  const rawBase = medians.month?.median_price ?? medians.all?.median_price ?? medians.week?.median_price ?? medianPrice;
+  const resolved = resolveCatalogPrice({
+    type,
+    id,
+    category,
+    name,
+    medianPrice: rawBase,
+    hasFreeListing,
+    activeListingType,
+  });
+  const hasMedians = Boolean(medians.week || medians.month || medians.all);
+  const headline = hasMedians
+    ? `${t('Mediana')}: ${line}`
+    : resolved.kind === 'real'
+      ? `${t('Cena z ofert')}: ${resolved.label}`
+      : resolved.kind === 'offer'
+        ? `${t('Oferta na markecie')}: ${t(resolved.label)}`
+        : `${t('Wycena orientacyjna')}: ${resolved.label}`;
   return (
     <>
       <Card>
-        <AppText raw>{`${t('Mediana')}: ${line}`}</AppText>
+        <AppText raw>{headline}</AppText>
         <AppText raw variant="p">
           {`${t('Podaż')}: ${supply.listings + supply.inventory_users} · ${t('popyt')}: ${demand.listings}`}
         </AppText>
       </Card>
-      <PriceHistoryChart id={id} name={name ?? String(id)} basePrice={basePrice} />
+      <PriceHistoryChart id={id} name={name ?? String(id)} basePrice={resolved.amount} />
     </>
   );
 }

@@ -17,6 +17,8 @@ import { RemoteImage } from '@/ui/RemoteImage';
 import { Tag } from '@/ui/Tag';
 import { TrustBadge } from '@/ui/TrustBadge';
 
+import { estimateCatalogPrice } from '@/features/catalog/valuation';
+
 import { usePrices } from '../api';
 import {
   LISTING_STATUS_LABELS,
@@ -46,7 +48,11 @@ export function ListingCard({ listing, showLocation }: Props) {
   const right = listingRightColumn(listing);
   const prices = usePrices(itemType, !right.isPrice && itemId != null ? itemId : null);
   const median = !right.isPrice ? pickMedian(prices.data?.medians) : null;
-  const estimate = !right.isPrice ? (median ?? duckValuationEstimate(listing.description)) : null;
+  const estimate = !right.isPrice
+    ? (median ??
+        duckValuationEstimate(listing.description) ??
+        (itemId != null ? estimateCatalogPrice(itemType, itemId, null, listing.title) : null))
+    : null;
   const coords =
     showLocation && listing.latitude != null && listing.longitude != null
       ? formatCoordinates(listing.latitude, listing.longitude)

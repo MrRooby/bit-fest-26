@@ -1,12 +1,12 @@
 /**
- * Górny pasek z projektu: Wróć i Strona główna po lewej, Powiadomienia i Ustawienia po prawej.
- * W szerokim układzie (`wide`) jak pasek kokpitu: nazwa BIMITY po lewej i nick po prawej.
+ * Górny pasek z projektu: Wróć i logo HardAware po lewej, Profil, Powiadomienia i Ustawienia po prawej.
  */
 import { useCanGoBack, usePathname, useRouter } from 'expo-router';
-import { ArrowLeft, Bell, House, Settings } from 'lucide-react-native';
+import { ArrowLeft, Bell, Settings, User } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandMark } from '@/desk/ui/Brand';
 import { useNewNotificationsCount } from '@/features/notifications/api';
 import { badgeLabel } from '@/features/notifications/logic';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -45,23 +45,18 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
       ]}
     >
       <View style={styles.side}>
-        {wide ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Bimity"
-            onPress={goHome}
-            style={({ pressed }) => [styles.brand, { borderRightColor: colors.line }, pressed && { opacity: 0.7 }]}
-          >
-            <AppText raw bold color={colors.accent} style={styles.brandText}>
-              BIMITY
-            </AppText>
-            <View style={[styles.cursor, { backgroundColor: colors.accent }]} />
-          </Pressable>
-        ) : null}
         {!isHome && !isRootTab && canGoBack ? (
           <IconButton icon={ArrowLeft} label="Wróć" onPress={() => router.back()} />
         ) : null}
-        {!isHome ? <IconButton icon={House} label="Strona główna" onPress={goHome} /> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="HardAware"
+          onPress={goHome}
+          hitSlop={6}
+          style={({ pressed }) => pressed && { opacity: 0.7 }}
+        >
+          <BrandMark height={wide ? 22 : 16} gap={wide ? 8 : 5} accentColor={colors.accent} textColor={colors.text} />
+        </Pressable>
       </View>
       <View style={styles.side}>
         {wide && settings.username ? (
@@ -69,6 +64,12 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
             {settings.username}
           </AppText>
         ) : null}
+        <IconButton
+          icon={User}
+          label="Profil"
+          selected={pathname === '/profile' || pathname === '/leaderboard'}
+          onPress={() => router.navigate('/profile')}
+        />
         <IconButton
           icon={Bell}
           label="Powiadomienia"
@@ -87,13 +88,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 32,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     paddingBottom: 12,
     borderBottomWidth: 1,
   },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 32 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, marginRight: 4, borderRightWidth: 1 },
-  brandText: { fontSize: 18, letterSpacing: 2.5 },
-  cursor: { width: 8, height: 14 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
   user: { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', marginRight: 6 },
 });

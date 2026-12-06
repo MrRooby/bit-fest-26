@@ -8,15 +8,27 @@ import { LOGO_PATHS, LOGO_VIEWBOX, WORDMARK_PATH, WORDMARK_VIEWBOX } from './bra
 
 export const APP_NAME = 'HardAware';
 
-export function BrandMark({ height = 30 }: { height?: number }) {
+export function BrandMark({
+  height = 30,
+  accentColor,
+  textColor,
+  gap = 10,
+}: {
+  height?: number;
+  accentColor?: string;
+  textColor?: string;
+  gap?: number;
+}) {
   const c = useDesk();
+  const accent = accentColor ?? c.accent;
+  const text = textColor ?? c.text;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap }}>
       <Svg width={height * 1.7} height={height} viewBox={LOGO_VIEWBOX}>
-        {LOGO_PATHS.map((d) => <Path key={d} d={d} fill={c.accent} />)}
+        {LOGO_PATHS.map((d) => <Path key={d} d={d} fill={accent} />)}
       </Svg>
       <Svg width={height * 6.7} height={height} viewBox={WORDMARK_VIEWBOX}>
-        <Path d={WORDMARK_PATH} fill={c.text} />
+        <Path d={WORDMARK_PATH} fill={text} />
       </Svg>
     </View>
   );

@@ -1,9 +1,9 @@
-/** Forum (tylko PC): lista wątków. Na telefonie: Społeczność. */
-import { Redirect } from 'expo-router';
-
+/** Forum: lista wątków (PC i telefon; na telefonie z przełącznikiem na Czat). */
 import { DeskForum } from '@/desk/screens/Forum';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
+import { PhoneForumScreen } from './community';
+
 export default function ForumRoute() {
-  return useWideLayout() ? <DeskForum /> : <Redirect href="/community" />;
+  return useWideLayout() ? <DeskForum /> : <PhoneForumScreen initialMode="forum" />;
 }

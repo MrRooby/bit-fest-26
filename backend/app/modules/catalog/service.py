@@ -4,6 +4,10 @@ Odczyt zawsze z `deleted_at IS NULL`. Usuwanie jest miękkie (ustawienie `delete
 paczki do pracy lokalnej (`sync`) widziały usunięcia. Każdy użytkownik może poprawiać każdy wpis.
 """
 
+from decimal import Decimal
+from statistics import median
+from typing import Literal
+
 from fastapi import HTTPException, status
 from sqlalchemy import Select, exists, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +19,7 @@ from app.core.models import (
     DeviceComponent,
     DeviceEan,
     DeviceTradeName,
+    Listing,
     PriceStat,
     User,
 )
@@ -49,6 +54,8 @@ from app.modules.catalog.schemas import (
 )
 
 _PERIOD_ORDER = {"week": 0, "month": 1, "all": 2}
+_STAT_PRIORITY = {"month": 0, "all": 1, "week": 2}
+_LISTING_TYPE_PRIORITY: tuple[Literal["sell", "give", "trade", "seek"], ...] = ("sell", "give", "trade", "seek")
 _DOC_FIELDS_COMPONENT = ("manufacturer_doc_url", "alldatasheet_url")
 _DOC_FIELDS_DEVICE = ("manufacturer_doc_url",)
 
@@ -79,6 +86,61 @@ async def _prices(db: AsyncSession, item_type: str, item_id: int) -> list[PriceO
     )
     stats = sorted(rows, key=lambda row: _PERIOD_ORDER.get(row.period, 99))
     return [PriceOut.model_validate(row) for row in stats]
+
+
+async def _attach_catalog_prices(
+    db: AsyncSession,
+    item_type: Literal["component", "device"],
+    items: list[ComponentOut] | list[DeviceOut],
+) -> None:
+    """Dołącza do pozycji katalogu medianę ceny (`price_stats` lub aktywne `sell`), flagę `give` i typ aktywnej oferty."""
+    if not items:
+        return
+    ids = [item.id for item in items]
+
+    stat_rows = await db.scalars(
+        select(PriceStat).where(
+            PriceStat.item_type == item_type,
+            PriceStat.item_id.in_(ids),
+            PriceStat.median_price.is_not(None),
+        )
+    )
+    best_stats: dict[int, tuple[int, Decimal]] = {}
+    for row in stat_rows:
+        if row.median_price is None:
+            continue
+        rank = _STAT_PRIORITY.get(row.period, 99)
+        prev = best_stats.get(row.item_id)
+        if prev is None or rank < prev[0]:
+            best_stats[row.item_id] = (rank, row.median_price)
+
+    fk_col = Listing.component_id if item_type == "component" else Listing.device_id
+    listing_rows = await db.execute(
+        select(fk_col, Listing.type, Listing.price).where(
+            fk_col.in_(ids),
+            Listing.is_active.is_(True),
+        )
+    )
+    active_types: dict[int, set[str]] = {}
+    free_ids: set[int] = set()
+    sell_prices: dict[int, list[Decimal]] = {}
+    for ref_id, ltype, price in listing_rows:
+        if ref_id is None:
+            continue
+        active_types.setdefault(ref_id, set()).add(ltype)
+        if ltype == "give":
+            free_ids.add(ref_id)
+        elif ltype == "sell" and price is not None and price > 0:
+            sell_prices.setdefault(ref_id, []).append(price)
+
+    for item in items:
+        if item.id in best_stats:
+            item.median_price = best_stats[item.id][1]
+        elif item.id in sell_prices:
+            item.median_price = Decimal(str(median(sell_prices[item.id]))).quantize(Decimal("0.01"))
+        item.has_free_listing = item.id in free_ids
+        types = active_types.get(item.id, set())
+        item.active_listing_type = next((t for t in _LISTING_TYPE_PRIORITY if t in types), None)
 
 
 def _doc_links(manufacturer_doc_url: str | None, alldatasheet_url: str | None = None) -> list[DocLink]:
@@ -143,7 +205,9 @@ async def list_components(
         query = query.where(await _group_condition(db, "component", Component.category, group))
     if min_rank is not None:
         query = query.where(Component.trust_points >= _min_trust_points(min_rank))
-    return await _page(db, query.order_by(Component.id), paging, ComponentOut)
+    page = await _page(db, query.order_by(Component.id), paging, ComponentOut)
+    await _attach_catalog_prices(db, "component", page.items)
+    return page
 
 
 async def component_categories(db: AsyncSession) -> list[str]:
@@ -199,12 +263,14 @@ async def component_detail(db: AsyncSession, component_id: int) -> ComponentDeta
         )
         for device, quantity in rows
     ]
-    return ComponentDetail(
+    detail = ComponentDetail(
         **ComponentOut.model_validate(component).model_dump(exclude={"trust_rank"}),
         docs=_doc_links(component.manufacturer_doc_url, component.alldatasheet_url),
         devices=devices,
         prices=await _prices(db, "component", component_id),
     )
+    await _attach_catalog_prices(db, "component", [detail])
+    return detail
 
 
 async def create_component(db: AsyncSession, user: User, data: ComponentCreate) -> ComponentDetail:
@@ -290,7 +356,9 @@ async def list_devices(
         query = query.where(Device.category == category.strip())
     if group and group.strip():
         query = query.where(await _group_condition(db, "device", Device.category, group))
-    return await _page(db, query.order_by(Device.id), paging, DeviceOut)
+    page = await _page(db, query.order_by(Device.id), paging, DeviceOut)
+    await _attach_catalog_prices(db, "device", page.items)
+    return page
 
 
 async def device_detail(db: AsyncSession, device_id: int) -> DeviceDetail:
@@ -327,7 +395,7 @@ async def device_detail(db: AsyncSession, device_id: int) -> DeviceDetail:
         )
         for component, quantity in rows
     ]
-    return DeviceDetail(
+    detail = DeviceDetail(
         **DeviceOut.model_validate(device).model_dump(exclude={"trust_rank"}),
         docs=_doc_links(device.manufacturer_doc_url),
         trade_names=[TradeNameOut.model_validate(row) for row in trade_names],
@@ -335,6 +403,8 @@ async def device_detail(db: AsyncSession, device_id: int) -> DeviceDetail:
         components=components,
         prices=await _prices(db, "device", device_id),
     )
+    await _attach_catalog_prices(db, "device", [detail])
+    return detail
 
 
 async def _commit_or_conflict(db: AsyncSession, detail: str) -> None:
