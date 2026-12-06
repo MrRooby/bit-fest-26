@@ -233,7 +233,7 @@ Bez nowej tabeli i bez push: liczone na bieżąco z `messages`, `price_stats`, `
 
 | Metoda | Endpoint | Opis |
 |---|---|---|
-| POST | `/images` | upload (`multipart`: plik, `item_type`, `item_id`) |
+| POST | `/images` | upload (`multipart`: plik, `item_type`, `item_id`); `item_type=user` to zdjęcie profilowe, tylko na własne konto |
 | GET | `/images/{id}` | plik zdjęcia (z nagłówkami cache) |
 | GET | `/images?item_type=&item_id=` | lista zdjęć rekordu z atrybucją (`author`, `license`, `source_url`) |
 | DELETE | `/images/{id}` | usunięcie własnego zdjęcia |

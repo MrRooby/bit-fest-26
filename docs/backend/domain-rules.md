@@ -108,6 +108,7 @@ Poziom: `points // LEVEL_STEP + 1` (od 1, kolejny co 100 punktów). Liczony w lo
 - Zapis zawsze jako JPEG. Jakość obniżana (85, 75, 65, 50, 35), aż plik zmieści się w `IMAGE_MAX_STORED_MB` (6 MB); jeśli się nie uda → 413.
 - Dane w kolumnie `images.data` (MEDIUMBLOB). `max_allowed_packet` MariaDB ustawiony w `docker-compose.yml` na 64M.
 - Użytkownik nie podaje autora ani licencji. `author`, `license`, `source_url` wypełniają tylko dane startowe (zdjęcia z Wikimedia Commons); aplikacja ma pokazywać atrybucję.
+- Zdjęcie profilowe: `item_type = user`, `item_id` = id użytkownika, wgrywa je tylko właściciel konta. Aktualne jest najnowsze; jego adres trafia jako `avatar_url` do `/api/users`, `/api/users/me`, `/api/users/{username}` i `/api/leaderboard`.
 - Usuwanie miękkie i tylko przez osobę, która wgrała zdjęcie. Plik o danym `id` się nie zmienia, stąd długi cache i `ETag`.
 
 ## Paczki do pracy lokalnej (`modules/sync`)

@@ -29,12 +29,13 @@ STORED_MIME_TYPE = "image/jpeg"
 _JPEG_QUALITIES = (85, 75, 65, 50, 35)
 _READ_CHUNK = 1024 * 1024
 
-_ITEM_MODELS = {"component": Component, "device": Device, "listing": Listing, "instruction": Instruction}
+_ITEM_MODELS = {"component": Component, "device": Device, "listing": Listing, "instruction": Instruction, "user": User}
 _ITEM_LABELS = {
     "component": "komponentu",
     "device": "urządzenia",
     "listing": "ogłoszenia",
     "instruction": "instrukcji",
+    "user": "użytkownika",
 }
 
 
@@ -84,6 +85,8 @@ async def upload_image(
     db: AsyncSession, user: User, item_type: ImageItemType, item_id: int, file: UploadFile
 ) -> ImageMeta:
     await _ensure_item_exists(db, item_type, item_id)
+    if item_type == "user" and item_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Zdjęcie profilowe można wgrać tylko na swoje konto.")
     raw = await _read_limited(file, get_settings().image_max_upload_mb * 1024 * 1024)
     try:
         data = await run_in_threadpool(_compress, raw)
@@ -105,6 +108,20 @@ async def upload_image(
     db.add(image)
     await db.commit()
     return await get_meta(db, image.id)
+
+
+async def avatar_urls(db: AsyncSession, user_ids: list[int]) -> dict[int, str]:
+    """Adres aktualnego zdjęcia profilowego (najnowszego `user`) dla każdego z podanych użytkowników."""
+    if not user_ids:
+        return {}
+    latest = (
+        select(Image.item_id, func.max(Image.id).label("image_id"))
+        .where(Image.item_type == "user", Image.item_id.in_(user_ids), Image.deleted_at.is_(None))
+        .group_by(Image.item_id)
+        .subquery()
+    )
+    rows = await db.execute(select(latest.c.item_id, Image.id, Image.updated_at).join(Image, Image.id == latest.c.image_id))
+    return {int(uid): image_url(iid, updated) for uid, iid, updated in rows}
 
 
 def image_url(image_id: int, updated_at: datetime) -> str:
