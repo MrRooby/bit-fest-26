@@ -12,8 +12,8 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
   const c = useDesk();
   const status = useAssistantStatus();
   const online = status.data?.enabled === true;
-  const statusColor = showHud?.statusTone === 'alert' ? c.alert : showHud?.statusTone === 'weld' ? '#78d2ff' : online ? c.good : c.alert;
-  const statusLabel = showHud?.statusText ?? (online ? 'online' : 'offline');
+  // Nagłówek „Naczelny Złomiarz” i etykieta statusu ZAWSZE stałe (zero zawijania i zero kurczenia sceny!)
+  const dotColor = showHud?.statusTone === 'alert' ? c.alert : showHud?.statusTone === 'weld' ? '#78d2ff' : online ? c.good : c.alert;
   const sayText = showHud?.say ?? 'Kwa! Zapytaj o części.';
   return (
     <Pressable
@@ -23,10 +23,10 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
       onPress={onPress}
       style={({ hovered }: { hovered?: boolean }) => [st.box, { borderTopColor: c.line, backgroundColor: open || hovered ? c.panel : c.bg }]}>
       <View testID="duck-window-hud" style={st.hud}>
-        <Txt bold caps size={16} color={c.accent}>Naczelny Złomiarz</Txt>
+        <Txt bold caps size={15} color={c.accent} numberOfLines={1} style={st.title}>Naczelny Złomiarz</Txt>
         <View style={st.live}>
-          <View style={[st.dot, { backgroundColor: statusColor }]} />
-          <Txt caps size={12} color={statusColor}>{statusLabel}</Txt>
+          <View style={[st.dot, { backgroundColor: dotColor }]} />
+          <Txt caps size={12} color={online ? c.good : c.alert} numberOfLines={1}>{online ? 'online' : 'offline'}</Txt>
         </View>
       </View>
       <View testID="duck-window-stage" style={st.stage} pointerEvents="none">
@@ -47,10 +47,32 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
 
 const st = StyleSheet.create({
   box: { width: '100%', aspectRatio: 1, borderTopWidth: 1, overflow: 'hidden' },
-  hud: { position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 },
-  live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hud: {
+    position: 'absolute',
+    top: 10,
+    left: 14,
+    right: 14,
+    height: 28,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 2,
+  },
+  title: { flexShrink: 1 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   overlayMsg: { textAlign: 'center', letterSpacing: 1.2, lineHeight: 20, paddingHorizontal: 14 },
-  say: { position: 'absolute', left: 14, right: 14, bottom: 12, paddingVertical: 7, paddingHorizontal: 10, borderWidth: 1, zIndex: 3 },
+  say: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 12,
+    height: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    zIndex: 3,
+  },
 });

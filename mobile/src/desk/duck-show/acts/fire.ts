@@ -340,7 +340,7 @@ export function createFireAct(): DuckAct {
       ensureOffCanvas();
       t += dt;
       if (t >= TOTAL) {
-        return { done: true, hud: { hideIdleDuck: false } };
+        return { done: true, hud: { hideIdleDuck: true } };
       }
 
       const vh = layout.vh;
@@ -470,12 +470,12 @@ export function createFireAct(): DuckAct {
       let callout = '';
       let alertActive = false;
       let sprite: ShowSpriteKey = 'agent_walk_0';
-      let say = 'Kwa! Coś się dymi na Markecie...';
+      let say = 'Kwa! Coś się dymi w Craftingu...';
 
       const agentWalks: ShowSpriteKey[] = ['agent_walk_0', 'agent_walk_1', 'agent_walk_2', 'agent_walk_3'];
 
       if (t < 2.6) {
-        say = 'Hmm, czuję swąd krzemu...';
+        say = 'Hmm, projekt w Craftingu się grzeje...';
       } else if (t < 3.6) {
         alertActive = true;
         say = 'ALARM TERMICZNY! Biorę gaśnicę!';
@@ -726,7 +726,7 @@ export function createFireAct(): DuckAct {
           say,
           statusText: fireStrength > 0.25 ? 'ALERT!' : 'online',
           statusTone: fireStrength > 0.25 ? 'alert' : 'normal',
-          boxOverlayText: alertActive ? '▲ AKCJA GAŚNICZA\nNA MARKECIE!' : undefined,
+          boxOverlayText: alertActive ? '▲ AKCJA GAŚNICZA\nW CRAFTINGU!' : undefined,
         },
       };
     },

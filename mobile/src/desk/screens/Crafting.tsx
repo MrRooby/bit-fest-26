@@ -40,8 +40,8 @@ function Feature({ ins, owned }: { ins: InstructionOut; owned: Map<number, numbe
   const c = useDesk();
   const { got, need } = craftProgress(ins.components, owned);
   return (
-    <View style={[st.feature, { borderColor: c.contentLine, backgroundColor: c.panel }]}>
-      <View style={[st.art, { borderRightColor: c.line, backgroundColor: c.bg }]}>
+    <View testID="duck-craft-row" style={[st.feature, { borderColor: c.contentLine, backgroundColor: c.panel }]}>
+      <View testID="duck-craft-photo" style={[st.art, { borderRightColor: c.line, backgroundColor: c.bg }]}>
         <Photo type="instruction" id={ins.id} icon="chip" iconSize={150} style={StyleSheet.absoluteFill} />
       </View>
       <View style={st.info}>

@@ -34,8 +34,24 @@ export type ActStepResult = {
   hud: DuckHudState;
 };
 
+export type ActId =
+  | 'basket'
+  | 'welding'
+  | 'fire'
+  | 'coffee'
+  | 'tablet'
+  | 'multimeter'
+  | 'magnifier'
+  | 'oscilloscope'
+  | 'magnet'
+  | 'fan'
+  | 'capacitor'
+  | 'radar'
+  | 'juggle'
+  | 'blueprint';
+
 export interface DuckAct {
-  readonly id: 'basket' | 'welding' | 'fire' | 'coffee';
+  readonly id: ActId;
   reset(layout: SceneLayout): void;
   step(dt: number, ctx: CanvasRenderingContext2D, layout: SceneLayout): ActStepResult;
 }

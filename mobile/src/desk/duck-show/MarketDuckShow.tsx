@@ -1,10 +1,10 @@
 /**
- * Sekwencyjny pokaz wszystkich 4 animacji kaczki na widoku PC Marketu (tylko www, bez ruszania mobilki!).
- * Kolejność na Markecie:
- *   1. Koszyk zakupowy (w okienku Naczelnego Złomiarza)
- *   2. Spawanie płytek PCB (w okienku Naczelnego Złomiarza)
- *   3. Pożar pierwszego ogłoszenia + Agent Kaczka z gaśnicą CO2
- *   4. Rozlana kawa FLIP 2D (1:1 NVIDIA 100× drobniejsza) + jedno zwarcie na zdjęciu dolnego ogłoszenia + ślizg na brzuchu
+ * Ciągły, sekwencyjny pokaz wszystkich 14 animacji kaczki wyłącznie w widoku PC (Platform.OS === 'web').
+ * - Zero „respienia się” i zero statycznych przerw: każdy akt płynnie wchodzi spoza kadru i schodzi poza kadr!
+ * - Nagłówek „Naczelny Złomiarz” jest zablokowany na sztywno — okienko nigdy nie skacze ani się nie kurczy.
+ * - Pożar + Agent Kaczka z gaśnicą CO2 działa na ekranie Crafting (/crafting).
+ * - Na Markecie (/market) startuje kaczka z tabletem/mini-apką -> koszyk -> rozlana kawa FLIP -> kolejne akty!
+ * - Na pozostałych zakładkach PC (Inventory, Katalog, Forum, Home) kaczka również cały czas żyje i kręci się po warsztacie.
  */
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,18 +12,150 @@ import { Platform } from 'react-native';
 
 import { createBasketAct } from './acts/basket';
 import { createCoffeeAct } from './acts/coffee';
+import { createMagnifierAct, createMultimeterAct, createOscilloscopeAct } from './acts/electronics';
 import { createFireAct } from './acts/fire';
+import { createCapacitorAct, createFanAct, createMagnetAct } from './acts/physicsProps';
+import { createBlueprintAct, createJuggleAct, createRadarAct } from './acts/playful';
+import { createTabletAct } from './acts/tablet';
 import { createWeldingAct } from './acts/welding';
 import { preloadDuckShowSprites } from './sprites';
-import type { BoxRect, DuckAct, DuckHudState, SceneLayout } from './types';
+import type { ActId, BoxRect, DuckAct, DuckHudState, SceneLayout } from './types';
 
-const IDLE_PAUSE_SEC = 1.8;
+const BETWEEN_ACTS_PAUSE_SEC = 0.35;
+
+export type DeskScreenKind = 'market' | 'crafting' | 'inventory' | 'catalog' | 'other';
+
+export function resolveDeskScreen(pathname: string): DeskScreenKind {
+  if (pathname === '/market' || pathname.startsWith('/market/')) return 'market';
+  if (pathname === '/crafting' || pathname.startsWith('/crafting/')) return 'crafting';
+  if (pathname === '/stock' || pathname.startsWith('/stock/') || pathname === '/scanner' || pathname.startsWith('/scanner/')) {
+    return 'inventory';
+  }
+  if (
+    pathname === '/catalog' ||
+    pathname.startsWith('/catalog/') ||
+    pathname.startsWith('/device/') ||
+    pathname.startsWith('/component/')
+  ) {
+    return 'catalog';
+  }
+  return 'other';
+}
+
+const PLAYLISTS: Record<DeskScreenKind, readonly ActId[]> = {
+  // Market: tablet z mini-apką -> koszyk -> kawa FLIP (na dolnym ogłoszeniu) -> reszta 10 nowych + spawanie (bez pożaru!)
+  market: [
+    'tablet',
+    'basket',
+    'coffee',
+    'magnifier',
+    'magnet',
+    'juggle',
+    'welding',
+    'multimeter',
+    'fan',
+    'oscilloscope',
+    'capacitor',
+    'radar',
+    'blueprint',
+  ],
+  // Crafting: pożar na karcie projektu + Agent Kaczka z gaśnicą na start, potem akty warsztatowe!
+  crafting: [
+    'fire',
+    'welding',
+    'blueprint',
+    'oscilloscope',
+    'multimeter',
+    'capacitor',
+    'magnifier',
+    'fan',
+    'magnet',
+    'tablet',
+    'juggle',
+    'radar',
+  ],
+  inventory: [
+    'magnet',
+    'multimeter',
+    'magnifier',
+    'capacitor',
+    'fan',
+    'tablet',
+    'welding',
+    'oscilloscope',
+    'juggle',
+    'blueprint',
+    'radar',
+    'basket',
+  ],
+  catalog: [
+    'magnifier',
+    'blueprint',
+    'tablet',
+    'oscilloscope',
+    'multimeter',
+    'radar',
+    'juggle',
+    'magnet',
+    'fan',
+    'capacitor',
+    'welding',
+    'basket',
+  ],
+  other: [
+    'tablet',
+    'juggle',
+    'radar',
+    'blueprint',
+    'basket',
+    'magnifier',
+    'magnet',
+    'fan',
+    'multimeter',
+    'oscilloscope',
+    'capacitor',
+    'welding',
+  ],
+};
+
+function createActById(id: ActId): DuckAct {
+  switch (id) {
+    case 'basket':
+      return createBasketAct();
+    case 'welding':
+      return createWeldingAct();
+    case 'fire':
+      return createFireAct();
+    case 'coffee':
+      return createCoffeeAct();
+    case 'tablet':
+      return createTabletAct();
+    case 'multimeter':
+      return createMultimeterAct();
+    case 'magnifier':
+      return createMagnifierAct();
+    case 'oscilloscope':
+      return createOscilloscopeAct();
+    case 'magnet':
+      return createMagnetAct();
+    case 'fan':
+      return createFanAct();
+    case 'capacitor':
+      return createCapacitorAct();
+    case 'radar':
+      return createRadarAct();
+    case 'juggle':
+      return createJuggleAct();
+    case 'blueprint':
+      return createBlueprintAct();
+  }
+}
 
 function toBoxRect(r: DOMRect): BoxRect {
   return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
 }
 
-function measureMarketLayout(): SceneLayout | null {
+function measureDeskLayout(screen: DeskScreenKind): SceneLayout | null {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -39,10 +171,9 @@ function measureMarketLayout(): SceneLayout | null {
   const mainPane = toBoxRect(mainEl.getBoundingClientRect());
   if (duckBox.width < 40) return null;
 
-  // Ścisłe wnętrze okienka między nagłówkiem „Naczelny Złomiarz” a dolnym paskiem wypowiedzi
-  // (proporcja ~320×226 = 1.416:1 — dokładnie jak 170×120 = 1.417:1 w naszych demach!)
-  const hudBottom = hudEl ? hudEl.getBoundingClientRect().bottom + 2 : duckBox.top + duckBox.height * 0.14;
-  const sayTop = sayEl ? sayEl.getBoundingClientRect().top - 2 : duckBox.bottom - duckBox.height * 0.16;
+  // Ścisłe, niezmienne wnętrze okienka między zablokowanym nagłówkiem a dolnym paskiem wypowiedzi!
+  const hudBottom = hudEl ? hudEl.getBoundingClientRect().bottom + 2 : duckBox.top + 40;
+  const sayTop = sayEl ? sayEl.getBoundingClientRect().top - 2 : duckBox.bottom - 50;
   const stageH = Math.max(80, sayTop - hudBottom);
   const duckStage: BoxRect = {
     left: duckBox.left,
@@ -53,7 +184,47 @@ function measureMarketLayout(): SceneLayout | null {
     bottom: hudBottom + stageH,
   };
 
-  // Znajdź widoczne wiersze ogłoszeń na Markecie (górne -> pożar, dolne -> rozlana kawa + zwarcie!)
+  if (screen === 'crafting') {
+    // Na Craftingu pożar zakotwicza się na głównej karcie projektu (duck-craft-row/photo) lub pierwszej karcie CraftCard!
+    const featRow = document.querySelector<HTMLElement>('[data-testid="duck-craft-row"]');
+    const featPhoto = document.querySelector<HTMLElement>('[data-testid="duck-craft-photo"]');
+    let topRow: BoxRect | null = null;
+    let topPhoto: BoxRect | null = null;
+
+    if (featRow) {
+      const r = featRow.getBoundingClientRect();
+      if (r.width > 120 && r.height > 80 && r.bottom > mainPane.top + 40 && r.top < vh - 20) {
+        topRow = toBoxRect(r);
+        if (featPhoto) {
+          const pr = featPhoto.getBoundingClientRect();
+          if (pr.width > 40 && pr.height > 40) topPhoto = toBoxRect(pr);
+        }
+      }
+    }
+    if (!topRow) {
+      const cardEls = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="duck-craft-card"]'));
+      for (const el of cardEls) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 120 && r.height > 80 && r.bottom > mainPane.top + 40 && r.top < vh - 20) {
+          topRow = toBoxRect(r);
+          // Jeśli brak zdjęcia projektu, podpal lewą część karty projektu
+          topPhoto = {
+            left: r.left + 8,
+            top: r.top + 8,
+            width: Math.min(240, r.width * 0.55),
+            height: r.height - 16,
+            right: r.left + 8 + Math.min(240, r.width * 0.55),
+            bottom: r.bottom - 8,
+          };
+          break;
+        }
+      }
+    }
+
+    return { vw, vh, duckBox, duckStage, mainPane, topRow, topPhoto, bottomRow: null, bottomPhoto: null };
+  }
+
+  // Market (i inne ekrany): widoczne ogłoszenia
   const rowEls = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="duck-listing-row"]'));
   const visibleRows: { el: HTMLElement; rect: BoxRect }[] = [];
   for (const el of rowEls) {
@@ -72,7 +243,6 @@ function measureMarketLayout(): SceneLayout | null {
   };
 
   const topEntry = visibleRows[0];
-  // Dolne ogłoszenie: ostatnie w całości lub w większości widoczne na ekranie
   const bottomEntry =
     [...visibleRows].reverse().find((r) => r.rect.bottom <= vh + 12) ?? visibleRows[visibleRows.length - 1];
 
@@ -89,11 +259,18 @@ function measureMarketLayout(): SceneLayout | null {
   };
 }
 
+const TRANSITION_HUD: DuckHudState = {
+  hideIdleDuck: true,
+  say: 'Kwa! Już wracam...',
+};
+
 export function MarketDuckShow({
   active,
+  screen,
   onHudChange,
 }: {
   active: boolean;
+  screen: DeskScreenKind;
   onHudChange: (hud: DuckHudState | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -109,17 +286,18 @@ export function MarketDuckShow({
     }
 
     preloadDuckShowSprites();
-    const acts: DuckAct[] = [createBasketAct(), createWeldingAct(), createFireAct(), createCoffeeAct()];
+    const playlist = PLAYLISTS[screen];
+    const acts: DuckAct[] = playlist.map(createActById);
     let actIdx = 0;
-    let inPause = true;
-    let pauseLeft = 1.0; // chwila spokoju po załadowaniu Marketu zanim ruszy pierwszy akt
+    let inTransition = true;
+    let pauseLeft = 0.2;
     let rafId = 0;
     let lastTs: number | null = null;
     let lastHudSig = '';
 
     const emitHud = (hud: DuckHudState | null) => {
       const sig = hud
-        ? `${hud.hideIdleDuck}|${hud.say ?? ''}|${hud.statusText ?? ''}|${hud.statusTone ?? ''}|${hud.boxOverlayText ?? ''}`
+        ? `${hud.hideIdleDuck}|${hud.say ?? ''}|${hud.statusTone ?? ''}|${hud.boxOverlayText ?? ''}`
         : 'null';
       if (sig === lastHudSig) return;
       lastHudSig = sig;
@@ -132,7 +310,7 @@ export function MarketDuckShow({
       lastTs = ts;
 
       const canvas = canvasRef.current;
-      const layout = measureMarketLayout();
+      const layout = measureDeskLayout(screen);
 
       if (canvas && layout) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -147,20 +325,21 @@ export function MarketDuckShow({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, layout.vw, layout.vh);
 
-          if (inPause) {
-            emitHud(null);
+          if (inTransition) {
+            // Ukryj statyczną kaczkę w krótkiej przerwie poza kadrem, żeby nigdy nie „respiła się” na środku!
+            emitHud(TRANSITION_HUD);
             pauseLeft -= dt;
             if (pauseLeft <= 0) {
-              inPause = false;
+              inTransition = false;
               acts[actIdx].reset(layout);
             }
           } else {
             const res = acts[actIdx].step(dt, ctx, layout);
             if (res.done) {
               actIdx = (actIdx + 1) % acts.length;
-              inPause = true;
-              pauseLeft = IDLE_PAUSE_SEC;
-              emitHud(null);
+              inTransition = true;
+              pauseLeft = BETWEEN_ACTS_PAUSE_SEC;
+              emitHud(TRANSITION_HUD);
             } else {
               emitHud(res.hud);
             }
@@ -179,7 +358,7 @@ export function MarketDuckShow({
       window.cancelAnimationFrame(rafId);
       hudCbRef.current(null);
     };
-  }, [active]);
+  }, [active, screen]);
 
   if (Platform.OS !== 'web' || typeof document === 'undefined' || !active) return null;
 

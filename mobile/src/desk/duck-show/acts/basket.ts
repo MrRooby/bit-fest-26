@@ -120,7 +120,7 @@ export function createBasketAct(): DuckAct {
     step(dt: number, ctx: CanvasRenderingContext2D, layout: SceneLayout): ActStepResult {
       t += dt;
       if (t >= TOTAL_DUR) {
-        return { done: true, hud: { hideIdleDuck: false } };
+        return { done: true, hud: { hideIdleDuck: true } };
       }
 
       const stage = layout.duckStage;

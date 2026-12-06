@@ -417,7 +417,7 @@ export function createWeldingAct(): DuckAct {
       ensureSmokeCanvas();
       t += dt;
       if (t >= TOTAL) {
-        return { done: true, hud: { hideIdleDuck: false } };
+        return { done: true, hud: { hideIdleDuck: true } };
       }
 
       const FLOOR_DUCK_Y = 58;

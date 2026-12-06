@@ -1104,14 +1104,15 @@ export function createCoffeeAct(): DuckAct {
 
       if (phase === 0) {
         pt += dt;
-        const p = easeInOut(clamp(pt / 1.35, 0, 1));
+        // Kaczka płynnie wchodzi zza lewej krawędzi i idzie w prawo po kawę (zero „respienia się” na środku!)
+        const p = easeInOut(clamp(pt / 1.9, 0, 1));
         boxDuckVisible = true;
-        boxDuckX = lerp(50, 128, p);
+        boxDuckX = lerp(-24, 128, p);
         const stp = pt * 10;
         boxDuckY = 58 - Math.abs(Math.sin(stp)) * 3;
         boxDuckRot = Math.sin(stp) * 3.5;
         boxDuckSprite = Math.floor(pt * 7) % 2 === 0 ? 'basket_stroll_0' : 'basket_stroll_2';
-        if (pt >= 1.5) {
+        if (pt >= 2.05) {
           phase = 1;
           pt = 0;
         }
@@ -1329,7 +1330,7 @@ export function createCoffeeAct(): DuckAct {
         say = 'Uff, posprzątane!';
         pt += dt;
         if (pt >= 0.85) {
-          return { done: true, hud: { hideIdleDuck: false } };
+          return { done: true, hud: { hideIdleDuck: true } };
         }
       }
 

@@ -13,7 +13,7 @@ import { useMe } from '@/features/profile/api';
 import { useInventory } from '@/features/stock/api';
 import { useSettings } from '@/settings/SettingsProvider';
 
-import { MarketDuckShow } from '../duck-show/MarketDuckShow';
+import { MarketDuckShow, resolveDeskScreen } from '../duck-show/MarketDuckShow';
 import type { DuckHudState } from '../duck-show/types';
 import { DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
@@ -101,7 +101,7 @@ export function DeskShell({ children }: { children: ReactNode }) {
   const [toolsY, setToolsY] = useState(0);
   const [duckOpen, setDuckOpen] = useState(false);
   const [showHud, setShowHud] = useState<DuckHudState | null>(null);
-  const onMarketScreen = pathname === '/market' || pathname === '/market/';
+  const deskScreen = resolveDeskScreen(pathname);
 
   return (
     <View style={[st.app, { backgroundColor: c.bg }]}>
@@ -136,7 +136,7 @@ export function DeskShell({ children }: { children: ReactNode }) {
         <DuckWindow open={duckOpen} onPress={() => setDuckOpen(!duckOpen)} showHud={showHud} />
       </View>
 
-      <MarketDuckShow active={onMarketScreen && !duckOpen} onHudChange={setShowHud} />
+      <MarketDuckShow active={!duckOpen} screen={deskScreen} onHudChange={setShowHud} />
       {pop === 'server' ? <ServerPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {pop === 'notes' ? <NotificationsPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {duckOpen ? <DuckDrawer onClose={() => setDuckOpen(false)} /> : null}
