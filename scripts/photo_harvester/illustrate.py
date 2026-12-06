@@ -207,7 +207,7 @@ def _caption(canvas, text: str) -> None:
 
 # --- obudowy -------------------------------------------------------------------------
 
-def draw_to92(pn: str) -> Image.Image:
+def draw_to92(pn: str, label: str = "TO-92") -> Image.Image:
     c = _background()
     cx, top, bw, bh = W / 2, 62, 160, 172
     box = (cx - bw / 2, top, cx + bw / 2, top + bh)
@@ -226,7 +226,7 @@ def draw_to92(pn: str) -> Image.Image:
     _outline(c, m)
     _dimple(c, cx, top + 38, 11)
     _text_center(c, _split_marking(pn, 6), (cx - bw / 2 + 16, top + 62, cx + bw / 2 - 16, top + bh - 14))
-    _caption(c, "TO-92")
+    _caption(c, label)
     return c
 
 

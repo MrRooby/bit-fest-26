@@ -34,6 +34,7 @@ def parse_args(argv=None):
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--offset", type=int, default=0)
     p.add_argument("--min-score", type=int, default=65)
+    p.add_argument("--workers", type=int, default=1, help="równoległe wątki przetwarzania (limit żądań na host nadal obowiązuje)")
     p.add_argument("--rate", type=float, default=2.0, help="max żądań/s na host")
     p.add_argument("--cache", default=".cache/photo_harvester.sqlite")
     p.add_argument("--retry-errors", action="store_true")
@@ -62,25 +63,35 @@ def main(argv=None) -> int:
     h = Harvester(store, http, a.min_score, a.dry_run, not a.no_openverse,
                   tuple(x.strip() for x in a.sources.split(",") if x.strip()),
                   tuple(x.strip() for x in a.wiki_langs.split(",") if x.strip()))
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import threading
+    plock = threading.Lock()
+
+    def handle(it):
+        st = store.item_status(it.item_type, it.item_id)
+        skip = st in ("found", "rejected") or (st == "not_found" and not a.retry_not_found) or (st == "error" and not a.retry_errors)
+        base = {"item_type": it.item_type, "item_id": it.item_id, "label": it.label}
+        if skip and not a.dry_run:
+            return {**base, "status": f"cached:{st}"}
+        if has_image(http, a.api_url, it):
+            return {**base, "status": "skipped:has_image"}
+        return h.process(it)
+
+    todo = items if a.limit is None else items[:a.limit]
     try:
-        for it in items:
-            if a.limit is not None and processed >= a.limit:
-                break
-            st = store.item_status(it.item_type, it.item_id)
-            skip = st == "found" or (st == "not_found" and not a.retry_not_found) or (st == "error" and not a.retry_errors)
-            if skip and not a.dry_run:
-                report.append({"item_type": it.item_type, "item_id": it.item_id, "label": it.label,
-                               "status": f"cached:{st}"}); continue
-            if has_image(http, a.api_url, it):
-                report.append({"item_type": it.item_type, "item_id": it.item_id, "label": it.label,
-                               "status": "skipped:has_image"}); continue
-            processed += 1
-            r = h.process(it)
-            report.append(r)
-            best = r.get("best") or {}
-            print(f"[{processed}] {it.label}: {r['status']} {best.get('score', '')} {best.get('title', '')}", flush=True)
+        with ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
+            futs = [ex.submit(handle, it) for it in todo]
+            for fut in as_completed(futs):
+                r = fut.result()
+                with plock:
+                    report.append(r)
+                    if not r["status"].startswith(("cached", "skipped")):
+                        processed += 1
+                        best = r.get("best") or {}
+                        print(f"[{processed}] {r['label']}: {r['status']} {best.get('score', '')} {best.get('title', '')}", flush=True)
     except KeyboardInterrupt:
         print("\nPrzerwano — stan zapisany, uruchom ponownie by kontynuować.", file=sys.stderr)
+        os._exit(130)
 
     if a.out_sql and not a.dry_run:
         rows = store.found()

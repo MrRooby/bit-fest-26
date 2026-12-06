@@ -14,3 +14,4 @@ backend/data/
 
 .cache/
 db/component_illustrations/
+db/component_illustrations_rest/

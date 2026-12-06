@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import sys
 import threading
 import time
 from email.utils import parsedate_to_datetime
@@ -59,6 +60,7 @@ class HttpClient:
         self._client = client or httpx.Client(headers={"User-Agent": user_agent(contact)}, timeout=timeout,
                                               follow_redirects=True)
         self._limiters: dict[str, RateLimiter] = {}
+        self._pause_until: dict[str, float] = {}  # wspólna przerwa hosta po 429/503 (dla wszystkich wątków)
         self.rate, self.max_retries, self.base_backoff, self._sleep = rate, max_retries, base_backoff, sleep
 
     def _limiter(self, url: str) -> RateLimiter:
@@ -67,6 +69,10 @@ class HttpClient:
 
     def get(self, url: str, params: dict | None = None, headers: dict | None = None) -> httpx.Response:
         for attempt in range(self.max_retries + 1):
+            host = urlparse(url).netloc
+            lag = self._pause_until.get(host, 0.0) - time.monotonic()
+            if lag > 0:
+                self._sleep(lag)
             self._limiter(url).wait()
             try:
                 r = self._client.get(url, params=params, headers=headers)
@@ -79,7 +85,12 @@ class HttpClient:
                 if attempt == self.max_retries:
                     raise HttpError(f"HTTP {r.status_code} po {attempt} próbach: {url}")
                 wait = parse_retry_after(r.headers.get("Retry-After"))
-                self._sleep(wait if wait is not None else self._backoff(attempt))
+                wait = wait if wait is not None else self._backoff(attempt)
+                # kolejne próby dostają dodatkowy odstęp rosnący z numerem próby (łagodzi serię 429)
+                wait += attempt * 5
+                self._pause_until[host] = max(self._pause_until.get(host, 0.0), time.monotonic() + wait)
+                print(f"[http] {r.status_code} {host}: czekam {wait:.0f}s (próba {attempt + 1})", file=sys.stderr, flush=True)
+                self._sleep(wait)
                 continue
             if r.status_code >= 500:
                 if attempt == self.max_retries:
