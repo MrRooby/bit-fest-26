@@ -98,7 +98,7 @@ export function ScannerView() {
               <AppText variant="meta" style={styles.footerNote}>
                 {phase.demo
                   ? 'Dane zapisane w aplikacji, bez analizy AI.'
-                  : 'Kaczka analizuje zdjęcie. To może potrwać do minuty.'}
+                  : 'Naczelny Złomiarz analizuje zdjęcie. To może potrwać do minuty.'}
               </AppText>
             </View>
             <Button label="Anuluj" variant="secondary" onPress={newScan} />
@@ -115,7 +115,7 @@ export function ScannerView() {
 
   return (
     <Screen>
-      <Heading title="Zrób zdjęcie" description="Kaczka rozpozna części i wyceni je z bazy." />
+      <Heading title="Zrób zdjęcie" description="Naczelny Złomiarz rozpozna części i wyceni je z bazy." />
 
       {settings.offline ? (
         <>

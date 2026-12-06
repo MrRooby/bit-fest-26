@@ -146,7 +146,7 @@ export function DeskPanel({ width }: { width: number }) {
             <Kpi label="Mój zapas" value={offline ? '—' : kpiText(inventory.data?.total)} />
           </View>
           <View style={styles.actions}>
-            <Action label="AI Kaczka (czat)" icon={MessageCircle} href="/duck-chat" highlight />
+            <Action label="Naczelny Złomiarz (czat)" icon={MessageCircle} href="/duck-chat" highlight />
             <Action label="Skaner zdjęć + wycena" icon={Camera} href="/scanner" />
             <Action label="Dodaj ogłoszenie" icon={Plus} href="/listing/edit" />
           </View>

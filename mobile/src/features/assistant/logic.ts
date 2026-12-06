@@ -4,7 +4,7 @@
  */
 import type { AssistantSource, ChatMessage, HistoryTurn } from './types';
 
-export const WELCOME_TEXT = 'Kwa! Jestem AI Kaczką. Pogadajmy o odzysku elektroniki — co dziś naprawiasz?';
+export const WELCOME_TEXT = 'Kwa! Jestem Naczelny Złomiarz. Pogadajmy o odzysku elektroniki — co dziś naprawiasz?';
 
 /** Limit z kontraktu, gdy `/status` jeszcze nie odpowiedział. */
 export const DEFAULT_MAX_QUESTION_CHARS = 1000;
@@ -108,7 +108,7 @@ export function classifyAskError(input: AskFailureInput): AskFailure {
   if (status === null) {
     return {
       ...base,
-      text: input.timedOut ? 'Kaczka nie odpowiedziała na czas. Spróbuj ponownie.' : 'Brak połączenia z serwerem.',
+      text: input.timedOut ? 'Naczelny Złomiarz nie odpowiedział na czas. Spróbuj ponownie.' : 'Brak połączenia z serwerem.',
       raw: false,
       retry: true,
     };
@@ -120,7 +120,7 @@ export function classifyAskError(input: AskFailureInput): AskFailure {
     const wait = retryAfterSec ?? (status === 503 ? BUSY_FALLBACK_SEC : null);
     return {
       ...base,
-      ...server(status === 429 ? 'Za dużo pytań naraz. Spróbuj za chwilę.' : 'Kaczka jest teraz zajęta. Spróbuj za chwilę.'),
+      ...server(status === 429 ? 'Za dużo pytań naraz. Spróbuj za chwilę.' : 'Naczelny Złomiarz jest teraz zajęty. Spróbuj za chwilę.'),
       retry: true,
       retryAfterSec: wait,
     };

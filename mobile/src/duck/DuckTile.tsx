@@ -32,7 +32,7 @@ export function DuckTile({ onPress }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('AI Kaczka')}
+      accessibilityLabel={t('Naczelny Złomiarz')}
       onPress={onPress}
       style={({ pressed }) => [styles.pressable, pressed && { opacity: 0.9 }]}
     >
@@ -46,7 +46,7 @@ export function DuckTile({ onPress }: Props) {
           <DuckSprite frames={TILE_FRAMES} frame={frame} size={150} />
         </Animated.View>
         <AppText bold color={colors.accent} style={styles.title}>
-          AI Kaczka
+          Naczelny Złomiarz
         </AppText>
         <AppText color={colors.muted} style={styles.subtitle}>
           KWA! POROZMAWIAJMY O ELEKTRONICE

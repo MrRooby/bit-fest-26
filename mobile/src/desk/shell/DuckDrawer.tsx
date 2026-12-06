@@ -46,7 +46,7 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
       <View style={[st.top, { borderBottomColor: c.line }]}>
         <DuckChatter mode={ask.isPending ? 'thinking' : 'idle'} size={54} />
         <View style={{ flex: 1 }}>
-          <Txt bold caps size={15} color={c.accent}>Kaczka AI</Txt>
+          <Txt bold caps size={15} color={c.accent}>Naczelny Złomiarz</Txt>
           <Txt size={13} color={c.muted}>{enabled ? 'asystent warsztatu' : 'asystent wyłączony na tym serwerze'}</Txt>
         </View>
         <IconBtn icon="close" label="Zamknij" size={42} onPress={onClose} />
@@ -56,11 +56,11 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
           <View
             key={m.id}
             style={[st.msg, m.role === 'user' ? { alignSelf: 'flex-end', borderColor: c.contentLine, backgroundColor: c.contentSoft } : { borderColor: c.line, backgroundColor: c.panel }]}>
-            <Txt caps size={12} color={m.role === 'user' ? c.content : c.accent}>{m.role === 'user' ? 'Ty' : 'AI Kaczka'}</Txt>
+            <Txt caps size={12} color={m.role === 'user' ? c.content : c.accent}>{m.role === 'user' ? 'Ty' : 'Naczelny Złomiarz'}</Txt>
             <Txt size={15} color={m.error ? c.alert : c.text}>{m.text}</Txt>
           </View>
         ))}
-        {ask.isPending ? <Txt size={14} color={c.muted}>Kaczka myśli…</Txt> : null}
+        {ask.isPending ? <Txt size={14} color={c.muted}>Naczelny Złomiarz myśli…</Txt> : null}
       </ScrollView>
       <View style={[st.form, { borderTopColor: c.line }]}>
         <Input
@@ -68,7 +68,7 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
           onChangeText={setText}
           onSubmitEditing={send}
           editable={enabled}
-          placeholder="zapytaj kaczkę…"
+          placeholder="zapytaj Naczelnego Złomiarza…"
           style={{ flex: 1, borderWidth: 0 }}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="Wyślij" onPress={send} style={[st.send, { backgroundColor: c.accent }]}>

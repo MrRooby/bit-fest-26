@@ -48,7 +48,7 @@ function ChatHeader({ mode, status, onReset }: { mode: ChatterMode; status: stri
             Asystent / warsztat
           </AppText>
           <AppText bold style={styles.title}>
-            AI Kaczka
+            Naczelny Złomiarz
           </AppText>
           <AppText variant="meta" accessibilityLiveRegion="polite" style={styles.status}>
             {status}
@@ -188,14 +188,14 @@ export function DuckChatView() {
         <ChatHeader mode="idle" status="Tryb offline" onReset={reset} />
         <OfflineNotice />
         <Card notice>
-          <AppText variant="p">Rozmowa z AI Kaczką wymaga połączenia z serwerem obsługującym AI.</AppText>
+          <AppText variant="p">Rozmowa z Naczelnym Złomiarzem wymaga połączenia z serwerem obsługującym AI.</AppText>
         </Card>
       </Screen>
     );
   }
 
   const statusText = sending
-    ? 'Kaczka myśli…'
+    ? 'Naczelny Złomiarz myśli…'
     : status.isPending
       ? 'Sprawdzam połączenie…'
       : enabled
@@ -217,7 +217,7 @@ export function DuckChatView() {
       <Card notice>
         <AppText bold>AI KACZKA ŚPI</AppText>
         <AppText variant="p">
-          Rozmowa z AI Kaczką wymaga połączenia z serwerem obsługującym AI. Ten serwer ma wyłączony moduł asystenta.
+          Rozmowa z Naczelnym Złomiarzem wymaga połączenia z serwerem obsługującym AI. Ten serwer ma wyłączony moduł asystenta.
         </AppText>
         <Button label="Sprawdź ponownie" variant="secondary" loading={status.isFetching} onPress={() => void status.refetch()} />
       </Card>
@@ -237,7 +237,7 @@ export function DuckChatView() {
           ListHeaderComponent={
             sending ? (
               <AppText variant="meta" style={styles.thinking}>
-                Kaczka przeszukuje bazę…
+                Naczelny Złomiarz przeszukuje bazę…
               </AppText>
             ) : undefined
           }

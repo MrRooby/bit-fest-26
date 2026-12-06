@@ -121,7 +121,7 @@ export function ScanSummary({ result, onNewScan }: Props) {
 
         {empty ? (
           <AppText variant="p">
-            Kaczka nie rozpoznała części na tym zdjęciu. Zrób zdjęcie z bliska, w dobrym świetle.
+            Naczelny Złomiarz nie rozpoznał części na tym zdjęciu. Zrób zdjęcie z bliska, w dobrym świetle.
           </AppText>
         ) : (
           <>

@@ -87,6 +87,6 @@ export const SZL_WORDS: Record<string, string> = {
   "Brak": "Niy ma",
   "Wróć": "Nazŏd",
   "Strona główna": "Głōwnŏ strōna",
-  "AI Kaczka": "AI Kaczka",
+  "Naczelny Złomiarz": "Naczelny Złomiarz",
   "Kwa!": "Kwa!",
 };

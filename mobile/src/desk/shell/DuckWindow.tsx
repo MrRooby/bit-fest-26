@@ -14,11 +14,11 @@ export function DuckWindow({ open, onPress }: { open: boolean; onPress: () => vo
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Kaczka AI"
+      accessibilityLabel="Naczelny Złomiarz"
       onPress={onPress}
       style={({ hovered }: { hovered?: boolean }) => [st.box, { borderTopColor: c.line, backgroundColor: open || hovered ? c.panel : c.bg }]}>
       <View style={st.hud}>
-        <Txt bold caps size={16} color={c.accent}>Kaczka AI</Txt>
+        <Txt bold caps size={16} color={c.accent}>Naczelny Złomiarz</Txt>
         <View style={st.live}>
           <View style={[st.dot, { backgroundColor: online ? c.good : c.alert }]} />
           <Txt caps size={12} color={online ? c.good : c.alert}>{online ? 'online' : 'offline'}</Txt>
