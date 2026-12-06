@@ -1,5 +1,5 @@
 /** Społeczność z projektu: Czat (rozmowy przy ogłoszeniach z backendu) i Forum. */
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { MessageSquarePlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -22,10 +22,11 @@ import { Chips } from '@/ui/Chip';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'chat' | 'forum';
 
-export default function CommunityScreen() {
+function PhoneCommunityScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>('chat');
@@ -121,3 +122,7 @@ export default function CommunityScreen() {
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
 });
+
+export default function CommunityScreen() {
+  return useWideLayout() ? <Redirect href="/forum" /> : <PhoneCommunityScreen />;
+}

@@ -4,7 +4,7 @@
  * czas obejrzenia, więc znaczek na dzwonku znika; karty nowe od poprzedniego obejrzenia są wyróżnione.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { LoadState } from '@/features/community/LoadState';
@@ -24,10 +24,11 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const EMPTY: AppNotification[] = [];
 
-export default function NotificationsScreen() {
+function PhoneNotificationsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const focused = useIsFocused();
@@ -92,4 +93,8 @@ export default function NotificationsScreen() {
       )}
     </Screen>
   );
+}
+
+export default function NotificationsScreen() {
+  return useWideLayout() ? <Redirect href="/" /> : <PhoneNotificationsScreen />;
 }
