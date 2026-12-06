@@ -107,3 +107,26 @@ async def test_buildable_uses_own_private_items(api_client) -> None:
     echo = items["Echo (delay) na PT2399"]
     assert (echo["owned_count"], echo["required_count"]) == (2, 3)
     assert items["Wzmacniacz słuchawkowy CMoy"]["percent"] == 100
+
+
+async def test_my_inventory_filters_kind_group_category_q(api_client) -> None:
+    devs = await api_client.get("/api/inventory", headers={"X-User": "salaan"}, params={"kind": "device"})
+    assert devs.status_code == 200
+    assert devs.json()["total"] == 1
+    assert all(i["device"] is not None for i in devs.json()["items"])
+
+    comps = await api_client.get("/api/inventory", headers={"X-User": "salaan"}, params={"kind": "component"})
+    assert comps.status_code == 200
+    assert comps.json()["total"] == 3
+    assert all(i["component"] is not None for i in comps.json()["items"])
+
+    searched = await api_client.get("/api/inventory", headers={"X-User": "salaan"}, params={"q": "PT2399"})
+    assert searched.status_code == 200
+    assert searched.json()["total"] == 1
+    assert searched.json()["items"][0]["component"]["part_number"] == "PT2399"
+
+    grouped = await api_client.get(
+        "/api/inventory", headers={"X-User": "salaan"}, params={"kind": "device", "group": "Audio i muzyka"}
+    )
+    assert grouped.status_code == 200
+    assert grouped.json()["total"] == 1

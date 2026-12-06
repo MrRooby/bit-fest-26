@@ -115,7 +115,9 @@ class Harvester:
         return {**base, "status": "not_found", "top_candidates": top, "rejected": rejected}
 
     def _duplicate(self, item: Item, sha: str, dh: int) -> str | None:
-        for r in self.store.db.execute("SELECT item_type,item_id,sha256,dhash,label FROM items WHERE status='found'"):
+        with self.store.lock:
+            rows = self.store.db.execute("SELECT item_type,item_id,sha256,dhash,label FROM items WHERE status='found'").fetchall()
+        for r in rows:
             if (r[0], r[1]) == (item.item_type, item.item_id):
                 continue
             if r[2] == sha or (r[3] and hamming(int(r[3]), dh) <= DUP_HAMMING):

@@ -5,11 +5,12 @@
  */
 import { useRouter, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 
 import { TRUST_RANK_LABELS, type TrustRank } from '@/ui/trust';
 
-import { DESK_FONT, ICON_FONT, useDesk } from '../theme/useDesk';
+import { BRAND_FONT, DESK_FONT, ICON_FONT, useDesk } from '../theme/useDesk';
+import { useAvatarUri } from './avatars';
 import { glyph, type IconName } from './icons';
 
 type TxtProps = {
@@ -187,7 +188,7 @@ export function SectionTitle({ title, right, style }: { title: string; right?: R
   const c = useDesk();
   return (
     <View style={[s.section, style]}>
-      <Txt bold caps size={16} color={c.content}>{title}</Txt>
+      <Txt size={21} color={c.content} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 2 }}>{title}</Txt>
       <View style={[s.sectionLine, { backgroundColor: c.line }]} />
       {right}
     </View>
@@ -234,9 +235,14 @@ export function Stats({ items }: { items: { value: ReactNode; label: string }[] 
 
 export function Avatar({ name, size = 46 }: { name: string; size?: number }) {
   const c = useDesk();
+  const uri = useAvatarUri(name);
   return (
     <View style={[s.ava, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.content }]}>
-      <Txt bold size={Math.round(size * 0.42)} color={c.bg}>{name.slice(0, 1).toUpperCase()}</Txt>
+      {uri ? (
+        <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+      ) : (
+        <Txt bold size={Math.round(size * 0.42)} color={c.bg}>{name.slice(0, 1).toUpperCase()}</Txt>
+      )}
     </View>
   );
 }
@@ -328,7 +334,7 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
   const c = useDesk();
   return (
     <View style={s.pageHead}>
-      <Txt bold caps size={34} color={c.content} style={{ letterSpacing: 3 }}>{title}</Txt>
+      <Txt size={40} color={c.content} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 3 }}>{title}</Txt>
       {children}
     </View>
   );
@@ -351,7 +357,7 @@ export const s = StyleSheet.create({
   crumbItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stats: { flexDirection: 'row', gap: 1, borderWidth: 1, marginBottom: 24 },
   stat: { flex: 1, paddingVertical: 16, paddingHorizontal: 20, borderTopWidth: 2 },
-  ava: { alignItems: 'center', justifyContent: 'center' },
+  ava: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   user: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12 },
   input: { borderWidth: 1, paddingVertical: 12, paddingHorizontal: 14, fontSize: 16, outlineStyle: 'none' } as unknown as TextStyle,
   stepper: { flexDirection: 'row', borderWidth: 1, alignSelf: 'flex-start' },

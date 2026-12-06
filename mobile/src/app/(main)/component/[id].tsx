@@ -67,7 +67,7 @@ function PhoneComponentScreen() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: stockKeys.all });
-      toast.show('Dodano do zapasu.');
+      toast.show('Dodano do asortymentu.');
     },
     onError: (error) => toast.show(describeError(error), { tone: 'error', raw: true }),
   });
@@ -170,12 +170,24 @@ function PhoneComponentScreen() {
           </Section>
 
           <Section title="Wycena / rynek">
-            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} name={c.name} />}
+            {settings.offline ? (
+              <ServerOnlyNote />
+            ) : (
+              <PricesCard
+                type="component"
+                id={c.id}
+                name={c.name}
+                category={c.category}
+                medianPrice={c.median_price}
+                hasFreeListing={c.has_free_listing}
+                activeListingType={c.active_listing_type}
+              />
+            )}
           </Section>
 
           <CatalogActions>
             <Button
-              label="Dodaj do zapasu"
+              label="Dodaj do asortymentu"
               icon={PackagePlus}
               variant="primary"
               onPress={() => addStock.mutate(c.id)}

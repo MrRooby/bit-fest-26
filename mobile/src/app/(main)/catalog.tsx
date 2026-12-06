@@ -23,13 +23,13 @@ import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
 
 import {
-  useComponentCategories,
+  useCatalogCategories,
   useComponentList,
   useDeviceList,
   useInstructionList,
 } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
-import { Dropdown } from '@/features/catalog/components/Dropdown';
+import { CategoryPicker } from '@/features/catalog/components/CategoryPicker';
 import { ErrorCard, Loading, LoadMore } from '@/features/catalog/components/StateViews';
 import {
   componentsCountLabel,
@@ -44,8 +44,8 @@ import { DeskCatalog } from '@/desk/screens/Catalog';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
 const TYPE_OPTIONS: readonly { value: CatalogType; label: string }[] = [
-  { value: 'component', label: 'Komponenty' },
   { value: 'device', label: 'Urządzenia' },
+  { value: 'component', label: 'Komponenty' },
   { value: 'instruction', label: 'Instrukcje' },
 ];
 
@@ -72,8 +72,9 @@ function PhoneCatalogScreen() {
   const { colors } = useAppTheme();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ q?: string; type?: string }>();
-  const [type, setType] = useState<CatalogType>(isCatalogType(params.type) ? params.type : 'component');
+  const [type, setType] = useState<CatalogType>(isCatalogType(params.type) ? params.type : 'device');
   const [search, setSearch] = useState(params.q ?? '');
+  const [group, setGroup] = useState(ALL);
   const [category, setCategory] = useState(ALL);
 
   // Nowe parametry z Home (lub po usunięciu instrukcji) nadpisują stan ekranu.
@@ -81,24 +82,30 @@ function PhoneCatalogScreen() {
   if (seenParams.q !== params.q || seenParams.type !== params.type) {
     setSeenParams({ q: params.q, type: params.type });
     if (seenParams.q !== params.q) setSearch(params.q ?? '');
-    if (isCatalogType(params.type)) setType(params.type);
+    if (isCatalogType(params.type)) {
+      setType(params.type);
+      setGroup(ALL);
+      setCategory(ALL);
+    }
   }
 
   const q = useDebounced(search.trim());
-  const components = useComponentList({ q, category, trust: '' }, type === 'component');
-  const categories = useComponentCategories(type === 'component');
-  const devices = useDeviceList(q, type === 'device');
+  const components = useComponentList({ q, group, category, trust: '' }, type === 'component');
+  const devices = useDeviceList({ q, group, category, trust: '' }, type === 'device');
   const instructions = useInstructionList(q, type === 'instruction');
+  const categoriesQuery = useCatalogCategories(!settings.offline || type !== 'instruction');
   const list = type === 'component' ? components : type === 'device' ? devices : instructions;
   const packageName = type === 'instruction' ? 'instructions' : 'catalog';
   const ready = usePackageReady(packageName);
   const missingPackage = settings.offline && ready !== true;
   const total = list.data?.pages[0]?.total;
 
-  const categoryOptions = [
-    { value: ALL, label: 'Wszystkie' },
-    ...(categories.data ?? []).map((c) => ({ value: c, label: c, raw: true })),
-  ];
+  const categoryGroups =
+    type === 'device'
+      ? (categoriesQuery.data?.devices ?? [])
+      : type === 'component'
+        ? (categoriesQuery.data?.components ?? [])
+        : [];
 
   const items = useMemo<CatalogListItem[]>(() => {
     if (missingPackage || list.isPending || list.isError) return [];
@@ -119,10 +126,7 @@ function PhoneCatalogScreen() {
 
   const header = (
     <View>
-      <Heading
-        title="Katalog"
-        description={type === 'instruction' ? 'Instrukcje napraw i odzysku elektroniki.' : undefined}
-      />
+      <Heading title="Katalog" />
       <Field
         label={type === 'instruction' ? 'Szukaj instrukcji' : 'Szukaj w katalogu'}
         value={search}
@@ -133,16 +137,26 @@ function PhoneCatalogScreen() {
         autoCapitalize="none"
         accessibilityLabel={t('Szukaj w katalogu')}
       />
-      <Chips options={TYPE_OPTIONS} value={type} onChange={setType} />
+      <Chips
+        options={TYPE_OPTIONS}
+        value={type}
+        onChange={(next) => {
+          setType(next);
+          setGroup(ALL);
+          setCategory(ALL);
+        }}
+      />
       {!missingPackage ? (
         <>
-          {type === 'component' ? (
-            <Dropdown
-              label="Kategoria"
-              value={category}
-              options={categoryOptions}
-              onChange={setCategory}
-              placeholder={categories.isPending ? 'Wczytywanie…' : undefined}
+          {type !== 'instruction' ? (
+            <CategoryPicker
+              groups={categoryGroups}
+              group={group}
+              category={category}
+              onChange={(next) => {
+                setGroup(next.group);
+                setCategory(next.category);
+              }}
             />
           ) : null}
           <Button
@@ -180,6 +194,10 @@ function PhoneCatalogScreen() {
                 meta={c.category}
                 extra={[c.part_number, c.manufacturer].filter(Boolean).join(' · ')}
                 rank={c.trust_rank}
+                category={c.category}
+                medianPrice={c.median_price}
+                hasFreeListing={c.has_free_listing}
+                activeListingType={c.active_listing_type}
               />
             );
           }
@@ -193,6 +211,10 @@ function PhoneCatalogScreen() {
                 meta={d.category}
                 extra={`${d.model} · ${d.manufacturer}`}
                 rank={d.trust_rank}
+                category={d.category}
+                medianPrice={d.median_price}
+                hasFreeListing={d.has_free_listing}
+                activeListingType={d.active_listing_type}
               />
             );
           }

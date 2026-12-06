@@ -12,6 +12,7 @@ from app.core.pagination import Page, Paging
 from app.core.trust import TrustRank
 from app.modules.catalog import service
 from app.modules.catalog.schemas import (
+    CatalogCategoriesOut,
     ComponentCreate,
     ComponentDetail,
     ComponentOut,
@@ -28,6 +29,12 @@ from app.modules.catalog.schemas import (
 router = APIRouter(prefix="/api", tags=["catalog"])
 
 
+@router.get("/catalog/categories", response_model=CatalogCategoriesOut)
+async def catalog_categories(db: DbSession) -> CatalogCategoriesOut:
+    """Dwupoziomowe grupy kategorii dla urządzeń i komponentów."""
+    return await service.catalog_categories(db)
+
+
 # --- komponenty ---
 
 
@@ -37,10 +44,11 @@ async def list_components(
     paging: Paging,
     q: Annotated[str | None, Query(description="Szukaj w oznaczeniu (part_number) i nazwie")] = None,
     category: Annotated[str | None, Query(description="Dokładna kategoria")] = None,
+    group: Annotated[str | None, Query(description="Grupa kategorii poziomu ogólnego")] = None,
     trust_rank: Annotated[TrustRank | None, Query(description="Minimalna ranga zaufania")] = None,
 ) -> Page[ComponentOut]:
     """Lista komponentów z wyszukiwaniem i filtrami."""
-    return await service.list_components(db, paging, q=q, category=category, min_rank=trust_rank)
+    return await service.list_components(db, paging, q=q, category=category, group=group, min_rank=trust_rank)
 
 
 @router.get("/components/categories", response_model=list[str])
@@ -79,9 +87,17 @@ async def list_devices(
     q: Annotated[
         str | None, Query(description="Szukaj po producencie, modelu, nazwie handlowej albo kodzie EAN")
     ] = None,
+    category: Annotated[str | None, Query(description="Dokładna kategoria")] = None,
+    group: Annotated[str | None, Query(description="Grupa kategorii poziomu ogólnego")] = None,
 ) -> Page[DeviceOut]:
-    """Lista urządzeń z wyszukiwaniem."""
-    return await service.list_devices(db, paging, q=q)
+    """Lista urządzeń z wyszukiwaniem i filtrami kategorii."""
+    return await service.list_devices(db, paging, q=q, category=category, group=group)
+
+
+@router.get("/devices/categories", response_model=list[str])
+async def device_categories(db: DbSession) -> list[str]:
+    """Kategorie urządzeń do filtra w katalogu (przed `/devices/{id}`)."""
+    return await service.device_categories(db)
 
 
 @router.get("/devices/{device_id}", response_model=DeviceDetail)

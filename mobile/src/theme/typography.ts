@@ -10,11 +10,13 @@ import {
 export const FONT_ASSETS = {
   SpaceMono_400Regular,
   SpaceMono_700Bold,
+  OctinSpraypaint: require('../../assets/fonts/OctinSpraypaint-Regular.otf'),
 };
 
 export const FONT = {
   regular: 'SpaceMono_400Regular',
   bold: 'SpaceMono_700Bold',
+  brand: 'OctinSpraypaint',
 } as const;
 
 /** Odstępy z CSS projektu (px w przeglądarce = dp na telefonie). */

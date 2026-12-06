@@ -12,7 +12,7 @@ import {
   useInventoryItem,
 } from '@/features/stock/api';
 import { ItemPicker } from '@/features/stock/ItemPicker';
-import { itemTitle, pickedFromComponent } from '@/features/stock/logic';
+import { itemTitle, pickedFromComponent, sellParams } from '@/features/stock/logic';
 import { LoadError, Loading } from '@/features/stock/StateViews';
 import type { InventoryItem, PickedItem } from '@/features/stock/types';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -28,12 +28,12 @@ import { useToast } from '@/ui/Toast';
 import { DeskInventoryItem } from '@/desk/screens/InventoryItem';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
-/** Karta „Ilość: N · Widoczność: …” z projektu. */
+/** Karta ilości pozycji zapasu. */
 function InfoCard({ item }: { item: InventoryItem }) {
   return (
     <Card>
       <AppText variant="p" style={styles.flat}>
-        {`Ilość: ${item.quantity} · Widoczność: ${item.is_public ? 'publiczna' : 'prywatna'}`}
+        {`Ilość: ${item.quantity}`}
       </AppText>
     </Card>
   );
@@ -50,6 +50,7 @@ function FaultsSection({ item }: { item: InventoryItem }) {
   const [description, setDescription] = useState('');
   const [component, setComponent] = useState<PickedItem | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
 
   const suggestions = device.data?.components.map(pickedFromComponent);
 
@@ -63,6 +64,7 @@ function FaultsSection({ item }: { item: InventoryItem }) {
           setDescription('');
           setComponent(null);
           setPickerOpen(false);
+          setFormOpen(false);
           toast.show('Dodano usterkę.');
         },
         onError: (error) => toast.show(describeError(error)),
@@ -111,53 +113,65 @@ function FaultsSection({ item }: { item: InventoryItem }) {
       })}
 
       {/* `#fault-form`: 20 px od listy usterek (8 + 12 px marginesu etykiety pola). */}
-      <View style={styles.faultForm} />
-      <Field
-        label="Opis usterki / Komponent"
-        value={description}
-        onChangeText={setDescription}
-        placeholder="np. uszkodzone GPU"
-        maxLength={1000}
-      />
-      {item.device ? (
+      {item.faults.length > 0 || formOpen ? (
         <>
-          <AppText variant="label">Komponent, którego dotyczy (opcjonalnie)</AppText>
-          {component ? (
-            <View style={[styles.listline, { borderBottomColor: colors.line }]}>
-              <AppText raw style={[styles.lineText, styles.flex]}>
-                {component.title}
-              </AppText>
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setComponent(null)}>
-                <AppText bold color={colors.accent} style={styles.lineText}>
-                  Wyczyść
-                </AppText>
-              </Pressable>
-            </View>
-          ) : pickerOpen ? (
-            <ItemPicker
-              kind="component"
-              selected={component}
-              suggestions={suggestions}
-              label="Szukaj komponentu"
-              onPick={(picked) => {
-                setComponent(picked);
-                setPickerOpen(false);
-              }}
-            />
-          ) : (
-            <Button label="Wskaż komponent" variant="muted" onPress={() => setPickerOpen(true)} />
-          )}
+          <View style={styles.faultForm} />
+          <Field
+            label="Opis usterki / Komponent"
+            value={description}
+            onChangeText={setDescription}
+            placeholder="np. uszkodzone GPU"
+            maxLength={1000}
+          />
+          {item.device ? (
+            <>
+              <AppText variant="label">Komponent, którego dotyczy (opcjonalnie)</AppText>
+              {component ? (
+                <View style={[styles.listline, { borderBottomColor: colors.line }]}>
+                  <AppText raw style={[styles.lineText, styles.flex]}>
+                    {component.title}
+                  </AppText>
+                  <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setComponent(null)}>
+                    <AppText bold color={colors.accent} style={styles.lineText}>
+                      Wyczyść
+                    </AppText>
+                  </Pressable>
+                </View>
+              ) : pickerOpen ? (
+                <ItemPicker
+                  kind="component"
+                  selected={component}
+                  suggestions={suggestions}
+                  label="Szukaj komponentu"
+                  onPick={(picked) => {
+                    setComponent(picked);
+                    setPickerOpen(false);
+                  }}
+                />
+              ) : (
+                <Button label="Wskaż komponent" variant="muted" onPress={() => setPickerOpen(true)} />
+              )}
+            </>
+          ) : null}
+          <Button
+            label="Dodaj usterkę"
+            variant="secondary"
+            small
+            disabled={!description.trim()}
+            loading={addFault.isPending}
+            onPress={submit}
+            style={styles.faultButton}
+          />
         </>
-      ) : null}
-      <Button
-        label="Dodaj usterkę"
-        variant="secondary"
-        small
-        disabled={!description.trim()}
-        loading={addFault.isPending}
-        onPress={submit}
-        style={styles.faultButton}
-      />
+      ) : (
+        <Button
+          label="Zgłoś usterkę"
+          variant="secondary"
+          small
+          onPress={() => setFormOpen(true)}
+          style={styles.faultButton}
+        />
+      )}
     </>
   );
 }
@@ -174,7 +188,7 @@ function PhoneStockItemScreen() {
   if (settings.offline) {
     return (
       <Screen>
-        <Heading title="Pozycja zapasu" />
+        <Heading title="Pozycja asortymentu" />
         <OfflineNotice />
       </Screen>
     );
@@ -183,7 +197,7 @@ function PhoneStockItemScreen() {
   if (!item) {
     return (
       <Screen>
-        <Heading title="Pozycja zapasu" />
+        <Heading title="Pozycja asortymentu" />
         {query.isError ? <LoadError error={query.error} onRetry={() => query.refetch()} /> : <Loading />}
       </Screen>
     );
@@ -193,24 +207,16 @@ function PhoneStockItemScreen() {
     <Screen>
       <Heading title={itemTitle(item)} raw />
       <InfoCard item={item} />
-      <FaultsSection item={item} />
+      {item.device ? <FaultsSection item={item} /> : null}
 
       <View style={styles.actions}>
         <Button
-          label="Dodaj ogłoszenie"
+          label="Wystaw ogłoszenie"
           variant="secondary"
           onPress={() =>
             router.push({
               pathname: '/listing/edit',
-              params: {
-                type: 'sell',
-                title: itemTitle(item),
-                ...(item.component
-                  ? { component_id: String(item.component.id) }
-                  : item.device
-                    ? { device_id: String(item.device.id) }
-                    : {}),
-              },
+              params: sellParams(item),
             })
           }
           style={styles.flex}

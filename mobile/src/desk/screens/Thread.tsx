@@ -142,6 +142,13 @@ export function DeskThread({ id }: { id: number }) {
                 <Txt size={15} color={c.muted}>{`${t.author} · ${formatDate(t.created_at)} · ${t.posts.length - 1} odpowiedzi`}</Txt>
               </View>
             </PageHead>
+            {t.tags.length > 0 ? (
+              <View style={st.tags}>
+                {t.tags.map((name) => (
+                  <Tag key={name} label={`#${name}`} />
+                ))}
+              </View>
+            ) : null}
             <View style={{ gap: 12 }}>
               {t.posts.map((p, k) => (
                 <PostItem key={p.id} post={p} index={k} mine={!!settings.username && p.author === settings.username} onlyPost={t.posts.length === 1} m={m} />
@@ -186,6 +193,7 @@ export function DeskThread({ id }: { id: number }) {
 
 const st = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 16 },
   post: { flexDirection: 'row', borderWidth: 1 },
   reply: { marginTop: 22, borderStyle: 'dashed' },
   who: { width: 300, paddingVertical: 6, paddingHorizontal: 4, gap: 4, borderRightWidth: 1 },

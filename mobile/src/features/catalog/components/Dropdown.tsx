@@ -1,7 +1,7 @@
 /** Rozwijana lista z projektu (`.category-picker`): etykieta, pole z wartością i lista opcji pod spodem. */
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -15,16 +15,26 @@ type Props<T extends string> = {
   onChange: (value: T) => void;
   /** Tekst zamiast listy, gdy opcje się wczytują. */
   placeholder?: string;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 };
 
-export function Dropdown<T extends string>({ label, value, options, onChange, placeholder }: Props<T>) {
+export function Dropdown<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder,
+  compact,
+  style,
+}: Props<T>) {
   const { colors } = useAppTheme();
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
   const Icon = open ? ChevronUp : ChevronDown;
 
   return (
-    <View style={styles.picker}>
+    <View style={[styles.picker, compact && styles.compact, style]}>
       <AppText variant="label" style={styles.label}>
         {label}
       </AppText>
@@ -82,6 +92,7 @@ export function Dropdown<T extends string>({ label, value, options, onChange, pl
 
 const styles = StyleSheet.create({
   picker: { marginVertical: 12 },
+  compact: { marginVertical: 4 },
   label: { marginTop: 0 },
   trigger: {
     minHeight: 43,

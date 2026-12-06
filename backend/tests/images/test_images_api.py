@@ -69,6 +69,12 @@ async def test_upload_strips_exif_and_serves_file(api_client, db_session) -> Non
     cached = await api_client.get(meta["url"], headers={"If-None-Match": file.headers["etag"]})
     assert cached.status_code == 304
 
+    # Adres z aktualną wersją jest niezmienny; bez wersji klient sprawdza plik po dobie.
+    assert "immutable" in file.headers["cache-control"]
+    plain = await api_client.get(f"/api/images/{meta['id']}")
+    assert plain.status_code == 200
+    assert "immutable" not in plain.headers["cache-control"]
+
 
 async def test_upload_resizes_large_image(api_client, db_session) -> None:
     buf = BytesIO()
@@ -147,3 +153,31 @@ async def test_delete_only_by_uploader_and_soft(api_client, db_session) -> None:
     await db_session.commit()
     row = await db_session.scalar(select(Image).where(Image.id == meta["id"]))
     assert row is not None and row.deleted_at is not None
+
+
+async def test_user_avatar_only_own_and_latest_in_profiles(api_client, db_session) -> None:
+    ids = dict((await db_session.execute(select(User.username, User.id))).all())
+    # Cudzego zdjęcia profilowego wgrać nie można.
+    other = await _upload(api_client, _jpeg_with_exif(), "user", ids["mrrooby"], headers=HARRY)
+    assert other.status_code == 403
+    missing = await _upload(api_client, _jpeg_with_exif(), "user", 999999, headers=HARRY)
+    assert missing.status_code == 404
+
+    first = await _upload(api_client, _jpeg_with_exif(), "user", ids["harry"], headers=HARRY)
+    assert first.status_code == 201, first.text
+    second = await _upload(api_client, _jpeg_with_exif((80, 60)), "user", ids["harry"], headers=HARRY)
+    assert second.status_code == 201, second.text
+    latest = second.json()["url"]
+
+    me = (await api_client.get("/api/users/me", headers=HARRY)).json()
+    assert me["avatar_url"] == latest
+    profile = (await api_client.get("/api/users/harry")).json()
+    assert profile["avatar_url"] == latest
+    users = {u["username"]: u for u in (await api_client.get("/api/users", params={"limit": 200})).json()["items"]}
+    assert users["harry"]["avatar_url"] == latest
+    assert users["salaan"]["avatar_url"] is None
+    board = {u["username"]: u for u in (await api_client.get("/api/leaderboard")).json()["items"]}
+    assert board["harry"]["avatar_url"] == latest
+
+    photo = await api_client.get(latest)
+    assert photo.status_code == 200 and photo.headers["content-type"] == "image/jpeg"

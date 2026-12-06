@@ -30,9 +30,9 @@ async def create_user(data: UserCreate, db: DbSession) -> MeResponse:
 
 
 @router.get("/users/me", response_model=MeResponse)
-async def get_me(user: CurrentUser) -> MeResponse:
-    """Profil użytkownika z nagłówka `X-User`: punkty i poziom."""
-    return service.me_response(user)
+async def get_me(user: CurrentUser, db: DbSession) -> MeResponse:
+    """Profil użytkownika z nagłówka `X-User`: punkty, poziom i zdjęcie profilowe."""
+    return await service.me_with_avatar(db, user)
 
 
 @router.get("/users/me/points", response_model=Page[PointEventOut])

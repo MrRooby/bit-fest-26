@@ -3,14 +3,23 @@
  * etykiety typów, ceny, filtry listy, walidacja formularza ogłoszenia i sprzedaży.
  * Reguły z docs/backend/domain-rules.md (sekcja „Ogłoszenia”).
  */
+import type { Tone } from '@/theme/tones';
 import type { CatalogComponent, CatalogDevice, CatalogKind, Listing, ListingPayload, ListingType, Medians } from './types';
 
 /** Typy ogłoszeń w UI. */
 export const LISTING_TYPE_LABELS: Record<ListingType, string> = {
-  give: 'oddam',
-  seek: 'szukam',
-  sell: 'sprzedam',
-  trade: 'wymienię',
+  give: 'Oddam',
+  seek: 'Szukam',
+  sell: 'Sprzedam',
+  trade: 'Wymienię',
+};
+
+/** Kolor typu ogłoszenia z palety: sprzedam akcent, oddam zielony, szukam czwarty kolor, wymienię czerwony. */
+export const LISTING_TYPE_TONES: Record<ListingType, Tone> = {
+  sell: 'accent',
+  give: 'green',
+  seek: 'info',
+  trade: 'red',
 };
 
 /** Kolejność w menu filtra na liście (jak `.market-options` w projekcie). */
@@ -23,9 +32,9 @@ export type TypeFilter = ListingType | 'all';
 export type ItemKindFilter = 'all' | CatalogKind;
 
 export const ITEM_KIND_OPTIONS: readonly { value: ItemKindFilter; label: string }[] = [
-  { value: 'all', label: 'wszystkie' },
-  { value: 'component', label: 'komponent' },
-  { value: 'device', label: 'urządzenie' },
+  { value: 'all', label: 'Wszystkie' },
+  { value: 'component', label: 'Komponent' },
+  { value: 'device', label: 'Urządzenie' },
 ];
 
 export function isListingType(value: unknown): value is ListingType {
@@ -40,21 +49,32 @@ export function formatPrice(value: number): string {
 }
 
 /**
- * Cena na karcie: „0 zł” dla oddam, „—” dla szukam, „Wymiana” dla wymienię.
+ * Prawa kolumna karty ogłoszenia: cena faktyczna/ofertowa albo etykieta typu w jego tonie.
+ */
+export function listingRightColumn(listing: Pick<Listing, 'type' | 'price' | 'sold_price'>): {
+  text: string;
+  isPrice: boolean;
+  tone: Tone;
+} {
+  if (listing.sold_price != null) {
+    return { text: formatPrice(listing.sold_price), isPrice: true, tone: 'accent' };
+  }
+  if (listing.type === 'sell' && listing.price != null) {
+    return { text: formatPrice(listing.price), isPrice: true, tone: 'accent' };
+  }
+  return {
+    text: LISTING_TYPE_LABELS[listing.type],
+    isPrice: false,
+    tone: LISTING_TYPE_TONES[listing.type],
+  };
+}
+
+/**
+ * Cena lub typ ogłoszenia: cena sprzedaży/ofertowa dla `sell` z ceną, w przeciwnym razie etykieta typu.
  * Sprzedane ogłoszenie pokazuje cenę faktyczną.
  */
 export function listingPriceLabel(listing: Pick<Listing, 'type' | 'price' | 'sold_price'>): string {
-  if (listing.sold_price != null) return formatPrice(listing.sold_price);
-  switch (listing.type) {
-    case 'give':
-      return formatPrice(0);
-    case 'seek':
-      return '—';
-    case 'trade':
-      return 'Wymiana';
-    case 'sell':
-      return listing.price != null ? formatPrice(listing.price) : '—';
-  }
+  return listingRightColumn(listing).text;
 }
 
 /** Stan ogłoszenia do znacznika: aktywne, sprzedane, oddane albo zamknięte. */
@@ -66,10 +86,10 @@ export function listingStatus(listing: Pick<Listing, 'type' | 'is_active' | 'sol
 }
 
 export const LISTING_STATUS_LABELS: Record<ListingStatus, string> = {
-  active: 'aktywne',
-  sold: 'sprzedane',
-  given: 'oddane',
-  closed: 'zamknięte',
+  active: 'Aktywne',
+  sold: 'Sprzedane',
+  given: 'Oddane',
+  closed: 'Zamknięte',
 };
 
 /** Czy autor może oznaczyć ogłoszenie jako sprzedane/oddane (`/sold` tylko dla sell i give). */
@@ -287,4 +307,57 @@ export function formatDate(iso: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
   if (!match) return '';
   return `${Number(match[3])}.${match[2]}.${match[1]}`;
+}
+
+export type DuckValuationItem = { name: string; price: string };
+export type DuckValuation = { items: DuckValuationItem[]; summary: string | null };
+
+const VALUATION_HEADER = /^\s*Automatyczna wycena AI Kaczki\.?\s*$/im;
+const VALUATION_START = /Wykryte komponenty:/i;
+const VALUATION_END = /spakowanych do worka\.?/i;
+
+/**
+ * Wycena z opisu ogłoszenia z worka: tekst od „Wykryte komponenty:” do „spakowanych do worka.”.
+ * Zwraca listę „nazwa (~cena)”, zdanie podsumowania i opis bez tego fragmentu (i bez nagłówka
+ * „Automatyczna wycena AI Kaczki.”, który jest teraz napisem na przycisku). Brak fragmentu = `valuation: null`.
+ */
+export function splitDuckValuation(description: string | null | undefined): {
+  valuation: DuckValuation | null;
+  rest: string;
+} {
+  const text = description ?? '';
+  const start = VALUATION_START.exec(text);
+  const end = start ? VALUATION_END.exec(text.slice(start.index)) : null;
+  if (!start || !end) return { valuation: null, rest: text };
+
+  const stop = start.index + end.index + end[0].length;
+  const block = text.slice(start.index + start[0].length, stop);
+  const items: DuckValuationItem[] = [];
+  const itemPattern = /([^,(\n]+?)\s*\(([^)]*)\)/g;
+  let lastEnd = 0;
+  for (let match = itemPattern.exec(block); match; match = itemPattern.exec(block)) {
+    items.push({ name: match[1].replace(/^[\s.:]+/, '').trim(), price: match[2].trim() });
+    lastEnd = match.index + match[0].length;
+  }
+  const summary = block.slice(lastEnd).replace(/^[\s.,]+/, '').trim() || null;
+  const rest = (text.slice(0, start.index) + text.slice(stop)).replace(VALUATION_HEADER, '').trim();
+  return { valuation: { items, summary }, rest };
+}
+
+/** Suma szacowanych cen komponentów z wyceny AI Kaczki w opisie albo `null`. */
+export function duckValuationEstimate(description: string | null | undefined): number | null {
+  const { valuation } = splitDuckValuation(description);
+  if (!valuation || valuation.items.length === 0) return null;
+  let total = 0;
+  let count = 0;
+  for (const item of valuation.items) {
+    const match = /(\d+(?:[.,]\d+)?)/.exec(item.price);
+    if (!match) continue;
+    const value = Number(match[1].replace(',', '.'));
+    if (Number.isFinite(value)) {
+      total += value;
+      count += 1;
+    }
+  }
+  return count > 0 ? Math.round(total * 100) / 100 : null;
 }

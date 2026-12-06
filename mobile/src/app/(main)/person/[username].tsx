@@ -58,6 +58,7 @@ function PhonePersonScreen() {
         <>
           <ProfileCard
             username={person.username}
+            avatarUrl={person.avatar_url}
             level={person.level}
             points={person.points}
             details={[`${t('Konto od')}: ${formatDay(person.created_at)}`]}
@@ -72,7 +73,7 @@ function PhonePersonScreen() {
           ))}
 
           <AppText variant="h2" accessibilityRole="header">
-            Publiczny zapas
+            Publiczny asortyment
           </AppText>
           {inventory.isPending ? <Loading /> : null}
           {inventory.isError ? <ErrorCard error={inventory.error} onRetry={() => inventory.refetch()} /> : null}

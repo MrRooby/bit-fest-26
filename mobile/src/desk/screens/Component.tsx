@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useComponent, useInstructionsForComponent, usePrices } from '@/features/catalog/api';
+import { resolveCatalogPrice } from '@/features/catalog/valuation';
 
 import { ChartPanels } from '../charts/Panels';
 import { DeskPage } from '../shell/DeskPage';
@@ -23,6 +24,25 @@ export function DeskComponent({ id }: { id: number }) {
   const x = q.data;
   const med = prices.data?.medians.all;
   const instrIds = (instrs.data?.items ?? []).map((i) => i.id);
+  const resolved = x
+    ? resolveCatalogPrice({
+        type: 'component',
+        id: x.id,
+        category: x.category,
+        name: x.name,
+        medianPrice: x.median_price,
+        hasFreeListing: x.has_free_listing,
+        activeListingType: x.active_listing_type,
+      })
+    : null;
+  const priceStat =
+    med?.median_price != null
+      ? { value: formatPrice(med.median_price), label: `mediana z ${med.sales_count} sprzedaży` }
+      : resolved?.kind === 'real'
+        ? { value: resolved.label, label: 'mediana z aktywnych ofert' }
+        : resolved?.kind === 'offer'
+          ? { value: resolved.label, label: 'aktywna oferta' }
+          : { value: resolved?.label ?? '—', label: 'wycena orientacyjna' };
 
   return (
     <DeskPage>
@@ -31,10 +51,7 @@ export function DeskComponent({ id }: { id: number }) {
           <>
             <Crumbs items={[{ label: 'Katalog', href: '/catalog' }, { label: 'Komponenty', href: '/catalog?typ=komponenty' }, { label: x.category || 'inne' }]} />
             <View style={[st.hero, { borderColor: c.contentLine, backgroundColor: c.panel }]}>
-              <View style={[st.photo, { borderRightColor: c.line, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: 16 }]}>
-                <Icon name="chip" size={190} color={c.content} />
-                <Txt bold size={30} color={c.accent} style={{ letterSpacing: 2 }}>{x.part_number}</Txt>
-              </View>
+              <Photo type="component" id={x.id} icon="chip" iconSize={110} credit style={[st.photo, { borderRightColor: c.line }]} />
               <View style={st.info}>
                 <View style={st.kick}>
                   <Txt caps size={14} color={c.content}>{x.category || 'komponent'}</Txt>
@@ -60,7 +77,7 @@ export function DeskComponent({ id }: { id: number }) {
                 { value: x.devices.length, label: 'urządzeń z tą częścią' },
                 { value: instrIds.length, label: 'instrukcji' },
                 { value: prices.data?.supply.inventory_users ?? '—', label: 'osób ma w zapasie' },
-                { value: med?.median_price != null ? formatPrice(med.median_price) : '—', label: med?.median_price != null ? `mediana z ${med.sales_count} sprzedaży` : 'brak sprzedaży' },
+                priceStat,
               ]}
             />
             <ChartPanels kind="component" id={x.id} />

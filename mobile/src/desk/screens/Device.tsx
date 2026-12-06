@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useDevice, usePrices } from '@/features/catalog/api';
+import { resolveCatalogPrice } from '@/features/catalog/valuation';
 
 import { ChartPanels } from '../charts/Panels';
 import { DeskPage } from '../shell/DeskPage';
@@ -26,6 +27,25 @@ export function DeskDevice({ id }: { id: number }) {
   }
   const pieces = (d?.components ?? []).reduce((n, x) => n + x.quantity, 0);
   const name = d ? (d.model.startsWith(d.manufacturer) ? d.model : `${d.manufacturer} ${d.model}`) : '';
+  const resolved = d
+    ? resolveCatalogPrice({
+        type: 'device',
+        id: d.id,
+        category: d.category,
+        name,
+        medianPrice: d.median_price,
+        hasFreeListing: d.has_free_listing,
+        activeListingType: d.active_listing_type,
+      })
+    : null;
+  const priceStat =
+    med?.median_price != null
+      ? { value: formatPrice(med.median_price), label: `mediana z ${med.sales_count} sprzedaży` }
+      : resolved?.kind === 'real'
+        ? { value: resolved.label, label: 'mediana z aktywnych ofert' }
+        : resolved?.kind === 'offer'
+          ? { value: resolved.label, label: 'aktywna oferta' }
+          : { value: resolved?.label ?? '—', label: 'wycena orientacyjna' };
 
   return (
     <DeskPage>
@@ -75,7 +95,7 @@ export function DeskDevice({ id }: { id: number }) {
                 { value: d.components.length, label: 'typów części w środku' },
                 { value: pieces, label: 'sztuk do odzysku' },
                 { value: prices.data?.supply.inventory_users ?? '—', label: 'osób ma w zapasie' },
-                { value: med?.median_price != null ? formatPrice(med.median_price) : '—', label: med?.median_price != null ? `mediana z ${med.sales_count} sprzedaży` : 'brak sprzedaży' },
+                priceStat,
               ]}
             />
             <ChartPanels kind="device" id={d.id} />

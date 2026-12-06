@@ -9,6 +9,7 @@ from app.core.models import Listing, PointEvent, User
 from app.core.pagination import Page, PageParams
 from app.core.points import level_for
 from app.core.trust import trust_rank
+from app.modules.images.service import avatar_urls
 from app.modules.users.schemas import (
     LeaderboardEntry,
     MeResponse,
@@ -25,11 +26,11 @@ SYSTEM_USERNAME = "system"
 _VISIBLE = User.username != SYSTEM_USERNAME
 
 
-def _summary(user: User) -> UserSummary:
-    return UserSummary(username=user.username, points=user.points, level=level_for(user.points))
+def _summary(user: User, avatar_url: str | None = None) -> UserSummary:
+    return UserSummary(username=user.username, points=user.points, level=level_for(user.points), avatar_url=avatar_url)
 
 
-def me_response(user: User) -> MeResponse:
+def me_response(user: User, avatar_url: str | None = None) -> MeResponse:
     return MeResponse(
         id=user.id,
         username=user.username,
@@ -37,15 +38,23 @@ def me_response(user: User) -> MeResponse:
         points=user.points,
         level=level_for(user.points),
         created_at=user.created_at,
+        avatar_url=avatar_url,
     )
+
+
+async def me_with_avatar(db: AsyncSession, user: User) -> MeResponse:
+    return me_response(user, (await avatar_urls(db, [user.id])).get(user.id))
 
 
 async def list_users(db: AsyncSession, page: PageParams) -> Page[UserSummary]:
     total = await db.scalar(select(func.count()).select_from(User).where(_VISIBLE))
-    users = await db.scalars(
-        select(User).where(_VISIBLE).order_by(User.username).limit(page.limit).offset(page.offset)
+    users = list(
+        await db.scalars(select(User).where(_VISIBLE).order_by(User.username).limit(page.limit).offset(page.offset))
     )
-    return Page(items=[_summary(u) for u in users], total=total or 0, limit=page.limit, offset=page.offset)
+    avatars = await avatar_urls(db, [u.id for u in users])
+    return Page(
+        items=[_summary(u, avatars.get(u.id)) for u in users], total=total or 0, limit=page.limit, offset=page.offset
+    )
 
 
 async def create_user(db: AsyncSession, data: UserCreate) -> MeResponse:
@@ -82,6 +91,7 @@ async def public_profile(db: AsyncSession, username: str) -> PublicProfile:
         points=user.points,
         level=level_for(user.points),
         created_at=user.created_at,
+        avatar_url=(await avatar_urls(db, [user.id])).get(user.id),
         listings=[
             PublicListing(
                 id=listing.id,
@@ -121,16 +131,19 @@ async def point_history(db: AsyncSession, user: User, page: PageParams) -> Page[
 
 async def leaderboard(db: AsyncSession, page: PageParams) -> Page[LeaderboardEntry]:
     total = await db.scalar(select(func.count()).select_from(User).where(_VISIBLE))
-    users = await db.scalars(
-        select(User)
-        .where(_VISIBLE)
-        .order_by(User.points.desc(), User.username)
-        .limit(page.limit)
-        .offset(page.offset)
+    users = list(
+        await db.scalars(
+            select(User)
+            .where(_VISIBLE)
+            .order_by(User.points.desc(), User.username)
+            .limit(page.limit)
+            .offset(page.offset)
+        )
     )
+    avatars = await avatar_urls(db, [u.id for u in users])
     return Page(
         items=[
-            LeaderboardEntry(position=page.offset + i + 1, **_summary(u).model_dump())
+            LeaderboardEntry(position=page.offset + i + 1, **_summary(u, avatars.get(u.id)).model_dump())
             for i, u in enumerate(users)
         ],
         total=total or 0,

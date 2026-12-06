@@ -1,4 +1,4 @@
-/** Home z projektu: powitanie, wyszukiwarka katalogu, AI Kaczka i „Zrób zdjęcie”. */
+/** Home z projektu: powitanie, wyszukiwarka katalogu, AI Kaczka i „Skanuj”. */
 import { useRouter } from 'expo-router';
 import { Camera, Search } from 'lucide-react-native';
 import { useState } from 'react';
@@ -29,7 +29,7 @@ function PhoneHomeScreen() {
 
   return (
     <Screen>
-      <Heading title="Witaj w warsztacie" description="Drugie życie elektroniki zaczyna się tutaj." />
+      <Heading title="Witaj w HardAware" />
       <View
         style={[
           styles.search,
@@ -57,7 +57,7 @@ function PhoneHomeScreen() {
         </Pressable>
       </View>
       <DuckTile onPress={() => router.push('/duck-chat')} />
-      <Button label="Zrób zdjęcie" icon={Camera} large onPress={() => router.push('/scanner')} />
+      <Button label="Skanuj" icon={Camera} large onPress={() => router.push('/scanner')} />
     </Screen>
   );
 }

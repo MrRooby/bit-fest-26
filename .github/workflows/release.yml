@@ -1,0 +1,163 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+      prerelease:
+        description: 'Mark release as prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve release metadata
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            PRERELEASE="${{ inputs.prerelease }}"
+          else
+            TAG="${{ github.ref_name }}"
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE="true"
+            else
+              PRERELEASE="false"
+            fi
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Install mobile dependencies & verify tests
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Generate native Android project (Expo prebuild)
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build Android release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare & sign Android APK
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APK_DIR="mobile/android/app/build/outputs/apk/release"
+          RAW_APK=""
+          for cand in "${APK_DIR}/app-release.apk" "${APK_DIR}/app-release-unsigned.apk"; do
+            if [ -f "$cand" ]; then
+              RAW_APK="$cand"
+              break
+            fi
+          done
+          if [ -z "$RAW_APK" ]; then
+            echo "No release APK found in ${APK_DIR}:"
+            ls -la "${APK_DIR}" || true
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          OUT_APK="release-assets/HardAware-${RELEASE_TAG}.apk"
+
+          BUILD_TOOLS_DIR="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
+          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
+            "${ZIPALIGN}" -f -p 4 "$RAW_APK" /tmp/aligned.apk
+            "${APKSIGNER}" sign \
+              --ks /tmp/release.keystore \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --key-pass "pass:${ANDROID_KEY_PASSWORD}" \
+              --out "$OUT_APK" \
+              /tmp/aligned.apk
+            rm -f /tmp/release.keystore /tmp/aligned.apk
+          elif "${APKSIGNER}" verify "$RAW_APK" >/dev/null 2>&1; then
+            cp "$RAW_APK" "$OUT_APK"
+          else
+            KEYSTORE="$HOME/.android/debug.keystore"
+            mkdir -p "$HOME/.android"
+            if [ ! -f "$KEYSTORE" ]; then
+              keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            "${ZIPALIGN}" -f -p 4 "$RAW_APK" /tmp/aligned.apk
+            "${APKSIGNER}" sign \
+              --ks "$KEYSTORE" \
+              --ks-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --key-pass pass:android \
+              --out "$OUT_APK" \
+              /tmp/aligned.apk
+            rm -f /tmp/aligned.apk
+          fi
+
+          "${APKSIGNER}" verify "$OUT_APK"
+          (cd release-assets && sha256sum "HardAware-${RELEASE_TAG}.apk" > "HardAware-${RELEASE_TAG}.apk.sha256")
+          ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: HardAware ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            release-assets/*
+          body: |
+            ## HardAware ${{ steps.meta.outputs.tag }}
+
+            ### Dema online (GitHub Pages)
+            - [Hub (PC + Mobile)](https://mrrooby.github.io/bit-fest-26/)
+            - [Demo PC (Kokpit)](https://mrrooby.github.io/bit-fest-26/pc/)
+            - [Demo Mobile (Widok telefonu)](https://mrrooby.github.io/bit-fest-26/mobile/)
+
+            ### Instalacja na Androidzie
+            1. Pobierz `HardAware-${{ steps.meta.outputs.tag }}.apk` z załączników poniżej.
+            2. Zainstaluj plik APK na urządzeniu z Androidem (zezwól na instalację z nieznanych źródeł, jeśli system poprosi).
+            3. W ustawieniach aplikacji możesz podać adres własnego serwera backendu albo przełączyć w tryb offline.

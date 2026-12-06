@@ -1,6 +1,7 @@
 /** Przełączniki `.chip` z projektu (np. Komponenty / Urządzenia / Instrukcje). */
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
+import { Dropdown } from '@/features/catalog/components/Dropdown';
 import { useAppTheme } from '@/theme/useAppTheme';
 
 import { AppText } from './AppText';
@@ -34,19 +35,24 @@ export function Chip({ label, active, onPress, raw }: ChipProps) {
 }
 
 type ChipsProps<T extends string> = {
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; raw?: boolean }[];
   value: T;
   onChange: (value: T) => void;
+  label?: string;
 };
 
-/** Poziomy rząd chipów z jednym wybranym. */
-export function Chips<T extends string>({ options, value, onChange }: ChipsProps<T>) {
+/** Poziomy rząd chipów z jednym wybranym (dla >3 opcji zwijany Dropdown). */
+export function Chips<T extends string>({ options, value, onChange, label }: ChipsProps<T>) {
+  if (options.length > 3) {
+    return <Dropdown compact label={label ?? 'Wybierz'} value={value} options={options} onChange={onChange} />;
+  }
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} style={styles.scroll}>
       {options.map((option) => (
         <Chip
           key={option.value}
           label={option.label}
+          raw={option.raw}
           active={option.value === value}
           onPress={() => onChange(option.value)}
         />

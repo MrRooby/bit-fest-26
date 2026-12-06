@@ -1,5 +1,6 @@
 import {
   addPicked,
+  buildCategoryTree,
   componentInput,
   diffComponents,
   diffStrings,
@@ -7,7 +8,11 @@ import {
   EMPTY_DEVICE_FORM,
   eanError,
   formatPrice,
+  groupForCategory,
   imageCredit,
+  LISTING_TYPE_LABELS,
+  matchesCategoryFilter,
+  mergeCategoryTrees,
   nextOffset,
   parseQuantity,
   pluralPl,
@@ -225,5 +230,49 @@ describe('routeId i sameUser', () => {
   it('sameUser', () => {
     expect(sameUser('MrRooby', 'mrrooby')).toBe(true);
     expect(sameUser('a', null)).toBe(false);
+  });
+});
+
+describe('dwupoziomowa taksonomia kategorii', () => {
+  it('przypisuje kategorie urządzeń i komponentów bez względu na wielkość liter z fallbackiem Inne', () => {
+    expect(groupForCategory('device', 'LAPTOP')).toBe('Komputery i peryferia');
+    expect(groupForCategory('device', 'narzędzie')).toBe('Inne');
+    expect(groupForCategory('device', null)).toBe('Inne');
+    expect(groupForCategory('component', 'Mikrokontroler')).toBe('Układy cyfrowe i logika');
+    expect(groupForCategory('component', 'wzmacniacz')).toBe('Audio i analog');
+    expect(groupForCategory('device', 'wzmacniacz')).toBe('Audio i muzyka');
+    expect(groupForCategory('component', 'nieznana')).toBe('Inne');
+  });
+
+  it('buduje drzewo niepustych grup w stałej kolejności i bez duplikatów', () => {
+    const tree = buildCategoryTree('device', ['router', 'laptop', 'Laptop', 'narzędzie', '', null]);
+    expect(tree).toEqual([
+      { name: 'Komputery i peryferia', categories: ['laptop'] },
+      { name: 'Mobilne i sieciowe', categories: ['router'] },
+      { name: 'Inne', categories: ['narzędzie'] },
+    ]);
+  });
+
+  it('łączy drzewa kategorii i sprawdza dopasowanie filtra', () => {
+    const devTree = buildCategoryTree('device', ['laptop', 'narzędzie']);
+    const compTree = buildCategoryTree('component', ['dioda', 'wyświetlacz']);
+    const merged = mergeCategoryTrees(devTree, compTree);
+    expect(merged.map((g) => g.name)).toEqual(['Komputery i peryferia', 'Półprzewodniki dyskretne', 'Inne']);
+    expect(merged.find((g) => g.name === 'Inne')?.categories).toEqual(['narzędzie', 'wyświetlacz']);
+
+    expect(matchesCategoryFilter('device', 'laptop', 'Komputery i peryferia', '')).toBe(true);
+    expect(matchesCategoryFilter('device', 'laptop', 'Komputery i peryferia', 'router')).toBe(false);
+    expect(matchesCategoryFilter('device', null, 'Inne', '')).toBe(true);
+  });
+});
+
+describe('LISTING_TYPE_LABELS', () => {
+  it('używa wielkich liter dla typów ogłoszeń', () => {
+    expect(LISTING_TYPE_LABELS).toEqual({
+      give: 'Oddam',
+      seek: 'Szukam',
+      sell: 'Sprzedam',
+      trade: 'Wymienię',
+    });
   });
 });

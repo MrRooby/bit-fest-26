@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { toneColor } from '@/theme/tones';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
@@ -14,7 +15,9 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { active, select } = tabs;
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() =>
+    Platform.OS === 'android' ? (Keyboard.isVisible?.() ?? false) : false,
+  );
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -38,7 +41,7 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
     >
       {TABS.map((tab) => {
         const isActive = tab.id === active;
-        const color = isActive ? colors.accent : colors.muted;
+        const color = isActive ? toneColor(colors, tab.tone) : colors.muted;
         const Icon = TAB_ICONS[tab.id];
         return (
           <Pressable

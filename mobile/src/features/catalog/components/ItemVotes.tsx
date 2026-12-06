@@ -64,6 +64,7 @@ export function ItemVotes({ type, id, rank, points, disabled }: Props) {
           label="Like"
           raw
           small
+          tone="green"
           icon={ThumbsUp}
           variant={choice === 'like' ? 'primary' : 'secondary'}
           onPress={like}
@@ -75,6 +76,7 @@ export function ItemVotes({ type, id, rank, points, disabled }: Props) {
           label="Dislike"
           raw
           small
+          tone="red"
           icon={ThumbsDown}
           variant={choice === 'dislike' ? 'primary' : 'secondary'}
           onPress={dislike}

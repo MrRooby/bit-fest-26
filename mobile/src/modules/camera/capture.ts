@@ -1,5 +1,6 @@
 /**
- * Zdjęcie z aparatu systemowego i z galerii (Photo Picker, bez uprawnień do mediów).
+ * Zdjęcie z wizjera w aplikacji (`CameraCaptureModal` + `captureFromCameraView`), z aparatu systemowego
+ * (`takePhoto`, formularze i web) i z galerii (Photo Picker, bez uprawnień do mediów).
  *
  * Każdy wynik przechodzi przez `processImage` i `photoStore`, więc GUI dostaje gotowy `LocalPhoto`.
  *
@@ -9,6 +10,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 import { getCameraPermission, ensureCameraPermission } from './permissions';
 import { deleteIfInCache, persistPhoto, StorageError } from './photoStore';
@@ -54,10 +56,15 @@ async function takePending(): Promise<PendingCapture | null> {
 }
 
 /** Obróbka + trwały zapis jednego zasobu z pickera. */
-export async function finalizeAsset(asset: ImagePicker.ImagePickerAsset, bucket: PhotoBucket): Promise<CaptureResult> {
+export function finalizeAsset(asset: ImagePicker.ImagePickerAsset, bucket: PhotoBucket): Promise<CaptureResult> {
+  return finalizeUri(asset.uri, bucket);
+}
+
+/** Obróbka + trwały zapis zdjęcia spod `uri` (plik w cache po pickerze albo `CameraView`). */
+async function finalizeUri(uri: string, bucket: PhotoBucket): Promise<CaptureResult> {
   try {
-    const processed = await processImage(asset.uri);
-    deleteIfInCache(asset.uri);
+    const processed = await processImage(uri);
+    deleteIfInCache(uri);
     const stored = persistPhoto(processed.uri, bucket);
     return {
       kind: 'ok',
@@ -102,6 +109,40 @@ export async function takePhoto(options: CaptureOptions = {}): Promise<CaptureRe
 
   if (result.canceled || result.assets.length === 0) return { kind: 'cancelled' };
   return finalizeAsset(result.assets[0], bucket);
+}
+
+/** To, czego `captureFromCameraView` potrzebuje od `CameraView` (ref). */
+export type CameraShutter = {
+  takePictureAsync(options: { quality: number; exif: boolean }): Promise<{ uri: string } | undefined>;
+  pausePreview?: () => Promise<void>;
+};
+
+/**
+ * Zdjęcie z wizjera w aplikacji: zrobienie, zatrzymanie podglądu, obróbka i trwały zapis.
+ *
+ * `pausePreview()` dopiero po `takePictureAsync()`: na Androidzie pauza odpina kamerę (`unbindAll`),
+ * więc wywołana wcześniej albo w trakcie zrywa zdjęcie. Ruchomy podgląd zasłania od razu kurtyna
+ * w `CameraCaptureModal`, a pauza tylko odciąża telefon na czas obróbki.
+ */
+export async function captureFromCameraView(
+  camera: CameraShutter,
+  bucket: PhotoBucket = 'identification_scans',
+): Promise<CaptureResult> {
+  let uri: string;
+  try {
+    const picture = await camera.takePictureAsync({ quality: 1, exif: false }); // kompresja w processImage
+    if (!picture?.uri) return { kind: 'error', code: 'picker_failed', message: 'Aparat nie zwrócił zdjęcia.' };
+    uri = picture.uri;
+  } catch (e) {
+    return { kind: 'error', code: 'picker_failed', message: e instanceof Error ? e.message : String(e) };
+  }
+  if (camera.pausePreview) camera.pausePreview().catch(() => {});
+  return finalizeUri(uri, bucket);
+}
+
+/** Czy jest wizjer w aplikacji (`CameraView`). Na webie zostaje `takePhoto()`. */
+export function isInAppCameraSupported(): boolean {
+  return Platform.OS !== 'web';
 }
 
 export async function pickFromGallery(options: CaptureOptions = {}): Promise<CaptureResult> {

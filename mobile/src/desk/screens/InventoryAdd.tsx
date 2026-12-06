@@ -9,7 +9,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
 import { ItemPicker, type PickedItem } from '../ui/ItemPicker';
-import { Btn, Crumbs, Empty, Field, PageHead, Seg, Stepper, Txt } from '../ui/kit';
+import { Btn, Crumbs, Empty, Field, PageHead, Stepper, Txt } from '../ui/kit';
 
 export function DeskInventoryAdd() {
   const c = useDesk();
@@ -18,12 +18,11 @@ export function DeskInventoryAdd() {
   const create = useCreateItem();
   const [item, setItem] = useState<PickedItem | null>(null);
   const [quantity, setQuantity] = useState(1);
-  const [isPublic, setIsPublic] = useState(true);
 
   const submit = () => {
     if (!item) return;
     create.mutate(
-      { [item.kind === 'device' ? 'device_id' : 'component_id']: item.id, quantity, is_public: isPublic },
+      { [item.kind === 'device' ? 'device_id' : 'component_id']: item.id, quantity, is_public: true },
       { onSuccess: (created) => router.replace(`/stock/${created.id}`) },
     );
   };
@@ -45,16 +44,6 @@ export function DeskInventoryAdd() {
           <View style={st.row}>
             <Field label="Ilość">
               <Stepper value={quantity} onChange={setQuantity} />
-            </Field>
-            <Field label="Widoczność">
-              <Seg<'pub' | 'priv'>
-                value={isPublic ? 'pub' : 'priv'}
-                onChange={(k) => setIsPublic(k === 'pub')}
-                options={[
-                  { key: 'pub', icon: 'eye', label: 'publiczne' },
-                  { key: 'priv', label: 'prywatne' },
-                ]}
-              />
             </Field>
           </View>
           {create.error ? <Txt size={15} color={c.alert}>{create.error.message}</Txt> : null}

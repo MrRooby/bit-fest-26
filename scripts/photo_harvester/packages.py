@@ -241,8 +241,9 @@ def draw_smd_diode(pn: str, label: str, kind: str) -> Image.Image:
 # --- dobór po opisie -----------------------------------------------------------------
 
 _TOKEN = re.compile(
-    r"\b(?P<pkg>PDIP|CERDIP|DIP|SOIC|SSOP|TSSOP|MSOP|VSSOP|SOP|SO|LQFP|TQFP|QFP|VQFN|WQFN|UQFN|QFN|DFN|WLCSP|BGA|LGA|"
-    r"SOT-?223|SOT-?89|SOT-?23|SOT-?363|SOT-?563|SC-?70|TO-?252|TO-?263|TO-?247|TO-?220|TO-?92|SMA|SMB|SMC|SOD-?123|MINIMELF|MELF)"
+    r"\b(?P<pkg>PDIP|CERDIP|DIP|HTSSOP|HSSOP|HSOP|QSOP|SOIC|SSOP|TSSOP|MSOP|VSSOP|TSOP|SOP|SO|LQFP|TQFP|QFP|VQFN|WQFN|UQFN|UFQFPN|HVQFN|QFN|TDFN|UDFN|WDFN|VDFN|DFN|WSON|VSON|USON|XSON|TDSON|SON|WLCSP|UFBGA|TFBGA|LFBGA|VFBGA|FBGA|BGA|LGA|PLCC|SIP|SIL|"
+    r"SOT-?223|SOT-?89|SOT-?23|SOT-?143|SOT-?323|SOT-?343|SOT-?353|SOT-?363|SOT-?563|SOT-?753|SC-?70|TO-?252|TO-?263|TO-?247|TO-?220|TO-?92|"
+    r"TO-?39|TO-?5|TO-?18|TO-?46|TO-?72|DO-?41|DO-?35|DO-?15|DO-?201(?:AD)?|SMA|SMB|SMC|SOD-?(?:123|323|523|80)|MINIMELF|MELF)"
     r"(?:[-_ ]?(?P<n>\d{1,4}))?(?![A-Za-z0-9])", re.I)
 
 
@@ -296,6 +297,30 @@ def render_package(pn: str, description: str) -> tuple[str, bytes] | None:
         img, label = draw_smd_diode(pn, "SOD-123", "sod"), "SOD-123"
     elif pkg in ("MELF", "MINIMELF"):
         img, label = draw_smd_diode(pn, "MiniMELF", "melf"), "MiniMELF"
+    if img is None:
+        from . import categories as K  # import leniwy (categories importuje packages)
+        if pkg in ("HTSSOP", "HSSOP", "HSOP", "QSOP", "TSOP") and n and 8 <= n <= 56:
+            img, label = draw_dual(pn, lbl(pkg), n + n % 2, False), lbl(pkg)
+        elif pkg in ("DFN", "TDFN", "UDFN", "WDFN", "VDFN", "WSON", "VSON", "USON", "XSON", "TDSON", "SON") and n and 4 <= n <= 24:
+            img, label = K.draw_dfn(pn, lbl(pkg), n + n % 2), lbl(pkg)
+        elif pkg in ("UFQFPN", "HVQFN") and n and 16 <= n <= 100:
+            img, label = draw_quad(pn, lbl(pkg), n - n % 4, "qfn"), lbl(pkg)
+        elif pkg in ("UFBGA", "TFBGA", "LFBGA", "VFBGA", "FBGA", "PLCC") and n:
+            img, label = draw_quad(pn, lbl(pkg), 16, "grid"), lbl(pkg)
+        elif pkg in ("SIP", "SIL") and n and 2 <= n <= 24:
+            img, label = K.draw_sip(pn, lbl(pkg), n), lbl(pkg)
+        elif pkg == "SOT89":
+            img, label = K.draw_sot89(pn), "SOT-89"
+        elif pkg in ("SOT143", "SOT343"):
+            img, label = draw_sot(pn, pkg.replace("SOT", "SOT-"), 4, small=True), pkg
+        elif pkg in ("SOT323", "SOT353", "SOT753"):
+            img, label = draw_sot(pn, pkg.replace("SOT", "SOT-"), {"SOT323": 3, "SOT353": 5, "SOT753": 5}[pkg], small=True), pkg
+        elif pkg in ("TO39", "TO5", "TO18", "TO46", "TO72"):
+            img, label = K.draw_can(pn, pkg.replace("TO", "TO-")), pkg
+        elif pkg in ("DO41", "DO35", "DO15", "DO201", "DO201AD"):
+            img, label = I.draw_axial_diode(pn, pkg.replace("DO", "DO-")), pkg
+        elif pkg in ("SOD323", "SOD523", "SOD80"):
+            img, label = draw_smd_diode(pn, pkg.replace("SOD", "SOD-"), "sod"), pkg
     if img is None:
         return None
     img = img.resize((W, H), Image.LANCZOS)

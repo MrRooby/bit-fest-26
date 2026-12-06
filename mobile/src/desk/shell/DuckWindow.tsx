@@ -5,7 +5,7 @@ import { DuckChatter } from '@/duck/DuckChatter';
 import { useAssistantStatus } from '@/features/assistant/api';
 
 import type { DuckHudState } from '../duck-show/types';
-import { useDesk } from '../theme/useDesk';
+import { BRAND_FONT, useDesk } from '../theme/useDesk';
 import { Txt } from '../ui/kit';
 
 export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress: () => void; showHud?: DuckHudState | null }) {
@@ -23,7 +23,7 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
       onPress={onPress}
       style={({ hovered }: { hovered?: boolean }) => [st.box, { borderTopColor: c.line, backgroundColor: open || hovered ? c.panel : c.bg }]}>
       <View testID="duck-window-hud" style={st.hud}>
-        <Txt bold caps size={15} color={c.accent} numberOfLines={1} style={st.title}>Naczelny Złomiarz</Txt>
+        <Txt size={18} color={c.accent} numberOfLines={1} style={[st.title, { fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 1 }]}>Naczelny Złomiarz</Txt>
         <View style={st.live}>
           <View style={[st.dot, { backgroundColor: dotColor }]} />
           <Txt caps size={12} color={online ? c.good : c.alert} numberOfLines={1}>{online ? 'online' : 'offline'}</Txt>

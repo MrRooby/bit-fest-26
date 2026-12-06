@@ -3,12 +3,13 @@
  * pozostałych zdjęć. Bez zdjęć nic nie rysuje.
  */
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { openDocUrl } from '@/modules/docs/openDocUrl';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
+import { RemoteImage } from '@/ui/RemoteImage';
 
 import { imageCredit } from '../logic';
 
@@ -35,10 +36,9 @@ export function HeroImages({ images: all, alt }: { images: readonly HeroImage[];
 
   return (
     <View>
-      <Image
-        source={{ uri: current.uri }}
+      <RemoteImage
+        uri={current.uri}
         accessibilityLabel={alt}
-        resizeMode="cover"
         style={[styles.hero, { borderColor: colors.line, backgroundColor: colors.panel2 }]}
       />
       {parts.length || current.source_url ? (
@@ -68,8 +68,8 @@ export function HeroImages({ images: all, alt }: { images: readonly HeroImage[];
               accessibilityState={{ selected: image.id === current.id }}
               onPress={() => setSelectedId(image.id)}
             >
-              <Image
-                source={{ uri: image.uri }}
+              <RemoteImage
+                uri={image.uri}
                 style={[styles.thumb, { borderColor: image.id === current.id ? colors.accent : colors.line }]}
               />
             </Pressable>

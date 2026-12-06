@@ -151,8 +151,7 @@ function PhoneSettingsScreen() {
       <Card style={styles.list}>
         <ListButton label="Pobrane dane" onPress={() => router.push('/downloads')} />
         <ListButton label="Zmień użytkownika" onPress={() => router.push('/start')} />
-        <ListButton label="Profil" onPress={() => router.navigate('/profile')} last={!__DEV__} />
-        {__DEV__ ? <ListButton label="Test aparatu (deweloperski)" onPress={() => router.push('/dev-camera')} last /> : null}
+        <ListButton label="Profil" onPress={() => router.navigate('/profile')} last />
       </Card>
     </Screen>
   );

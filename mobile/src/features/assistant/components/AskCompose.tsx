@@ -16,9 +16,11 @@ type Props = {
   sending: boolean;
   disabled?: boolean;
   maxChars: number;
+  onFocus?: () => void;
+  onBlur?: () => void;
 };
 
-export function AskCompose({ value, onChange, onSend, sending, disabled, maxChars }: Props) {
+export function AskCompose({ value, onChange, onSend, sending, disabled, maxChars, onFocus, onBlur }: Props) {
   const { colors } = useAppTheme();
   const t = useT();
   const left = charsLeft(value, maxChars);
@@ -29,6 +31,8 @@ export function AskCompose({ value, onChange, onSend, sending, disabled, maxChar
         <TextInput
           value={value}
           onChangeText={onChange}
+          onFocus={onFocus}
+          onBlur={onBlur}
           multiline
           // Zapas na spacje na brzegach: backend liczy limit po ich obcięciu.
           maxLength={maxChars + 20}

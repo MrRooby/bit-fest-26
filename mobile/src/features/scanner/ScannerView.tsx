@@ -7,7 +7,7 @@ import { Camera, Image as ImageIcon, Search } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { openAppSettings, type ScanType } from '@/modules/camera';
+import { CameraCaptureModal, openAppSettings, type ScanType } from '@/modules/camera';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -114,14 +114,16 @@ export function ScannerView() {
     );
   }
 
-  const busy = phase.kind === 'capturing';
+  const busy = phase.kind === 'capturing' || phase.kind === 'camera';
   const enabled = status.data?.enabled === true;
   const showDemo = __DEV__ || (!settings.offline && status.data?.enabled === false);
   const statusError = status.error instanceof ScanApiError ? scanErrorView(status.error.apiError) : null;
 
   return (
     <Screen>
-      <Heading title="Zrób zdjęcie" description="Kaczka rozpozna części i wyceni je z bazy." />
+      <Heading title="Skanuj" />
+
+      {phase.kind === 'camera' ? <CameraCaptureModal bucket="identification_scans" onResult={scanner.onCameraResult} /> : null}
 
       {settings.offline ? (
         <>

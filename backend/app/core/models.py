@@ -42,7 +42,7 @@ POINT_ACTIONS = (
 VOTE_ITEM_TYPES = ("component", "device", "listing")
 PRICE_ITEM_TYPES = ("component", "device")
 PRICE_PERIODS = ("week", "month", "all")
-IMAGE_ITEM_TYPES = ("component", "device", "listing", "instruction")
+IMAGE_ITEM_TYPES = ("component", "device", "listing", "instruction", "user")
 
 
 class Base(DeclarativeBase):
@@ -229,6 +229,14 @@ class ForumPost(Base):
     content: Mapped[str] = mapped_column(TEXT, nullable=False)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class ForumThreadTag(Base):
+    __tablename__ = "forum_thread_tags"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    thread_id: Mapped[int] = mapped_column(ID, ForeignKey("forum_threads.id", ondelete="CASCADE"), nullable=False)
+    tag: Mapped[str] = mapped_column(VARCHAR(40), nullable=False)
 
 
 class PointEvent(Base):

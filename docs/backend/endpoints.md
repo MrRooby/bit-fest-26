@@ -17,12 +17,12 @@ Każdy endpoint z ciałem lub parametrami może zwrócić 422 przy błędnej wal
 
 | Metoda | Ścieżka | X-User | Wejście | Odpowiedź | Błędy |
 |---|---|---|---|---|---|
-| GET | `/api/users` | — | Page | Page[`{username, points, level}`], po nicku, bez `system` | |
-| POST | `/api/users` | — | `{username, email}` | 201, `{id, username, email, points, level, created_at}` | 409 nick lub e-mail zajęty |
+| GET | `/api/users` | — | Page | Page[`{username, points, level, avatar_url}`], po nicku, bez `system` | |
+| POST | `/api/users` | — | `{username, email}` | 201, `{id, username, email, points, level, created_at, avatar_url}` | 409 nick lub e-mail zajęty |
 | GET | `/api/users/me` | wymagany | | jak wyżej (z e-mailem) | |
 | GET | `/api/users/me/points` | wymagany | Page | Page[`{id, action, ref_id, points, created_at}`], najnowsze pierwsze | |
-| GET | `/api/users/{username}` | — | | `{username, points, level, created_at, listings: [aktywne ogłoszenia z trust_rank]}` | 404 (także dla `system`) |
-| GET | `/api/leaderboard` | — | Page | Page[`{position, username, points, level}`], malejąco po punktach, bez `system` | |
+| GET | `/api/users/{username}` | — | | `{username, points, level, created_at, avatar_url, listings: [aktywne ogłoszenia z trust_rank]}` | 404 (także dla `system`) |
+| GET | `/api/leaderboard` | — | Page | Page[`{position, username, points, level, avatar_url}`], malejąco po punktach, bez `system` | |
 
 Walidacja nicka: `^[A-Za-z0-9_.\-]{3,50}$`, nick `me` zarezerwowany. E-mail: prosty wzorzec `x@y.z`.
 
@@ -150,7 +150,7 @@ PostOut: `{id, thread_id, author, author_level, content, created_at, updated_at}
 
 | Metoda | Ścieżka | X-User | Wejście | Odpowiedź | Błędy |
 |---|---|---|---|---|---|
-| POST | `/api/images` | wymagany | multipart: `file`, `item_type` (`component`/`device`/`listing`/`instruction`), `item_id` | 201, ImageMeta | 404 brak rekordu, 413 za duże, 415 nie obraz |
+| POST | `/api/images` | wymagany | multipart: `file`, `item_type` (`component`/`device`/`listing`/`instruction`/`user`), `item_id` | 201, ImageMeta | 403 `user` nie na własne konto, 404 brak rekordu, 413 za duże, 415 nie obraz |
 | GET | `/api/images?item_type=&item_id=` | — | Page | Page[ImageMeta] od najstarszego | |
 | GET | `/api/images/{id}` | — | nagłówek `If-None-Match` opcjonalnie | plik (`image/jpeg`), `Cache-Control: public, max-age=86400`, `ETag` | 304, 404 |
 | DELETE | `/api/images/{id}` | wymagany | | 204 (miękko) | 403 nie autor uploadu, 404 |

@@ -3,7 +3,7 @@
  * Szkic nie łączy się z API; zdjęcia urządzeń z Wikimedia Commons z atrybucją.
  */
 window.BIMITY = {
-  server: { name: 'Elektroświadomość (lokalny)', version: '0.1.0', host: '127.0.0.1:8000', online: true },
+  server: { name: 'HardAware (lokalny)', version: '0.1.0', host: '127.0.0.1:8000', online: true },
 
   me: {
     name: 'Bartosz Faruga',

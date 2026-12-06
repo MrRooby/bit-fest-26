@@ -9,6 +9,7 @@ from app.core.models import (
     Device,
     DeviceComponent,
     DeviceTradeName,
+    Listing,
     PointEvent,
     PriceStat,
     User,
@@ -354,3 +355,128 @@ async def test_component_categories(api_client) -> None:
     assert len(categories) == len({c.casefold() for c in categories})
     assert "mikrokontroler" in categories
     assert "" not in categories and None not in categories
+
+
+async def test_catalog_categories_tree_and_group_filters(api_client) -> None:
+    dev_cats = await api_client.get("/api/devices/categories")
+    assert dev_cats.status_code == 200
+    assert "laptop" in dev_cats.json()
+
+    tree_resp = await api_client.get("/api/catalog/categories")
+    assert tree_resp.status_code == 200
+    tree = tree_resp.json()
+    assert {"devices", "components"} <= set(tree)
+    dev_groups = {g["name"]: g["categories"] for g in tree["devices"]}
+    comp_groups = {g["name"]: g["categories"] for g in tree["components"]}
+    assert "laptop" in dev_groups["Komputery i peryferia"]
+    assert "mikrokontroler" in comp_groups["Układy cyfrowe i logika"]
+    assert "Inne" in dev_groups and "Inne" in comp_groups
+
+    by_dev_group = await api_client.get("/api/devices", params={"group": "Komputery i peryferia", "limit": 200})
+    assert by_dev_group.status_code == 200
+    assert by_dev_group.json()["total"] >= 1
+    assert all(item["category"] in dev_groups["Komputery i peryferia"] for item in by_dev_group.json()["items"])
+
+    by_dev_cat = await api_client.get("/api/devices", params={"category": "router", "limit": 200})
+    assert by_dev_cat.status_code == 200
+    assert all(item["category"] == "router" for item in by_dev_cat.json()["items"])
+
+    by_comp_group = await api_client.get("/api/components", params={"group": "Układy cyfrowe i logika", "limit": 200})
+    assert by_comp_group.status_code == 200
+    assert by_comp_group.json()["total"] >= 1
+    assert all(item["category"] in comp_groups["Układy cyfrowe i logika"] for item in by_comp_group.json()["items"])
+
+
+async def test_catalog_prices_from_stats_and_active_listings(api_client, db_session) -> None:
+    stat_comp = (await api_client.post(
+        "/api/components", json={"part_number": "PRICE-STAT-1", "name": "Stat Part"}, headers=ME
+    )).json()
+    sell_comp = (await api_client.post(
+        "/api/components", json={"part_number": "PRICE-SELL-1", "name": "Sell Part"}, headers=ME
+    )).json()
+    give_comp = (await api_client.post(
+        "/api/components", json={"part_number": "PRICE-GIVE-1", "name": "Give Part"}, headers=ME
+    )).json()
+    trade_comp = (await api_client.post(
+        "/api/components", json={"part_number": "PRICE-TRADE-1", "name": "Trade Part"}, headers=ME
+    )).json()
+    seek_comp = (await api_client.post(
+        "/api/components", json={"part_number": "PRICE-SEEK-1", "name": "Seek Part"}, headers=ME
+    )).json()
+    plain_dev = (await api_client.post(
+        "/api/devices", json={"manufacturer": "PriceCorp", "model": "PD-1"}, headers=ME
+    )).json()
+    sell_dev = (await api_client.post(
+        "/api/devices", json={"manufacturer": "PriceCorp", "model": "PD-2"}, headers=ME
+    )).json()
+
+    user_id = await db_session.scalar(select(User.id).where(User.username == "mrrooby"))
+    db_session.add(PriceStat(item_type="component", item_id=stat_comp["id"], period="month",
+                             median_price=Decimal("42.50"), sales_count=2))
+    db_session.add(Listing(user_id=user_id, type="sell", title="Sprzedam część",
+                           component_id=sell_comp["id"], price=Decimal("19.00"), is_active=True))
+    db_session.add(Listing(user_id=user_id, type="sell", title="Sprzedam część 2",
+                           component_id=sell_comp["id"], price=Decimal("23.00"), is_active=True))
+    db_session.add(Listing(user_id=user_id, type="give", title="Oddam część",
+                           component_id=give_comp["id"], price=None, is_active=True))
+    db_session.add(Listing(user_id=user_id, type="trade", title="Wymienię część",
+                           component_id=trade_comp["id"], price=None, is_active=True))
+    db_session.add(Listing(user_id=user_id, type="seek", title="Szukam części do wymiany",
+                           component_id=trade_comp["id"], price=None, is_active=True))
+    db_session.add(Listing(user_id=user_id, type="seek", title="Szukam części",
+                           component_id=seek_comp["id"], price=None, is_active=True))
+    db_session.add(Listing(user_id=user_id, type="sell", title="Sprzedam urządzenie",
+                           device_id=sell_dev["id"], price=Decimal("150.00"), is_active=True))
+    await db_session.commit()
+
+    comps_res = await api_client.get("/api/components", params={"q": "PRICE-", "limit": 20})
+    assert comps_res.status_code == 200
+    by_id = {item["id"]: item for item in comps_res.json()["items"]}
+
+    assert Decimal(str(by_id[stat_comp["id"]]["median_price"])) == Decimal("42.50")
+    assert by_id[stat_comp["id"]]["has_free_listing"] is False
+    assert by_id[stat_comp["id"]]["active_listing_type"] is None
+
+    assert Decimal(str(by_id[sell_comp["id"]]["median_price"])) == Decimal("21.00")
+    assert by_id[sell_comp["id"]]["has_free_listing"] is False
+    assert by_id[sell_comp["id"]]["active_listing_type"] == "sell"
+
+    assert by_id[give_comp["id"]]["median_price"] is None
+    assert by_id[give_comp["id"]]["has_free_listing"] is True
+    assert by_id[give_comp["id"]]["active_listing_type"] == "give"
+
+    assert by_id[trade_comp["id"]]["median_price"] is None
+    assert by_id[trade_comp["id"]]["has_free_listing"] is False
+    assert by_id[trade_comp["id"]]["active_listing_type"] == "trade"
+
+    assert by_id[seek_comp["id"]]["median_price"] is None
+    assert by_id[seek_comp["id"]]["has_free_listing"] is False
+    assert by_id[seek_comp["id"]]["active_listing_type"] == "seek"
+
+    devs_res = await api_client.get("/api/devices", params={"q": "PriceCorp", "limit": 20})
+    assert devs_res.status_code == 200
+    dev_by_id = {item["id"]: item for item in devs_res.json()["items"]}
+    assert dev_by_id[plain_dev["id"]]["median_price"] is None
+    assert dev_by_id[plain_dev["id"]]["has_free_listing"] is False
+    assert dev_by_id[plain_dev["id"]]["active_listing_type"] is None
+    assert Decimal(str(dev_by_id[sell_dev["id"]]["median_price"])) == Decimal("150.00")
+    assert dev_by_id[sell_dev["id"]]["has_free_listing"] is False
+    assert dev_by_id[sell_dev["id"]]["active_listing_type"] == "sell"
+
+    give_detail = (await api_client.get(f"/api/components/{give_comp['id']}")).json()
+    assert give_detail["has_free_listing"] is True
+    assert give_detail["median_price"] is None
+    assert give_detail["active_listing_type"] == "give"
+
+    trade_detail = (await api_client.get(f"/api/components/{trade_comp['id']}")).json()
+    assert trade_detail["active_listing_type"] == "trade"
+
+    seek_detail = (await api_client.get(f"/api/components/{seek_comp['id']}")).json()
+    assert seek_detail["active_listing_type"] == "seek"
+
+    plain_detail = (await api_client.get(f"/api/devices/{plain_dev['id']}")).json()
+    assert plain_detail["active_listing_type"] is None
+
+    sell_detail = (await api_client.get(f"/api/devices/{sell_dev['id']}")).json()
+    assert Decimal(str(sell_detail["median_price"])) == Decimal("150.00")
+    assert sell_detail["active_listing_type"] == "sell"

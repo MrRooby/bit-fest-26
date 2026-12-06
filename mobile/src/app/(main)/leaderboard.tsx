@@ -13,6 +13,7 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { UserAvatar } from '@/ui/UserAvatar';
 
 import { ErrorCard, Loading, LoadMore } from '@/features/catalog/components/StateViews';
 import { useLeaderboard, type LeaderboardEntry } from '@/features/profile/api';
@@ -38,6 +39,7 @@ function Row({ entry, me, last, onPress }: { entry: LeaderboardEntry; me: boolea
       <AppText raw bold color={colors.accent} style={styles.position}>
         {`#${entry.position}`}
       </AppText>
+      <UserAvatar username={entry.username} avatarUrl={entry.avatar_url} size={34} />
       <View style={styles.name}>
         <AppText raw bold color={me ? colors.accent : colors.text} numberOfLines={1} style={styles.nick}>
           {entry.username}
@@ -69,7 +71,7 @@ function PhoneLeaderboardScreen() {
 
   return (
     <Screen refreshing={board.isRefetching && !board.isFetchingNextPage} onRefresh={() => board.refetch()}>
-      <Heading title="Ranking" description="Użytkownicy według punktów za aktywność." />
+      <Heading title="Ranking" />
       {mine ? <AppText raw variant="p">{`${t('Twoje miejsce')}: #${mine.position}`}</AppText> : null}
       {board.isPending ? <Loading /> : null}
       {board.isError ? <ErrorCard error={board.error} onRetry={() => board.refetch()} /> : null}

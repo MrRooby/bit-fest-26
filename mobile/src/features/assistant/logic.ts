@@ -2,9 +2,21 @@
  * Czysta logika czatu z AI Kaczką: historia dla `/api/assistant/ask`, walidacja pytania,
  * komunikaty błędów z kontraktu i linki źródeł do ekranów aplikacji.
  */
-import type { AssistantSource, ChatMessage, HistoryTurn } from './types';
+import type { AssistantSource, ChatMessage, DuckChatContext, HistoryTurn } from './types';
 
 export const WELCOME_TEXT = 'Kwa! Jestem AI Kaczką. Pogadajmy o odzysku elektroniki — co dziś naprawiasz?';
+
+export const DEFAULT_STARTER_PROMPTS = [
+  'Co warto odzyskać z zasilacza ATX?',
+  'Jak sprawdzić tranzystor MOSFET?',
+  'Co mogę zrobić z mojego asortymentu?',
+] as const;
+
+export const SCAN_STARTER_PROMPTS = [
+  'Co najbardziej warto wylutować z tego skanu?',
+  'Jak sprawdzić te elementy przed użyciem?',
+  'Co mogę z tego zbudować?',
+] as const;
 
 /** Limit z kontraktu, gdy `/status` jeszcze nie odpowiedział. */
 export const DEFAULT_MAX_QUESTION_CHARS = 1000;
@@ -19,6 +31,68 @@ export const BUSY_FALLBACK_SEC = 5;
 
 export function welcomeMessage(): ChatMessage {
   return { id: 'welcome', role: 'assistant', text: WELCOME_TEXT, welcome: true };
+}
+
+function polishElementsWord(count: number): string {
+  if (count === 1) return 'element';
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'elementy';
+  return 'elementów';
+}
+
+export function scanContextTitle(context: DuckChatContext): string {
+  return (
+    context.label?.trim() ||
+    context.scanContext?.device_name?.trim() ||
+    (context.componentId != null
+      ? `Komponent #${context.componentId}`
+      : context.deviceId != null
+        ? `Urządzenie #${context.deviceId}`
+        : 'Kontekst skanu')
+  );
+}
+
+export function scanContextSubtitle(context: DuckChatContext): string | null {
+  const scan = context.scanContext;
+  if (!scan) return null;
+  const detected = scan.detected_items ?? [];
+  if (detected.length > 0) {
+    const topNames = detected
+      .slice(0, 4)
+      .map((item) => (item.detail?.trim() ? `${item.name} (${item.detail.trim()})` : item.name));
+    const more = detected.length > 4 ? ` +${detected.length - 4}` : '';
+    return `Wykryto ${detected.length} ${polishElementsWord(detected.length)}: ${topNames.join(', ')}${more}`;
+  }
+  const parts = scan.part_numbers ?? [];
+  if (parts.length > 0) return parts.join(', ');
+  return scan.summary?.trim() || null;
+}
+
+export function scanWelcomeText(context: DuckChatContext | null, defaultText = WELCOME_TEXT): string {
+  const scan = context?.scanContext;
+  if (!scan) return defaultText;
+  const title =
+    context?.label?.trim() ||
+    scan.device_name?.trim() ||
+    (scan.scan_type === 'device' ? 'urządzenie' : 'płytka PCB');
+  const count = scan.detected_items?.length ?? 0;
+  if (count > 0) {
+    return `Widzę wynik skanu (${title}) — wykryto ${count} ${polishElementsWord(count)}. O co chcesz zapytać?`;
+  }
+  const parts = scan.part_numbers ?? [];
+  if (parts.length > 0) {
+    return `Widzę wynik skanu (${title}) — odczytane oznaczenia: ${parts.slice(0, 4).join(', ')}. O co chcesz zapytać?`;
+  }
+  return `Widzę wynik skanu (${title}). O co chcesz zapytać?`;
+}
+
+export function scanWelcomeMessage(context: DuckChatContext | null, defaultText = WELCOME_TEXT): ChatMessage {
+  return { id: 'welcome', role: 'assistant', text: scanWelcomeText(context, defaultText), welcome: true };
+}
+
+export function starterPrompts(context: DuckChatContext | null): readonly string[] {
+  return context?.scanContext ? SCAN_STARTER_PROMPTS : DEFAULT_STARTER_PROMPTS;
 }
 
 /**

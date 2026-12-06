@@ -39,10 +39,10 @@ describe('telemetria', () => {
 
 describe('ogłoszenia w panelu', () => {
   it('nagłówek z typem i ceną', () => {
-    expect(listingHead({ type: 'sell', price: 450, sold_price: null })).toBe('■ sprzedam · 450 zł');
-    expect(listingHead({ type: 'give', price: null, sold_price: null })).toBe('■ oddam · 0 zł');
-    expect(listingHead({ type: 'seek', price: null, sold_price: null })).toBe('◆ szukam · —');
-    expect(listingHead({ type: 'trade', price: null, sold_price: null })).toBe('▲ wymienię · Wymiana');
+    expect(listingHead({ type: 'sell', price: 450, sold_price: null })).toBe('■ Sprzedam · 450 zł');
+    expect(listingHead({ type: 'give', price: null, sold_price: null })).toBe('■ Oddam · Oddam');
+    expect(listingHead({ type: 'seek', price: null, sold_price: null })).toBe('◆ Szukam · Szukam');
+    expect(listingHead({ type: 'trade', price: null, sold_price: null })).toBe('▲ Wymienię · Wymienię');
   });
 
   it('kolor nagłówka', () => {

@@ -16,7 +16,7 @@ async def test_list_users_paged_without_email(api_client) -> None:
     assert body["limit"] == 3 and body["offset"] == 0
     assert len(body["items"]) == 3
     for item in body["items"]:
-        assert set(item) == {"username", "points", "level"}
+        assert set(item) == {"username", "points", "level", "avatar_url"}
 
 
 async def test_create_user_and_conflicts(api_client, db_session) -> None:

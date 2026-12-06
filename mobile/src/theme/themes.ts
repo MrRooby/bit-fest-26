@@ -16,6 +16,11 @@ export type ThemeColors = {
   accent: string;
   green: string;
   red: string;
+  /**
+   * Czwarty kolor palety (czat, AI, „szukam”): niebieski w Nostromo i Phosphor,
+   * fiolet w Catppuccin, gdzie akcent jest już niebieski.
+   */
+  info: string;
   /** Tło dolnej nawigacji i obramowanie między przyciskami. */
   bottomBar: string;
   bottomDivider: string;
@@ -40,7 +45,7 @@ export type Theme = {
   colors: ThemeColors;
 };
 
-type Base = Pick<ThemeColors, 'bg' | 'panel' | 'panel2' | 'line' | 'text' | 'muted' | 'accent' | 'green' | 'red'>;
+type Base = Pick<ThemeColors, 'bg' | 'panel' | 'panel2' | 'line' | 'text' | 'muted' | 'accent' | 'green' | 'red' | 'info'>;
 
 /** Palety inne niż domyślna: w CSS mają wspólne reguły `body[class*="theme-"]`. */
 function derived(base: Base): ThemeColors {
@@ -73,6 +78,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#ff963f',
       green: '#9dc875',
       red: '#f18373',
+      info: '#4b8aaa',
       bottomBar: '#25232a',
       bottomDivider: '#393840',
       highlight: '#332b2a',
@@ -98,6 +104,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#7fffc1',
       green: '#86ffad',
       red: '#ff8378',
+      info: '#48baff',
     }),
   },
   mocha: {
@@ -115,6 +122,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#89b4fa',
       green: '#a6e3a1',
       red: '#f38ba8',
+      info: '#cba6f7',
     }),
   },
   macchiato: {
@@ -132,6 +140,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#8aadf4',
       green: '#a6da95',
       red: '#ed8796',
+      info: '#c6a0f6',
     }),
   },
   frappe: {
@@ -149,6 +158,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#8caaee',
       green: '#a6d189',
       red: '#e78284',
+      info: '#ca9ee6',
     }),
   },
   latte: {
@@ -166,6 +176,7 @@ export const THEMES: Record<ThemeId, Theme> = {
       accent: '#0045c5',
       green: '#286b29',
       red: '#a42539',
+      info: '#8839ef',
     }),
   },
 };

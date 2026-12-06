@@ -37,7 +37,7 @@ function MissingCard({ part }: { part: MissingComponent }) {
       <AppText variant="p">{`Potrzeba: ${part.required} · Mam: ${part.owned} · Brakuje: ${part.missing}`}</AppText>
 
       <AppText variant="label">Kto ma</AppText>
-      {part.holders.length === 0 ? <AppText variant="meta">Nikt nie ma go w publicznym zapasie.</AppText> : null}
+      {part.holders.length === 0 ? <AppText variant="meta">Nikt nie ma go w publicznym asortymencie.</AppText> : null}
       {part.holders.map((holder, index) => {
         const device = holderDevice(holder);
         return (

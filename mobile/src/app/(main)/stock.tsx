@@ -1,14 +1,17 @@
-/** Zapas z projektu (`stock()`): „Mój zapas” i „Co mogę zrobić” przełączane chipami. */
+/** Zapas z projektu (`stock()`): wyszukiwarka, filtry kategorii/typu i lista mojego asortymentu. */
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { describeError } from '@/api/client';
-import { useBuildable, useInventory, useUpdateItem } from '@/features/stock/api';
-import { BuildableCard } from '@/features/stock/BuildableCard';
+import { useCatalogCategories } from '@/features/catalog/api';
+import { CategoryPicker } from '@/features/catalog/components/CategoryPicker';
+import { mergeCategoryTrees } from '@/features/catalog/logic';
+import { useDebounced } from '@/features/catalog/useDebounced';
+import { useInventory } from '@/features/stock/api';
+import { sellParams } from '@/features/stock/logic';
 import { EmptyNotice, LoadError, Loading, MoreButton } from '@/features/stock/StateViews';
 import { StockItemCard } from '@/features/stock/StockItemCard';
-import type { BuildableInstruction, InventoryItem } from '@/features/stock/types';
+import type { InventoryItem, ItemKind } from '@/features/stock/types';
 import { useT } from '@/i18n/useT';
 import { useSettings } from '@/settings/SettingsProvider';
 import { SPACE } from '@/theme/typography';
@@ -16,23 +19,20 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Chips } from '@/ui/Chip';
+import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
-import { useToast } from '@/ui/Toast';
 import { DeskInventory } from '@/desk/screens/Inventory';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
-type Mode = 'items' | 'make';
+type KindFilter = '' | ItemKind;
 
-const MODES = [
-  { value: 'items', label: 'Mój zapas' },
-  { value: 'make', label: 'Co mogę zrobić' },
-] as const;
-
-type StockListItem =
-  | { kind: 'items'; item: InventoryItem }
-  | { kind: 'make'; item: BuildableInstruction };
+const KIND_OPTIONS: readonly { value: KindFilter; label: string }[] = [
+  { value: '', label: 'Wszystko' },
+  { value: 'device', label: 'Urządzenia' },
+  { value: 'component', label: 'Komponenty' },
+];
 
 function countWord(count: number, one: string, few: string, many: string): string {
   const n = Math.abs(Math.trunc(count));
@@ -46,36 +46,34 @@ function countWord(count: number, one: string, few: string, many: string): strin
 function PhoneStockScreen() {
   const router = useRouter();
   const t = useT();
-  const toast = useToast();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
-  const [mode, setMode] = useState<Mode>('items');
-  const inventory = useInventory();
-  const buildable = useBuildable();
-  const update = useUpdateItem();
+  const [search, setSearch] = useState('');
+  const [kind, setKind] = useState<KindFilter>('');
+  const [group, setGroup] = useState('');
+  const [category, setCategory] = useState('');
+  const q = useDebounced(search.trim());
+  const inventory = useInventory({ kind, group, category, q });
+  const categoriesQuery = useCatalogCategories(!settings.offline);
   const [refreshing, setRefreshing] = useState(false);
 
-  const active = mode === 'items' ? inventory : buildable;
-  const total = active.data?.pages[0]?.total;
+  const total = inventory.data?.pages[0]?.total;
+  const hasFilters = !!(kind || group || category || q);
 
-  const items = useMemo<StockListItem[]>(() => {
-    if (active.isLoading || active.isError) return [];
-    if (mode === 'items') {
-      return (inventory.data?.pages ?? []).flatMap((page) =>
-        page.items.map((item) => ({ kind: 'items' as const, item })),
-      );
-    }
-    return (buildable.data?.pages ?? []).flatMap((page) =>
-      page.items.map((item) => ({ kind: 'make' as const, item })),
-    );
-  }, [active.isLoading, active.isError, mode, inventory.data, buildable.data]);
+  const categoryGroups = useMemo(() => {
+    const data = categoriesQuery.data;
+    if (!data) return [];
+    if (kind === 'device') return data.devices;
+    if (kind === 'component') return data.components;
+    return mergeCategoryTrees(data.devices, data.components);
+  }, [categoriesQuery.data, kind]);
 
-  const heading =
-    mode === 'items' ? (
-      <Heading title="Mój zapas" description="Części luzem i całe urządzenia." />
-    ) : (
-      <Heading title="Co mogę zrobić" description="Instrukcje według dostępnych części, także z urządzeń." />
-    );
+  const items = useMemo<InventoryItem[]>(() => {
+    if (inventory.isLoading || inventory.isError) return [];
+    return (inventory.data?.pages ?? []).flatMap((page) => page.items);
+  }, [inventory.isLoading, inventory.isError, inventory.data]);
+
+  const heading = <Heading title="Inventory" />;
 
   if (settings.offline) {
     return (
@@ -86,21 +84,10 @@ function PhoneStockScreen() {
     );
   }
 
-  function togglePublic(id: number, value: boolean) {
-    update.mutate(
-      { id, patch: { is_public: value } },
-      {
-        onSuccess: () => toast.show(value ? 'Pozycja jest publiczna.' : 'Pozycja jest prywatna.'),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
-  // Spinner tylko przy ręcznym odświeżeniu, nie przy odświeżeniu po zmianie widoczności.
   async function refresh() {
     setRefreshing(true);
     try {
-      await active.refetch();
+      await inventory.refetch();
     } finally {
       setRefreshing(false);
     }
@@ -108,18 +95,40 @@ function PhoneStockScreen() {
 
   const countText =
     total !== undefined
-      ? mode === 'items'
-        ? `${total} ${t(countWord(total, 'pozycja', 'pozycje', 'pozycji'))}`
-        : `${total} ${t(countWord(total, 'instrukcja', 'instrukcje', 'instrukcji'))}`
+      ? `${total} ${t(countWord(total, 'pozycja', 'pozycje', 'pozycji'))}`
       : null;
 
   const header = (
     <View>
       {heading}
-      <Chips options={MODES} value={mode} onChange={setMode} />
-      {mode === 'items' ? (
-        <Button label="Dodaj pozycję" variant="secondary" onPress={() => router.push('/stock/add')} />
-      ) : null}
+      <Field
+        label="Szukaj w zapasie"
+        value={search}
+        onChangeText={setSearch}
+        placeholder="np. NE555, Lenovo, router…"
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+      />
+      <Chips
+        options={KIND_OPTIONS}
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          setGroup('');
+          setCategory('');
+        }}
+      />
+      <CategoryPicker
+        groups={categoryGroups}
+        group={group}
+        category={category}
+        onChange={(next) => {
+          setGroup(next.group);
+          setCategory(next.category);
+        }}
+      />
+      <Button label="Dodaj pozycję" variant="secondary" onPress={() => router.push('/stock/add')} />
       {countText ? (
         <AppText raw variant="small" style={styles.count}>
           {countText}
@@ -132,48 +141,38 @@ function PhoneStockScreen() {
     <Screen fixed>
       <FlatList
         data={items}
-        keyExtractor={(entry) =>
-          entry.kind === 'items' ? `item-${entry.item.id}` : `make-${entry.item.instruction_id}`
-        }
-        renderItem={({ item: entry }) =>
-          entry.kind === 'items' ? (
-            <StockItemCard
-              item={entry.item}
-              onOpen={() => router.push(`/stock/${entry.item.id}`)}
-              onTogglePublic={(value) => togglePublic(entry.item.id, value)}
-            />
-          ) : (
-            <BuildableCard
-              item={entry.item}
-              onOpen={() => router.push(`/instruction/${entry.item.instruction_id}`)}
-              onMissing={() => router.push(`/stock/missing/${entry.item.instruction_id}`)}
-            />
-          )
-        }
+        keyExtractor={(item) => `item-${item.id}`}
+        renderItem={({ item }) => (
+          <StockItemCard
+            item={item}
+            onOpen={() => router.push(`/stock/${item.id}`)}
+            onSell={() => router.push({ pathname: '/listing/edit', params: sellParams(item) })}
+          />
+        )}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          active.isLoading ? (
+          inventory.isLoading ? (
             <Loading />
-          ) : active.isError ? (
-            <LoadError error={active.error} onRetry={() => void active.refetch()} />
-          ) : active.isSuccess ? (
+          ) : inventory.isError ? (
+            <LoadError error={inventory.error} onRetry={() => void inventory.refetch()} />
+          ) : inventory.isSuccess ? (
             <EmptyNotice
               text={
-                mode === 'items'
-                  ? 'Zapas jest pusty. Dodaj części luzem albo całe urządzenia.'
-                  : 'Żadna instrukcja nie korzysta jeszcze z części z Twojego zapasu.'
+                hasFilters
+                  ? 'Brak pasujących pozycji.'
+                  : 'Asortyment jest pusty. Dodaj części luzem albo całe urządzenia.'
               }
             />
           ) : undefined
         }
         ListFooterComponent={
-          !active.isLoading && !active.isError && active.hasNextPage ? (
-            <MoreButton loading={active.isFetchingNextPage} onPress={() => void active.fetchNextPage()} />
+          !inventory.isLoading && !inventory.isError && inventory.hasNextPage ? (
+            <MoreButton loading={inventory.isFetchingNextPage} onPress={() => void inventory.fetchNextPage()} />
           ) : undefined
         }
         onEndReachedThreshold={0.4}
         onEndReached={() => {
-          if (active.hasNextPage && !active.isFetchingNextPage) void active.fetchNextPage();
+          if (inventory.hasNextPage && !inventory.isFetchingNextPage) void inventory.fetchNextPage();
         }}
         refreshControl={
           <RefreshControl

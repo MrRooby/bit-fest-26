@@ -84,6 +84,9 @@ class ComponentOut(_Trusted):
     created_by: int
     created_at: datetime
     updated_at: datetime
+    median_price: Decimal | None = None
+    has_free_listing: bool = False
+    active_listing_type: Literal["sell", "give", "seek", "trade"] | None = None
 
 
 class ComponentDevice(_Trusted):
@@ -141,6 +144,9 @@ class DeviceOut(_Trusted):
     created_by: int
     created_at: datetime
     updated_at: datetime
+    median_price: Decimal | None = None
+    has_free_listing: bool = False
+    active_listing_type: Literal["sell", "give", "seek", "trade"] | None = None
 
 
 class TradeNameOut(BaseModel):
@@ -209,3 +215,17 @@ class TradeNameAdd(BaseModel):
 
 class EanAdd(BaseModel):
     ean: Ean
+
+
+class CategoryGroupOut(BaseModel):
+    """Grupa kategorii poziomu ogólnego wraz z przypisanymi kategoriami szczegółowymi."""
+
+    name: str
+    categories: list[str]
+
+
+class CatalogCategoriesOut(BaseModel):
+    """Dwupoziomowe drzewo kategorii katalogu dla urządzeń i komponentów."""
+
+    devices: list[CategoryGroupOut]
+    components: list[CategoryGroupOut]

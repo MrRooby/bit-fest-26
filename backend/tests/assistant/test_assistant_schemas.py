@@ -3,7 +3,12 @@
 import pytest
 from pydantic import ValidationError
 
-from app.modules.assistant.schemas import HARD_MAX_MESSAGE_CHARS, AskRequest
+from app.modules.assistant.schemas import (
+    HARD_MAX_MESSAGE_CHARS,
+    AskRequest,
+    ScanContext,
+    ScanDetectedItem,
+)
 
 
 def test_question_is_stripped() -> None:
@@ -60,3 +65,42 @@ def test_blank_history_message_is_rejected() -> None:
             question="Pytanie",
             history=[{"role": "user", "content": " "}, {"role": "assistant", "content": "x"}],
         )
+
+
+def test_scan_context_accepts_extended_and_legacy_payloads() -> None:
+    legacy = ScanContext(device_id=5, device_name="Router", part_numbers=["NE555"], summary="Opis")
+    assert legacy.scan_type is None
+    assert legacy.detected_items == []
+    assert legacy.expected_items == []
+
+    full = ScanContext(
+        scan_type="pcb",
+        device_id=5,
+        device_name="Router",
+        part_numbers=["NE555"],
+        summary="Opis",
+        detected_items=[
+            ScanDetectedItem(
+                name="Timer NE555",
+                detail="NE555",
+                category="układ scalony",
+                quantity=2,
+                verification="confirmed",
+                component_id=1,
+                function_description="Timer",
+                reusability_note="Warto odzyskać",
+                origin="detected",
+            )
+        ],
+        expected_items=[ScanDetectedItem(name="Kondensator", origin="expected")],
+    )
+    assert full.scan_type == "pcb"
+    assert len(full.detected_items) == 1
+    assert full.detected_items[0].quantity == 2
+    assert len(full.expected_items) == 1
+
+    with pytest.raises(ValidationError):
+        ScanContext(detected_items=[ScanDetectedItem(name=f"Part {i}") for i in range(31)])
+
+    with pytest.raises(ValidationError):
+        ScanDetectedItem(name="Bad", quantity=0)

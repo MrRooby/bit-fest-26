@@ -9,8 +9,9 @@ import type { TrustRank } from '@/ui/trust';
 
 import { OFFLINE_SUPPORTED, readLocal } from '@/features/offline/api';
 
-import { nextOffset, PAGE_SIZE, uniqueCategories } from './logic';
+import { buildCategoryTree, matchesCategoryFilter, nextOffset, PAGE_SIZE, uniqueCategories } from './logic';
 import type {
+  CatalogCategories,
   ComponentDetail,
   ComponentOut,
   DeviceDetail,
@@ -27,6 +28,7 @@ export const catalogKeys = {
   all: ['catalog'] as const,
   list: (type: string, filters: Record<string, string>) => ['catalog', 'list', type, filters] as const,
   categories: ['catalog', 'categories', 'component'] as const,
+  catalogCategories: ['catalog', 'categories', 'tree'] as const,
   component: (id: number) => ['catalog', 'component', id] as const,
   device: (id: number) => ['catalog', 'device', id] as const,
   instruction: (id: number) => ['catalog', 'instruction', id] as const,
@@ -63,34 +65,60 @@ function found<T>(value: T | null): T {
   return value;
 }
 
-type ListFilters = { q: string; category: string; trust: '' | TrustRank };
+export type ListFilters = { q: string; group?: string; category?: string; trust?: '' | TrustRank };
 
-export function useComponentList({ q, category, trust }: ListFilters, enabled: boolean) {
+export function useComponentList({ q, group = '', category = '', trust = '' }: ListFilters, enabled: boolean) {
   const api = useApi();
   const source = useSource();
   return useInfiniteQuery({
-    queryKey: source.key(catalogKeys.list('component', { q, category, trust })),
-    queryFn: ({ pageParam }) =>
-      source.local
-        ? readLocal((repo) => repo.listComponents({ q, category, trust, limit: PAGE_SIZE, offset: pageParam }))
-        : api<Page<ComponentOut>>('/api/components', {
-            query: { q, category, trust_rank: trust, limit: PAGE_SIZE, offset: pageParam },
-          }),
+    queryKey: source.key(catalogKeys.list('component', { q, group, category, trust })),
+    queryFn: async ({ pageParam }) => {
+      if (!source.local) {
+        return api<Page<ComponentOut>>('/api/components', {
+          query: { q, group, category, trust_rank: trust, limit: PAGE_SIZE, offset: pageParam },
+        });
+      }
+      if (!group || category) {
+        return readLocal((repo) => repo.listComponents({ q, category, trust, limit: PAGE_SIZE, offset: pageParam }));
+      }
+      const all = await readLocal((repo) => repo.listComponents({ q, category: '', trust, limit: 1000, offset: 0 }));
+      const filtered = all.items.filter((item) => matchesCategoryFilter('component', item.category, group, category));
+      return {
+        items: filtered.slice(pageParam, pageParam + PAGE_SIZE),
+        total: filtered.length,
+        limit: PAGE_SIZE,
+        offset: pageParam,
+      };
+    },
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     enabled: enabled && source.enabled,
   });
 }
 
-export function useDeviceList(q: string, enabled: boolean) {
+export function useDeviceList({ q, group = '', category = '', trust = '' }: ListFilters, enabled: boolean) {
   const api = useApi();
   const source = useSource();
   return useInfiniteQuery({
-    queryKey: source.key(catalogKeys.list('device', { q })),
-    queryFn: ({ pageParam }) =>
-      source.local
-        ? readLocal((repo) => repo.listDevices({ q, limit: PAGE_SIZE, offset: pageParam }))
-        : api<Page<DeviceOut>>('/api/devices', { query: { q, limit: PAGE_SIZE, offset: pageParam } }),
+    queryKey: source.key(catalogKeys.list('device', { q, group, category, trust })),
+    queryFn: async ({ pageParam }) => {
+      if (!source.local) {
+        return api<Page<DeviceOut>>('/api/devices', {
+          query: { q, group, category, limit: PAGE_SIZE, offset: pageParam },
+        });
+      }
+      if (!group && !category) {
+        return readLocal((repo) => repo.listDevices({ q, limit: PAGE_SIZE, offset: pageParam }));
+      }
+      const all = await readLocal((repo) => repo.listDevices({ q, limit: 1000, offset: 0 }));
+      const filtered = all.items.filter((item) => matchesCategoryFilter('device', item.category, group, category));
+      return {
+        items: filtered.slice(pageParam, pageParam + PAGE_SIZE),
+        total: filtered.length,
+        limit: PAGE_SIZE,
+        offset: pageParam,
+      };
+    },
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     enabled: enabled && source.enabled,
@@ -109,6 +137,31 @@ export function useInstructionList(q: string, enabled: boolean) {
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     enabled: enabled && source.enabled,
+  });
+}
+
+/** Dwupoziomowe drzewo kategorii (`GET /api/catalog/categories`), z fallbackiem offline z lokalnej bazy. */
+export function useCatalogCategories(enabled = true) {
+  const api = useApi();
+  const source = useSource();
+  return useQuery({
+    queryKey: source.key(catalogKeys.catalogCategories),
+    queryFn: async (): Promise<CatalogCategories> => {
+      if (!source.local) return api<CatalogCategories>('/api/catalog/categories');
+      const [compCats, devPage] = await Promise.all([
+        readLocal((repo) => repo.componentCategories()),
+        readLocal((repo) => repo.listDevices({ limit: 1000, offset: 0 })),
+      ]);
+      return {
+        devices: buildCategoryTree(
+          'device',
+          devPage.items.map((d) => d.category),
+        ),
+        components: buildCategoryTree('component', compCats),
+      };
+    },
+    enabled: enabled && source.enabled,
+    staleTime: 5 * 60_000,
   });
 }
 

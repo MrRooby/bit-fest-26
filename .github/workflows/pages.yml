@@ -1,0 +1,56 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: ['master']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble GitHub Pages site (PC + Mobile demos + Duck showcase)
+        run: |
+          rm -rf _site
+          mkdir -p _site/pc _site/mobile _site/ducks _site/fonts
+
+          cp docs/pages/index.html _site/index.html
+          cp mobile/assets/fonts/OctinSpraypaint-Regular.otf _site/fonts/
+
+          cp -R gui/. _site/pc/
+          cp -R frontend/. _site/mobile/
+          cp -R duck-demo/. _site/ducks/
+          rm -f _site/ducks/*.py _site/ducks/SCREEN_PLAN.md
+
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

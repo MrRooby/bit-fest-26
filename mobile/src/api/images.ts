@@ -6,7 +6,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 import type { Page } from './types';
 import { useApi } from './useApi';
 
-export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction';
+export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction' | 'user';
 
 export type ImageMeta = {
   id: number;
@@ -28,14 +28,27 @@ export function imageUri(serverUrl: string | null, image: Pick<ImageMeta, 'id'> 
   return `${serverUrl}${image.url ?? `/api/images/${image.id}`}`;
 }
 
+type Api = ReturnType<typeof useApi>;
+
+/**
+ * Zapytanie o listę zdjęć rekordu, wspólne dla ekranów i rozgrzewki (`useImageWarmup`).
+ * Długie `gcTime`, żeby wpisy pobrane zawczasu nie znikały z pamięci, zanim ekran ich użyje.
+ */
+export function itemImagesQuery(api: Api, itemType: ImageItemType, itemId: number) {
+  return {
+    queryKey: ['images', itemType, itemId] as const,
+    queryFn: () => api<Page<ImageMeta>>('/api/images', { query: { item_type: itemType, item_id: itemId, limit: 20 } }),
+    staleTime: 5 * 60_000,
+    gcTime: 60 * 60_000,
+  };
+}
+
 /** Zdjęcia rekordu, od najstarszego. */
 export function useItemImages(itemType: ImageItemType, itemId: number | null | undefined) {
   const api = useApi();
   const { settings } = useSettings();
   return useQuery({
-    queryKey: ['images', itemType, itemId],
-    queryFn: () => api<Page<ImageMeta>>('/api/images', { query: { item_type: itemType, item_id: itemId!, limit: 20 } }),
+    ...itemImagesQuery(api, itemType, itemId ?? 0),
     enabled: itemId != null && !settings.offline,
-    staleTime: 5 * 60_000,
   });
 }

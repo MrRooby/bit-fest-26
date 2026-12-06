@@ -346,7 +346,7 @@ function harvestLiveDom(vw: number, vh: number, imageCache: Map<string, HTMLImag
   const all = document.body.querySelectorAll('*');
   for (let i = 0; i < all.length; i++) {
     const el = all[i];
-    if (!(el instanceof HTMLElement)) continue;
+    if (!(el instanceof HTMLElement || el instanceof SVGSVGElement)) continue;
     if (el.closest('[data-curtain-portal="1"]')) continue;
 
     const st = window.getComputedStyle(el);
@@ -354,6 +354,13 @@ function harvestLiveDom(vw: number, vh: number, imageCache: Map<string, HTMLImag
 
     const r = el.getBoundingClientRect();
     if (r.width < 8 || r.height < 8 || r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
+
+    if (el instanceof SVGSVGElement && r.width >= 24 && r.height >= 16) {
+      const xml = new XMLSerializer().serializeToString(el);
+      registerPhoto(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`, r);
+      continue;
+    }
+    if (!(el instanceof HTMLElement)) continue;
 
     if (el instanceof HTMLCanvasElement && r.width >= 40 && r.height >= 40) {
       canvases.push({ el, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
