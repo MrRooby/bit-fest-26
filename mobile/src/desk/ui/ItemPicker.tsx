@@ -1,5 +1,5 @@
 /** Wybór przedmiotu z mojego zapasu albo z katalogu (urządzenia i komponenty), z wyszukiwaniem. */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useCatalogSearch, type CatalogHit } from '@/features/market/api';
@@ -7,6 +7,7 @@ import type { CatalogKind } from '@/features/market/types';
 import { useInventory } from '@/features/stock/api';
 
 import { useDesk } from '../theme/useDesk';
+import { Floating } from './Floating';
 import { Icon, Input, Txt } from './kit';
 
 export type PickedItem = { kind: CatalogKind; id: number; name: string };
@@ -15,6 +16,8 @@ export function ItemPicker({ value, onChange }: { value: PickedItem | null; onCh
   const c = useDesk();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
+  const anchor = useRef<ComponentRef<typeof View>>(null);
+  const close = useCallback(() => setOpen(false), []);
   const inv = useInventory();
   const devices = useCatalogSearch('device', q);
   const comps = useCatalogSearch('component', q);
@@ -50,7 +53,7 @@ export function ItemPicker({ value, onChange }: { value: PickedItem | null; onCh
     ) : null;
 
   return (
-    <View style={{ zIndex: open ? 30 : 1 }}>
+    <View ref={anchor}>
       {value && !open ? (
         <Pressable onPress={() => setOpen(true)} style={[st.chosen, { borderColor: c.contentLine, backgroundColor: c.contentSoft }]}>
           <Icon name={value.kind === 'device' ? 'device' : 'chip'} size={22} color={c.content} />
@@ -60,28 +63,28 @@ export function ItemPicker({ value, onChange }: { value: PickedItem | null; onCh
       ) : (
         <Input value={q} onChangeText={setQ} onFocus={() => setOpen(true)} placeholder="szukaj w zapasie albo w katalogu…" />
       )}
-      {open ? (
+      <Floating anchor={anchor} open={open} onClose={close}>
         <View style={[st.list, { borderColor: c.contentLine, backgroundColor: c.bg }]}>
           <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
             {group('Mój zapas', mine)}
             {group('Urządzenia', devices.data ?? [])}
             {group('Komponenty', comps.data ?? [])}
             {!mine.length && !devices.data?.length && !comps.data?.length ? (
-              <Txt size={14} color={c.muted} style={{ padding: 12 }}>{q.trim() ? 'Brak wyników.' : 'Wpisz nazwę albo oznaczenie.'}</Txt>
+              <Txt size={14} color={c.muted} style={{ padding: 12 }}>Brak wyników.</Txt>
             ) : null}
           </ScrollView>
           <Pressable onPress={() => setOpen(false)} style={[st.opt, { borderTopWidth: 1, borderTopColor: c.line }]}>
             <Txt size={14} color={c.muted}>Zamknij</Txt>
           </Pressable>
         </View>
-      ) : null}
+      </Floating>
     </View>
   );
 }
 
 const st = StyleSheet.create({
   chosen: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderWidth: 1 },
-  list: { position: 'absolute', top: '100%', left: 0, right: 0, borderWidth: 1, zIndex: 40 },
+  list: { borderWidth: 1 },
   groupTitle: { paddingTop: 10, paddingHorizontal: 12, paddingBottom: 4 },
   opt: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 12 },
 });

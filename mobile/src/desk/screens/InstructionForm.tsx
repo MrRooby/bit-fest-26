@@ -5,59 +5,22 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
 import { useApi } from '@/api/useApi';
-import { useComponentSearch, useInstruction, useInvalidateCatalog } from '@/features/catalog/api';
+import { useInstruction, useInvalidateCatalog } from '@/features/catalog/api';
 import { addPicked, sameUser, validateInstruction, type FieldErrors, type PickedComponent } from '@/features/catalog/logic';
 import type { InstructionInput, InstructionOut } from '@/features/catalog/types';
-import { useDebounced } from '@/features/catalog/useDebounced';
 import { useSettings } from '@/settings/SettingsProvider';
 
 import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
-import { Btn, Crumbs, Empty, Field, Icon, Input, PageHead, QueryGate, Stepper, Txt } from '../ui/kit';
+import { Btn, Crumbs, Empty, Field, Input, PageHead, QueryGate, Stepper, Txt } from '../ui/kit';
 import { DeskMarkdown } from '../ui/markdown';
+import { PartSearch } from '../ui/PartSearch';
 import { PhotoDrop, usePhotoDrafts } from '../ui/PhotoDrop';
 
-function PartSearch({ onPick }: { onPick: (p: PickedComponent) => void }) {
-  const c = useDesk();
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const term = useDebounced(q);
-  const hits = useComponentSearch(term, 10);
-  const items = hits.data?.items ?? [];
-  return (
-    <View style={{ zIndex: open ? 30 : 1 }}>
-      <Input value={q} onChangeText={setQ} onFocus={() => setOpen(true)} placeholder="dodaj komponent z katalogu: oznaczenie, nazwa" />
-      {open && q.trim().length >= 2 ? (
-        <View style={[st.list, { borderColor: c.contentLine, backgroundColor: c.bg }]}>
-          <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
-            {items.map((x) => (
-              <Pressable
-                key={x.id}
-                onPress={() => {
-                  onPick({ component_id: x.id, part_number: x.part_number, name: x.name, quantity: 1 });
-                  setQ('');
-                  setOpen(false);
-                }}
-                style={({ hovered }: { hovered?: boolean }) => [st.opt, hovered && { backgroundColor: c.contentSoft }]}>
-                <Icon name="chip" size={18} color={c.muted} />
-                <Txt bold size={15} color={c.accent}>{x.part_number}</Txt>
-                <Txt size={15} numberOfLines={1} style={{ flex: 1 }}>{x.name}</Txt>
-              </Pressable>
-            ))}
-            {!items.length && !hits.isFetching ? <Txt size={14} color={c.muted} style={{ padding: 12 }}>Brak wyników.</Txt> : null}
-          </ScrollView>
-          <Pressable onPress={() => setOpen(false)} style={[st.opt, { borderTopWidth: 1, borderTopColor: c.line }]}>
-            <Txt size={14} color={c.muted}>Zamknij</Txt>
-          </Pressable>
-        </View>
-      ) : null}
-    </View>
-  );
-}
 
 function Form({ existing }: { existing: InstructionOut | null }) {
   const c = useDesk();

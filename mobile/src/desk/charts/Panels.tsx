@@ -2,7 +2,7 @@
  * Wykresy w oknach urządzenia i komponentu (jak w atrapie, na prawdziwych danych):
  * dostępność w promieniu od miasta i ceny sprzedaży w wybranym okresie.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop, Line } from 'react-native-svg';
 
@@ -117,9 +117,10 @@ export function PricePanel({ kind, id }: { kind: ItemKind; id: number }) {
   const q = usePriceHistory(kind, id);
   const p = PERIODS.find((x) => x.key === period)!;
 
+  // Chwila otwarcia okna jako „teraz” (stała w czasie renderów).
+  const [now] = useState(() => Date.now());
   const view = useMemo(() => {
     const sales = (q.data ?? []).map((s) => ({ t: parseApiDate(s.sold_at).getTime(), price: s.price }));
-    const now = Date.now();
     const from = p.days ? now - p.days * 86_400_000 : sales.length ? sales[0].t : now;
     const inPeriod = sales.filter((s) => s.t >= from);
     const prev = p.days ? sales.filter((s) => s.t >= from - p.days! * 86_400_000 && s.t < from) : [];
@@ -137,7 +138,7 @@ export function PricePanel({ kind, id }: { kind: ItemKind; id: number }) {
       if (m != null) bins.push({ t: (a + b) / 2, v: m });
     }
     return { inPeriod, med, prevMed, bins, from, span };
-  }, [q.data, p]);
+  }, [q.data, p, now]);
 
   const { inPeriod, med, prevMed, bins, from, span } = view;
   const max = Math.max(1, ...bins.map((b) => b.v)) * 1.15;

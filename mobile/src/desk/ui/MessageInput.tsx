@@ -2,7 +2,7 @@
  * Pole wiadomości: zawija tekst i rośnie z treścią (do `maxHeight`), zamiast przewijać go w bok.
  * Enter wysyła, Shift+Enter dodaje nową linię.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { TextInput, type TextInputKeyPressEvent } from 'react-native';
 
 import { DESK_FONT, useDesk } from '../theme/useDesk';
@@ -20,11 +20,9 @@ const MIN = 52;
 
 export function MessageInput({ value, onChange, onSubmit, placeholder, editable = true, maxHeight = 180 }: Props) {
   const c = useDesk();
-  const [height, setHeight] = useState(MIN);
+  const [measured, setHeight] = useState(MIN);
   // Po wysłaniu (pole wyczyszczone z zewnątrz) wraca do jednej linii.
-  useEffect(() => {
-    if (!value) setHeight(MIN);
-  }, [value]);
+  const height = value ? measured : MIN;
   const onKeyPress = (e: TextInputKeyPressEvent) => {
     // Na www zdarzenie ma też `shiftKey`.
     if (e.nativeEvent.key === 'Enter' && !(e.nativeEvent as { shiftKey?: boolean }).shiftKey) {

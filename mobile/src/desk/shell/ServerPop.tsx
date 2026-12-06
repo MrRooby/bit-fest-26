@@ -1,6 +1,5 @@
 /** Okienko „global server”: nazwa i wersja serwera, zmiana adresu bez ekranu startu. */
-import { useQueryClient } from '@tanstack/react-query';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 

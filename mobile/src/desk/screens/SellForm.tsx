@@ -3,7 +3,7 @@
  * z podpowiedzią mediany, usterki (tylko urządzenia), zdjęcia, lokalizacja z mapą i podgląd.
  */
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
@@ -78,11 +78,6 @@ function SellFormBody({ params }: { params: Params }) {
   const prices = usePrices(item?.kind ?? null, item?.id ?? null);
   const med = prices.data?.medians.all?.median_price ?? null;
   const isDevice = item?.kind === 'device';
-
-  useEffect(() => {
-    if (!title && item) setTitle(item.name);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item]);
 
   const gps = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
@@ -177,7 +172,13 @@ function SellFormBody({ params }: { params: Params }) {
             </View>
           </Field>
           <Field label="Przedmiot">
-            <ItemPicker value={item} onChange={setItem} />
+            <ItemPicker
+              value={item}
+              onChange={(v) => {
+                setItem(v);
+                if (!title && v) setTitle(v.name);
+              }}
+            />
           </Field>
           <Field label="Tytuł">
             <Input value={title} onChangeText={setTitle} placeholder="np. Oddam routery TP-Link" />

@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
 import { useApi } from '@/api/useApi';
-import { useComponent, useComponentSearch, useDevice, useInvalidateCatalog } from '@/features/catalog/api';
+import { useComponent, useDevice, useInvalidateCatalog } from '@/features/catalog/api';
 import {
   componentForm,
   componentInput,
@@ -33,6 +33,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
 import { Btn, Crumbs, Empty, Field, Icon, Input, PageHead, Stepper, Txt } from '../ui/kit';
+import { PartSearch } from '../ui/PartSearch';
 import { PhotoDrop, usePhotoDrafts } from '../ui/PhotoDrop';
 
 function FormFrame({ title, crumbs, main, side }: { title: string; crumbs: { label: string; href?: '/catalog' }[]; main: ReactNode; side: ReactNode }) {
@@ -186,8 +187,6 @@ function StringList({ label, values, onChange, check, placeholder }: { label: st
 
 function PartsEditor({ parts, onChange }: { parts: PickedComponent[]; onChange: (p: PickedComponent[]) => void }) {
   const c = useDesk();
-  const [q, setQ] = useState('');
-  const hits = useComponentSearch(q, 8);
   return (
     <Field label="Co jest w środku">
       {parts.length ? (
@@ -202,25 +201,7 @@ function PartsEditor({ parts, onChange }: { parts: PickedComponent[]; onChange: 
           ))}
         </View>
       ) : null}
-      <View style={{ zIndex: 10 }}>
-        <Input value={q} onChangeText={setQ} placeholder="dodaj komponent z katalogu: oznaczenie albo nazwa" />
-        {q.trim().length >= 2 && hits.data?.items.length ? (
-          <View style={[st.hits, { borderColor: c.contentLine, backgroundColor: c.bg }]}>
-            {hits.data.items.map((h) => (
-              <Pressable
-                key={h.id}
-                onPress={() => {
-                  if (!parts.some((p) => p.component_id === h.id)) onChange([...parts, { component_id: h.id, part_number: h.part_number, name: h.name, quantity: 1 }]);
-                  setQ('');
-                }}
-                style={({ hovered }: { hovered?: boolean }) => [st.hit, hovered && { backgroundColor: c.contentSoft }]}>
-                <Txt bold size={15} color={c.accent}>{h.part_number}</Txt>
-                <Txt size={15} color={c.muted}>{h.name}</Txt>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </View>
+      <PartSearch onPick={(h) => !parts.some((p) => p.component_id === h.component_id) && onChange([...parts, h])} />
     </Field>
   );
 }
@@ -318,6 +299,4 @@ const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1 },
   parts: { borderWidth: 1 },
   part: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 },
-  hits: { position: 'absolute', top: '100%', left: 0, right: 0, borderWidth: 1, zIndex: 20 },
-  hit: { flexDirection: 'row', gap: 14, paddingVertical: 9, paddingHorizontal: 12 },
 });
