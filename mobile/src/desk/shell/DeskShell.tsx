@@ -16,6 +16,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 import { DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
 import { useAvatarUri } from '../ui/avatars';
+import { APP_NAME, BrandMark, useBrandHead } from '../ui/Brand';
 import { Avatar, Icon, IconBtn, Txt } from '../ui/kit';
 import { DuckWindow } from './DuckWindow';
 import { DuckDrawer } from './DuckDrawer';
@@ -104,13 +105,14 @@ export function DeskShell({ children }: { children: ReactNode }) {
   const [pop, setPop] = useState<null | 'server' | 'notes'>(null);
   const [toolsY, setToolsY] = useState(0);
   const [duckOpen, setDuckOpen] = useState(false);
+  useBrandHead();
 
   return (
     <View style={[st.app, { backgroundColor: c.bg }]}>
       <View style={st.left}>
         <View style={[st.head, { borderBottomColor: c.line }]}>
-          <Pressable accessibilityRole="link" accessibilityLabel="Elektroświadomość – strona główna" onPress={() => router.navigate('/')}>
-            <Txt bold size={30} color={c.accent} style={{ letterSpacing: 6.6 }}>ELEKTROŚWIADOMOŚĆ</Txt>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${APP_NAME} – strona główna`} onPress={() => router.navigate('/')}>
+            <BrandMark />
           </Pressable>
         </View>
         <View style={[st.main, { borderColor: c.contentLine }]}>{children}</View>
