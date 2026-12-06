@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIMITY // Kaczka AI — Animacja z koszykiem</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b0a12;
+      color: #e4d8c8;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Kontener dopasowany dokładnie do proporcji 1024×576 (16:9) załączonego zrzutu */
+    .screen-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 1024 / 576));
+      aspect-ratio: 1024 / 576;
+      background: #14131e;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .bg-screenshot {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    /*
+      Dokładnie wycięty i odtworzony kwadrat KACZKA AI (x=854..1024, y=407..576 na 1024×576)
+      left:   854 / 1024 = 83.3984%
+      top:    407 / 576  = 70.6597%
+      width:  170 / 1024 = 16.6016%
+      height: 169 / 576  = 29.3403%
+    */
+    .duck-widget {
+      position: absolute;
+      left: 83.3984%;
+      top: 70.6597%;
+      width: 16.6016%;
+      height: 29.3403%;
+      background-color: #11111b;
+      background-image:
+        linear-gradient(to right, rgba(255, 198, 130, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 198, 130, 0.045) 1px, transparent 1px);
+      background-size: 9.5% 9.5%;
+      border-top: 1px solid #2b293b;
+      border-left: 1px solid #2b293b;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Nagłówek KACZKA AI · ● ONLINE (identyczny jak na screenie) */
+    .dw-header {
+      flex: none;
+      height: 13.5%;
+      padding: 0 5.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .dw-title {
+      color: #d97a32;
+      font-size: clamp(6px, 0.72vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .dw-status {
+      color: #53c978;
+      font-size: clamp(5px, 0.56vw, 10px);
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dw-dot {
+      width: 0.55em;
+      height: 0.55em;
+      border-radius: 50%;
+      background: #53c978;
+      box-shadow: 0 0 6px rgba(83, 201, 120, 0.75);
+    }
+
+    /* Scena animacji wewnątrz kwadratu */
+    .dw-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* Subtelna podłoga / cień pod kaczką i koszykiem */
+    .dw-floor-shadow {
+      position: absolute;
+      bottom: 4%;
+      left: 50%;
+      width: 44%;
+      height: 7%;
+      transform: translateX(-50%);
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 72%);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Koszyk zakupowy podzielony na warstwę TYLNĄ (z=2) i PRZEDNIĄ (z=4) */
+    .basket-layer {
+      position: absolute;
+      width: 39%;
+      height: 31%;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      will-change: left, top, transform;
+    }
+    .basket-back  { z-index: 2; }
+    .basket-front { z-index: 4; }
+    .basket-layer svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Kaczka 3D (EEVEE Next sprite) umieszczona MIĘDZY tylną a przednią ścianką koszyka */
+    .duck-actor {
+      position: absolute;
+      width: 68%;
+      height: 82%;
+      left: -30%;
+      top: 56%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      will-change: left, top, transform, clip-path;
+    }
+    .duck-actor img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+    }
+
+    /* Dymek „KWA!” gdy kaczka kwacze na siedząco w koszyku */
+    .quack-pop {
+      position: absolute;
+      left: 66%;
+      top: 16%;
+      padding: 2px 5px;
+      background: #1b1927;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-size: clamp(6px, 0.62vw, 10px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      z-index: 12;
+      opacity: 0;
+      transform: translate(-50%, 6px) scale(0.75);
+      transition: opacity 0.12s ease, transform 0.14s cubic-bezier(0.34, 1.5, 0.64, 1);
+      pointer-events: none;
+    }
+    .quack-pop.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    /* Dolny pasek inputa (identyczny jak na screenie) */
+    .dw-input-wrap {
+      flex: none;
+      height: 15.5%;
+      padding: 2% 4.5% 4.5%;
+      z-index: 20;
+    }
+    .dw-input {
+      width: 100%;
+      height: 100%;
+      background: #14131e;
+      border: 1px solid #3c3a4c;
+      color: #888296;
+      font-size: clamp(5.5px, 0.62vw, 10px);
+      display: flex;
+      align-items: center;
+      padding: 0 6%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Dyskretny pasek sterowania poza obszarem zrzutu ekranu (pojawia się w rogu okna) */
+    .demo-hud {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(17, 17, 27, 0.88);
+      border: 1px solid #3c3a4c;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #b7b0c6;
+      z-index: 50;
+    }
+    .demo-hud button {
+      background: #1e1c2c;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .demo-hud button:hover {
+      background: #d97a32;
+      color: #11111b;
+    }
+  </style>
+</head>
+<body>
+  <div class="screen-frame">
+    <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
+
+    <!-- Odtworzony 1:1 kwadrat KACZKA AI z animacją kaczki i koszyka -->
+    <div class="duck-widget" aria-label="Kaczka AI animacja z koszykiem">
+      <div class="dw-header">
+        <span class="dw-title">KACZKA AI</span>
+        <span class="dw-status"><span class="dw-dot"></span>ONLINE</span>
+      </div>
+
+      <div class="dw-stage" id="dw-stage">
+        <div class="dw-floor-shadow" id="dw-shadow"></div>
+
+        <!-- TYLNA WARSTWA KOSZYKA (za kaczką) -->
+        <div class="basket-layer basket-back" id="basket-back">
+          <svg viewBox="0 0 120 92" xmlns="http://www.w3.org/2000/svg">
+            <!-- Tylna rączka koszyka -->
+            <path d="M24,34 C30,8 90,8 96,34" fill="none" stroke="#8a5a30" stroke-width="4" stroke-linecap="round" />
+            <!-- Ciemne wnętrze koszyka -->
+            <path d="M12,34 L108,34 L97,82 L23,82 Z" fill="#181218" stroke="#6f4726" stroke-width="2" />
+            <!-- Tylna krawędź koszyka -->
+            <rect x="8" y="30" width="104" height="7" fill="#9c5c28" stroke="#3b2210" stroke-width="1.5" />
+          </svg>
+        </div>
+
+        <!-- KACZKA (warstwa środkowa: z-index 3, chowa nogi za przednią ścianką koszyka!) -->
+        <div class="duck-actor" id="duck-actor">
+          <img id="duck-img" src="assets/duck_basket/stroll_0_c.png" alt="Kaczka AI" />
+        </div>
+
+        <!-- PRZEDNIA WARSTWA KOSZYKA (przed nogami/brzuchem kaczki) -->
+        <div class="basket-layer basket-front" id="basket-front">
+          <svg viewBox="0 0 120 92" xmlns="http://www.w3.org/2000/svg">
+            <!-- Przednia ścianka koszyka zakupowego -->
+            <path d="M12,35 L108,35 L97,84 L23,84 Z" fill="#c96e29" stroke="#3a200e" stroke-width="2.5" />
+            <!-- Ażurowe szczeliny koszyka (prosty koszyk sklepowy) -->
+            <g fill="#261816" opacity="0.88">
+              <rect x="24" y="45" width="9" height="27" />
+              <rect x="38" y="45" width="9" height="27" />
+              <rect x="52" y="45" width="9" height="27" />
+              <rect x="66" y="45" width="9" height="27" />
+              <rect x="80" y="45" width="9" height="27" />
+            </g>
+            <!-- Dolny rant -->
+            <path d="M21,79 L99,79 L97,85 L23,85 Z" fill="#9b4f18" />
+            <!-- Górna obręcz przednia -->
+            <rect x="7" y="31" width="106" height="8" fill="#e58636" stroke="#3a200e" stroke-width="2" />
+            <!-- Przedni uchwyt (widoczny przy niesieniu / opuszczony przy siedzeniu) -->
+            <path id="basket-handle-front" d="M26,33 C34,11 86,11 94,33" fill="none" stroke="#ffad5c" stroke-width="4.2" stroke-linecap="round" />
+          </svg>
+        </div>
+
+        <div class="quack-pop" id="quack-pop">KWA!</div>
+      </div>
+
+      <div class="dw-input-wrap">
+        <div class="dw-input">Kwa! Zapytaj o części...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-hud">
+    <span id="phase-label">FAZA: WEJŚCIE Z KOSZYKIEM</span>
+    <button type="button" id="btn-toggle">PAUZA</button>
+    <button type="button" id="btn-replay">OD NOWA</button>
+  </div>
+
+  <script>
+    (function () {
+      const SPRITE_DIR = 'assets/duck_basket/';
+      const SPRITES = [
+        'stroll_0_c.png', 'stroll_1_l.png', 'stroll_2_c.png', 'stroll_3_r.png',
+        'look_left.png', 'look_right.png', 'set_down.png',
+        'flap_up.png', 'flap_down.png',
+        'sit_closed.png', 'sit_quack.png'
+      ];
+      SPRITES.forEach(s => { const i = new Image(); i.src = SPRITE_DIR + s; });
+
+      const duckEl = document.getElementById('duck-actor');
+      const duckImg = document.getElementById('duck-img');
+      const basketBack = document.getElementById('basket-back');
+      const basketFront = document.getElementById('basket-front');
+      const basketHandleFront = document.getElementById('basket-handle-front');
+      const shadowEl = document.getElementById('dw-shadow');
+      const quackEl = document.getElementById('quack-pop');
+      const phaseEl = document.getElementById('phase-label');
+      const btnToggle = document.getElementById('btn-toggle');
+      const btnReplay = document.getElementById('btn-replay');
+
+      let currentSprite = '';
+      function setSprite(name) {
+        if (currentSprite === name) return;
+        currentSprite = name;
+        duckImg.src = SPRITE_DIR + name;
+      }
+
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+      // Pełna pętla choreografii (15.8 sekundy):
+      // 0.0 - 3.4s : Wchodzi z lewej poza ekranem, trzyma koszyk i rozgląda się na boki
+      // 3.4 - 4.4s : Zatrzymuje się, rozgląda i odkłada koszyk przed sobą
+      // 4.4 - 6.3s : Podlatuje delikatnie i niezgrabnie do góry, potem ląduje w koszyku (nogi się chowają!)
+      // 6.3 - 9.2s : Siedzi wygodnie w koszyku i kwacze na siedząco
+      // 9.2 - 11.0s: Podlatuje znowu niezgrabnie do góry poza koszyk i ląduje obok
+      // 11.0 - 11.9s: Pochyla się i podnosi koszyk
+      // 11.9 - 15.3s: Idzie dalej spacerowym krokiem w prawo z koszykiem, rozglądając się
+      // 15.3 - 15.8s: Krótka pauza poza kadrem przed pętlą
+      const TOTAL_DUR = 15.8;
+
+      let elapsed = 0;
+      let paused = false;
+      let lastTs = null;
+
+      function applyBasket(xPct, yPct, rotDeg, sx = 1, sy = 1, handleUp = true) {
+        const tf = `translate(-50%, -50%) rotate(${rotDeg.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+        basketBack.style.left = xPct + '%';
+        basketBack.style.top = yPct + '%';
+        basketBack.style.transform = tf;
+        basketFront.style.left = xPct + '%';
+        basketFront.style.top = yPct + '%';
+        basketFront.style.transform = tf;
+        basketHandleFront.style.opacity = handleUp ? '1' : '0.18';
+      }
+
+      function applyDuck(xPct, yPct, rotDeg, scale, clipBottomPct) {
+        duckEl.style.left = xPct + '%';
+        duckEl.style.top = yPct + '%';
+        duckEl.style.transform = `translate(-50%, -50%) rotate(${rotDeg.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+        duckEl.style.clipPath = clipBottomPct > 0.2 ? `inset(0% 0% ${clipBottomPct.toFixed(1)}% 0%)` : 'none';
+      }
+
+      function renderFrame(t) {
+        let dx = 50, dy = 56, drot = 0, dscale = 1, clipBottom = 0;
+        let bx = 50, by = 77, brot = 0, bsx = 1, bsy = 1, handleUp = true;
+        let showQuack = false;
+        let quackText = 'KWA!';
+        let shadowX = 50, shadowScale = 1;
+
+        if (t < 3.4) {
+          // ── FAZA 1: Wejście zza lewej krawędzi z koszykiem + rozglądanie się ──
+          phaseEl.textContent = 'FAZA 1/6: WCHODZI Z KOSZYKIEM I ROZGLĄDA SIĘ';
+          const p = easeInOut(t / 3.4);
+          dx = lerp(-24, 42, p);
+          const stepPhase = t * 5.2;
+          dy = 56 - Math.abs(Math.sin(stepPhase)) * 3.2;
+          drot = Math.sin(stepPhase) * 3.8;
+          // Cykl kroku z rozglądaniem się na boki
+          const frameIdx = Math.floor(t * 3.6) % 4;
+          setSprite(['stroll_0_c.png', 'stroll_1_l.png', 'stroll_2_c.png', 'stroll_3_r.png'][frameIdx]);
+
+          bx = dx + 17;
+          by = 68 - Math.abs(Math.sin(stepPhase)) * 2.6;
+          brot = Math.sin(stepPhase) * 4.5;
+          shadowX = dx + 6;
+        }
+        else if (t < 4.4) {
+          // ── FAZA 2: Rozgląda się i odkłada koszyk przed sobą ──
+          phaseEl.textContent = 'FAZA 2/6: ODKŁADA KOSZYK PRZED SOBĄ';
+          const p = (t - 3.4) / 1.0;
+          dx = lerp(42, 38, easeInOut(clamp(p * 1.4, 0, 1)));
+          if (p < 0.38) {
+            setSprite(p < 0.19 ? 'look_left.png' : 'look_right.png');
+            dy = 56;
+            bx = lerp(59, 53, p / 0.38);
+            by = 68;
+          } else {
+            const dp = easeOut((p - 0.38) / 0.62);
+            setSprite('set_down.png');
+            dy = 56 + Math.sin(dp * Math.PI) * 3.5;
+            drot = Math.sin(dp * Math.PI) * 5;
+            bx = lerp(53, 52, dp);
+            by = lerp(68, 78, dp);
+            if (dp > 0.85) {
+              const b = (dp - 0.85) / 0.15;
+              bsx = 1 + Math.sin(b * Math.PI) * 0.06;
+              bsy = 1 - Math.sin(b * Math.PI) * 0.06;
+            }
+          }
+          shadowX = 46;
+        }
+        else if (t < 6.3) {
+          // ── FAZA 3: Podlatuje delikatnie i niezgrabnie do góry i ląduje w koszyku ──
+          phaseEl.textContent = 'FAZA 3/6: NIEZGRABNY LOT I LĄDOWANIE W KOSZYKU';
+          const p = (t - 4.4) / 1.9;
+          bx = 52;
+          by = 78;
+          handleUp = false;
+
+          // Szybkie, niezgrabne trzepotanie skrzydełkami
+          setSprite(Math.floor(t * 10.5) % 2 === 0 ? 'flap_up.png' : 'flap_down.png');
+
+          if (p < 0.56) {
+            // Unoszenie się delikatnie i niezgrabnie w górę z lekkim kołysaniem
+            const up = easeInOut(p / 0.56);
+            dx = lerp(38, 52, up) + Math.sin(p * 18) * 1.6;
+            dy = lerp(56, 25, easeOut(p / 0.56)) + Math.sin(p * 24) * 1.4;
+            drot = Math.sin(p * 20) * 8.5;
+            dscale = lerp(1, 0.94, up);
+            clipBottom = 0;
+            shadowX = dx;
+            shadowScale = lerp(1, 0.58, up);
+          } else {
+            // Opadanie prosto do koszyka — nogi chowają się za przednią ścianką koszyka!
+            const dn = easeInOut((p - 0.56) / 0.44);
+            dx = 52 + Math.sin(dn * Math.PI * 2) * (1 - dn) * 1.8;
+            dy = lerp(25, 62, dn);
+            drot = Math.sin(dn * Math.PI * 3) * (1 - dn) * 6;
+            dscale = lerp(0.94, 0.88, dn);
+            // Gdy kaczka wpada poniżej krawędzi koszyka (dn > 0.32), nogi płynnie znikają w środku!
+            clipBottom = dn > 0.30 ? lerp(0, 35, clamp((dn - 0.30) / 0.70, 0, 1)) : 0;
+
+            if (dn > 0.82) {
+              const sq = (dn - 0.82) / 0.18;
+              bsx = 1 + Math.sin(sq * Math.PI) * 0.08;
+              bsy = 1 - Math.sin(sq * Math.PI) * 0.08;
+            }
+            shadowX = 52;
+            shadowScale = lerp(0.58, 1.05, dn);
+          }
+        }
+        else if (t < 9.2) {
+          // ── FAZA 4: Siedzi w koszyku i kwacze na siedząco! ──
+          phaseEl.textContent = 'FAZA 4/6: SIEDZI W KOSZYKU I KWACZE';
+          const p = t - 6.3;
+          bx = 52;
+          by = 78;
+          handleUp = false;
+          dx = 52;
+          dscale = 0.88;
+          clipBottom = 35;
+          shadowX = 52;
+
+          // 3 wesołe kwaknięcia z lekkim podskokiem w koszyku
+          const quackCycle = p % 0.88;
+          const isQuacking = (quackCycle > 0.14 && quackCycle < 0.44);
+          setSprite(isQuacking ? 'sit_quack.png' : 'sit_closed.png');
+          dy = 62 - (isQuacking ? 2.2 : 0) + Math.sin(p * 3.5) * 0.7;
+          drot = isQuacking ? -3.5 : Math.sin(p * 2.2) * 1.8;
+          bsx = isQuacking ? 1.03 : 1;
+          bsy = isQuacking ? 0.97 : 1;
+          showQuack = isQuacking;
+          quackText = p < 1.0 ? 'KWA!' : (p < 1.9 ? 'KWA KWA!' : 'KWA!');
+        }
+        else if (t < 11.0) {
+          // ── FAZA 5: Podlatuje znowu niezgrabnie do góry poza koszyk ──
+          phaseEl.textContent = 'FAZA 5/6: PODLATUJE POZA KOSZYK';
+          const p = (t - 9.2) / 1.8;
+          bx = 52;
+          by = 78;
+          handleUp = false;
+          setSprite(Math.floor(t * 10.5) % 2 === 0 ? 'flap_up.png' : 'flap_down.png');
+
+          if (p < 0.52) {
+            // Wyskakuje z koszyka — nogi wyłaniają się z powrotem!
+            const up = easeOut(p / 0.52);
+            dx = lerp(52, 42, up) + Math.sin(p * 18) * 1.6;
+            dy = lerp(62, 24, up);
+            drot = Math.sin(p * 22) * 8;
+            dscale = lerp(0.88, 0.96, up);
+            clipBottom = up < 0.48 ? lerp(35, 0, up / 0.48) : 0;
+            shadowX = dx;
+            shadowScale = lerp(1.0, 0.58, up);
+          } else {
+            // Opada obok koszyka
+            const dn = easeInOut((p - 0.52) / 0.48);
+            dx = lerp(42, 38, dn);
+            dy = lerp(24, 56, dn);
+            drot = Math.sin(dn * Math.PI * 2) * (1 - dn) * 5;
+            dscale = lerp(0.96, 1.0, dn);
+            clipBottom = 0;
+            shadowX = dx;
+            shadowScale = lerp(0.58, 1.0, dn);
+          }
+        }
+        else if (t < 11.9) {
+          // ── FAZA 6a: Podnosi koszyk z podłogi ──
+          phaseEl.textContent = 'FAZA 6/6: PODNOSI KOSZYK I IDZIE DALEJ';
+          const p = easeInOut((t - 11.0) / 0.9);
+          setSprite('set_down.png');
+          dx = lerp(38, 42, p);
+          dy = 56 + Math.sin(p * Math.PI) * 3.2;
+          drot = Math.sin(p * Math.PI) * 5;
+          bx = lerp(52, 59, p);
+          by = lerp(78, 68, p);
+          handleUp = true;
+          shadowX = 46;
+        }
+        else if (t < 15.3) {
+          // ── FAZA 6b: Idzie dalej spacerowym krokiem w prawo, rozglądając się ──
+          phaseEl.textContent = 'FAZA 6/6: SPACER Z KOSZYKIEM I ROZGLĄDANIE SIĘ';
+          const p = easeInOut((t - 11.9) / 3.4);
+          dx = lerp(42, 128, p);
+          const stepPhase = t * 5.2;
+          dy = 56 - Math.abs(Math.sin(stepPhase)) * 3.2;
+          drot = Math.sin(stepPhase) * 3.8;
+          const frameIdx = Math.floor(t * 3.6) % 4;
+          setSprite(['stroll_0_c.png', 'stroll_1_l.png', 'stroll_2_c.png', 'stroll_3_r.png'][frameIdx]);
+
+          bx = dx + 17;
+          by = 68 - Math.abs(Math.sin(stepPhase)) * 2.6;
+          brot = Math.sin(stepPhase) * 4.5;
+          handleUp = true;
+          shadowX = dx + 6;
+        }
+        else {
+          // Krótka pauza poza kadrem przed powrotem z lewej
+          dx = -30;
+          bx = -15;
+          shadowScale = 0;
+        }
+
+        applyBasket(bx, by, brot, bsx, bsy, handleUp);
+        applyDuck(dx, dy, drot, dscale, clipBottom);
+        shadowEl.style.left = shadowX + '%';
+        shadowEl.style.transform = `translateX(-50%) scale(${shadowScale.toFixed(2)})`;
+        quackEl.textContent = quackText;
+        quackEl.classList.toggle('show', showQuack);
+      }
+
+      function tick(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (!paused) {
+          elapsed = (elapsed + dt) % TOTAL_DUR;
+          renderFrame(elapsed);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      btnToggle.addEventListener('click', () => {
+        paused = !paused;
+        btnToggle.textContent = paused ? 'WZNÓW' : 'PAUZA';
+      });
+      btnReplay.addEventListener('click', () => {
+        elapsed = 0;
+        paused = false;
+        btnToggle.textContent = 'PAUZA';
+        renderFrame(0);
+      });
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { e.preventDefault(); btnToggle.click(); }
+        if (e.key === 'r' || e.key === 'R') { btnReplay.click(); }
+      });
+
+      renderFrame(0);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
