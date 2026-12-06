@@ -1,9 +1,11 @@
 /** Rozmowy przy ogłoszeniach (PC): lista i otwarta rozmowa. Na telefonie: Społeczność. */
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 import { DeskConversations } from '@/desk/screens/Conversations';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
 export default function ConversationsRoute() {
-  return useWideLayout() ? <DeskConversations /> : <Redirect href="/community" />;
+  const params = useLocalSearchParams<{ listing?: string; with?: string }>();
+  if (!useWideLayout()) return <Redirect href="/community" />;
+  return <DeskConversations listingId={params.listing ? Number(params.listing) : undefined} withUser={params.with} />;
 }
