@@ -6,7 +6,7 @@ Przeliczanie (`recompute_prices`) liczy mediany funkcją okna `MEDIAN()` w Maria
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import bindparam, func, or_, select, text
@@ -25,8 +25,10 @@ from app.modules.prices.schemas import (
     Demand,
     Medians,
     PeriodMedian,
+    PriceHistory,
     PriceInfo,
     PriceItemType,
+    Sale,
     Supply,
 )
 
@@ -121,6 +123,26 @@ async def get_price_info(db: AsyncSession, item_type: PriceItemType, item_id: in
             listings=await _active_listings(db, item_type, item_id, SUPPLY_TYPES),
         ),
         demand=Demand(listings=await _active_listings(db, item_type, item_id, ("seek",))),
+    )
+
+
+async def get_price_history(
+    db: AsyncSession, item_type: PriceItemType, item_id: int, days: int | None = None
+) -> PriceHistory:
+    """Sprzedaże przedmiotu (ogłoszenia z `sold_at` i `sold_price`), opcjonalnie z ostatnich `days` dni."""
+    await ensure_item_exists(db, item_type, item_id)
+    column = Listing.component_id if item_type == "component" else Listing.device_id
+    stmt = select(Listing.sold_at, Listing.sold_price, Listing.type).where(
+        column == item_id, Listing.sold_at.is_not(None), Listing.sold_price.is_not(None)
+    )
+    if days is not None:
+        now = await db.scalar(select(func.now()))
+        stmt = stmt.where(Listing.sold_at >= now - timedelta(days=days))
+    rows = await db.execute(stmt.order_by(Listing.sold_at, Listing.id))
+    return PriceHistory(
+        item_type=item_type,
+        item_id=item_id,
+        sales=[Sale(sold_at=at, price=float(price), listing_type=type_) for at, price, type_ in rows],
     )
 
 

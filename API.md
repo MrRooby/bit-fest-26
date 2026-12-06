@@ -194,6 +194,7 @@ Punkty za akcje (w konfiguracji):
 | Metoda | Endpoint | Opis |
 |---|---|---|
 | GET | `/prices/{item_type}/{item_id}` | mediany z `price_stats` (tydzień, miesiąc, całość) + podaż i popyt |
+| GET | `/prices/{item_type}/{item_id}/history` | historia sprzedaży (data, cena, typ ogłoszenia) od najstarszej; `?days=` zawęża do ostatnich dni |
 
 - Mediany przelicza zadanie w tle (`lifespan`) raz dziennie i zapisuje w `price_stats`; endpoint tylko czyta gotowe wartości.
 - Przeliczanie jest rozłożone w czasie: małe porcje komponentów i urządzeń z przerwami między nimi, a nie wszystko naraz, żeby nie obciążać serwera.

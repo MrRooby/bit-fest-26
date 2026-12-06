@@ -141,6 +141,7 @@ PostOut: `{id, thread_id, author, author_level, content, created_at, updated_at}
 | Metoda | Ścieżka | X-User | Odpowiedź | Błędy |
 |---|---|---|---|---|
 | GET | `/api/prices/{item_type}/{item_id}` | — | `{item_type, item_id, medians{week, month, all}, supply{inventory_users, listings}, demand{listings}}` | 404, 422 zły `item_type` |
+| GET | `/api/prices/{item_type}/{item_id}/history` | — (`?days=1..3650`) | `{item_type, item_id, sales[{sold_at, price, listing_type}]}` od najstarszej; oddane za darmo z ceną 0 | 404, 422 |
 
 `item_type`: `component` | `device`. Każdy okres: `{median_price, sales_count, computed_at}` albo `null`, gdy zadanie jeszcze nie przeliczyło.
 
