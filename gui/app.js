@@ -1053,6 +1053,7 @@
           ${userCard(D.me.nick)}
           <a class="btn ghost" href="#/uzytkownik">${icon('swap')} Zmień użytkownika</a>
         </section>
+        ${paletteCard()}
         <section class="set-card wide">
           <div class="section-title"><h3>Pobrane dane</h3><span class="line"></span></div>
           <div class="packs">
@@ -1128,6 +1129,30 @@
             : '<p class="muted">Brak skanów.</p>'}
         </aside>
       </div></div>`;
+  }
+
+  // ---------- paleta ----------
+
+  const PALETTE_SLOTS = [['--c-bg', 'Tło'], ['--c-deep', 'Linie i wypełnienia'], ['--c-primary', 'Akcje'], ['--c-text', 'Tekst'], ['--c-alert', 'Braki i błędy']];
+  const PALETTE_DEFAULT = { '--c-bg': '#0A0A0A', '--c-deep': '#3D1A3D', '--c-primary': '#FF6700', '--c-text': '#FFB627', '--c-alert': '#9B1D20' };
+  function loadPalette() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('palette') || '{}'); } catch { saved = {}; }
+    Object.entries(saved).forEach(([k, val]) => document.documentElement.style.setProperty(k, val));
+  }
+  const paletteNow = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+  function setPalette(k, val) {
+    document.documentElement.style.setProperty(k, val);
+    const saved = JSON.parse(localStorage.getItem('palette') || '{}');
+    saved[k] = val;
+    localStorage.setItem('palette', JSON.stringify(saved));
+  }
+  function paletteCard() {
+    return `<section class="set-card wide">
+      <div class="section-title"><h3>Paleta</h3><span class="line"></span></div>
+      <div class="swatches">${PALETTE_SLOTS.map(([k, label]) => `<label class="swatch"><input type="color" data-palette="${k}" value="${paletteNow(k)}"><span><b>${label}</b><small>${paletteNow(k).toUpperCase()}</small></span></label>`).join('')}</div>
+      <div class="pal-row"><input id="pal-paste" placeholder="#0A0A0A #3D1A3D #FF6700 #FFB627 #9B1D20" autocomplete="off" aria-label="Pięć kolorów"><button class="btn" data-pal-paste="1">Wklej</button><button class="btn ghost" data-pal-reset="1">Domyślna</button></div>
+    </section>`;
   }
 
   function chartPanels(key, kind, item, listingIds) {
@@ -1207,6 +1232,12 @@
       keepScroll();
       return;
     }
+    if (t.dataset.palReset) { localStorage.removeItem('palette'); PALETTE_SLOTS.forEach(([k]) => document.documentElement.style.removeProperty(k)); keepScroll(); return; }
+    if (t.dataset.palPaste) {
+      const hexes = ($('#pal-paste').value.match(/#?[0-9a-fA-F]{6}\b/g) || []).map((h) => (h[0] === '#' ? h : `#${h}`));
+      if (hexes.length === 5) { PALETTE_SLOTS.forEach(([k], i) => setPalette(k, hexes[i])); keepScroll(); }
+      return;
+    }
     if (t.dataset.scanMode) { state.scan.mode = t.dataset.scanMode; keepScroll(); return; }
     if (t.dataset.offCatalog) {
       state.offline.catalog = t.dataset.offCatalog === 'delete' ? null : dateLabel(new Date().toISOString().slice(0, 10));
@@ -1245,6 +1276,7 @@
     if (t.id === 'server-close') { D.server.host = $('#server-input').value.trim() || D.server.host; $('#server-pop').classList.remove('open'); }
   });
   document.addEventListener('input', (e) => {
+    if (e.target.dataset.palette) { setPalette(e.target.dataset.palette, e.target.value); e.target.nextElementSibling.querySelector('small').textContent = e.target.value.toUpperCase(); return; }
     if (e.target.id === 'q') { state.q = e.target.value; render(true); }
     if (e.target.dataset.cdraft) state.cdraft[e.target.dataset.cdraft] = e.target.value;
     if (e.target.dataset.idraft) {
@@ -1430,6 +1462,7 @@
   $('#me-nick').textContent = '@' + D.me.nick;
   $('#me-rank').textContent = `Poziom ${D.me.level} · ${D.me.points} pkt`;
  
+  loadPalette();
   renderNotifs();
   $('#server-input').value = D.server.host;
   render();

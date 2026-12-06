@@ -1,0 +1,9 @@
+/* Paleta: pięć kolorów, z których liczona jest cała reszta (style.css).
+   Żeby przetestować inną, podmień tu wartości albo ustaw je w Ustawieniach > Paleta. */
+:root {
+  --c-bg: #0A0A0A;       /* tło */
+  --c-deep: #3D1A3D;     /* linie, wypełnienia, aktywne pola */
+  --c-primary: #FF6700;  /* przyciski, menu, akcje */
+  --c-text: #FFB627;     /* tekst i treść */
+  --c-alert: #9B1D20;    /* braki, usterki, błędy */
+}
