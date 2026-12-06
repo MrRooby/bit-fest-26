@@ -20,6 +20,7 @@ describe('parseSettings', () => {
       theme: 'mocha',
       language: 'szl',
       offline: true,
+      deskPalette: { preset: 'halloween', custom: { text: '#ffffff', bg: 'zły' } },
     });
     expect(parseSettings(raw)).toEqual({
       serverUrl: 'http://192.168.1.10:8000',
@@ -27,11 +28,12 @@ describe('parseSettings', () => {
       theme: 'mocha',
       language: 'szl',
       offline: true,
+      deskPalette: { preset: 'halloween', custom: { text: '#FFFFFF' } },
     });
   });
 
   it('zastępuje nieznane wartości domyślnymi', () => {
-    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'en', offline: 'tak' });
+    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'en', offline: 'tak', deskPalette: { preset: 'neon' } });
     expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS);
   });
 });
