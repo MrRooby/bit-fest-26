@@ -17,9 +17,10 @@ type Props = {
   style?: StyleProp<ViewStyle>;
   credit?: boolean;
   iconSize?: number;
+  testID?: string;
 };
 
-export function Photo({ type, id, fallback, icon = 'chip', style, credit, iconSize = 34 }: Props) {
+export function Photo({ type, id, fallback, icon = 'chip', style, credit, iconSize = 34, testID }: Props) {
   const c = useDesk();
   const { settings } = useSettings();
   const main = useItemImages(type, id || null);
@@ -28,7 +29,7 @@ export function Photo({ type, id, fallback, icon = 'chip', style, credit, iconSi
   const img = main.data?.items[0] ?? alt.data?.items[0];
   const uri = img ? imageUri(settings.serverUrl, img) : null;
   return (
-    <View style={[st.box, { backgroundColor: c.panel2 }, style]}>
+    <View testID={testID} style={[st.box, { backgroundColor: c.panel2 }, style]}>
       {uri ? (
         <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
       ) : (

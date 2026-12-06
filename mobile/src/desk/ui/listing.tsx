@@ -62,9 +62,10 @@ export function ListingRow({ listing }: { listing: Listing }) {
   const router = useRouter();
   return (
     <Pressable
+      testID="duck-listing-row"
       onPress={() => router.push(`/listing/${listing.id}`)}
       style={({ hovered }: { hovered?: boolean }) => [st.row, { borderColor: hovered ? c.contentLine : c.line, backgroundColor: c.panel }]}>
-      <Photo {...listingPhoto(listing)} style={st.rowPh} />
+      <Photo testID="duck-listing-photo" {...listingPhoto(listing)} style={st.rowPh} />
       <View style={st.rowBody}>
         <TypeTag type={listing.type} />
         <Txt bold size={20}>{listing.title}</Txt>
@@ -87,9 +88,10 @@ export function ListingTile({ listing }: { listing: Listing }) {
   const router = useRouter();
   return (
     <Pressable
+      testID="duck-listing-row"
       onPress={() => router.push(`/listing/${listing.id}`)}
       style={({ hovered }: { hovered?: boolean }) => [st.tile, { borderColor: hovered ? c.contentLine : c.line, backgroundColor: c.panel }]}>
-      <Photo {...listingPhoto(listing)} style={st.tilePh} />
+      <Photo testID="duck-listing-photo" {...listingPhoto(listing)} style={st.tilePh} />
       <View style={st.tileBody}>
         <TypeTag type={listing.type} />
         <Txt bold size={17} numberOfLines={2}>{listing.title}</Txt>
