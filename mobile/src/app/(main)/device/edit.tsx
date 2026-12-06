@@ -42,6 +42,8 @@ import {
   type PickedComponent,
 } from '@/features/catalog/logic';
 import type { DeviceDetail } from '@/features/catalog/types';
+import { DeskDeviceForm } from '@/desk/screens/CatalogForm';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const FIELDS: readonly { key: keyof DeviceForm; label: string; multiline?: boolean; url?: boolean }[] = [
   { key: 'manufacturer', label: 'Producent' },
@@ -234,7 +236,7 @@ function DeviceFormBody({ id, initial }: { id: number | null; initial: Initial }
   );
 }
 
-export default function DeviceEditScreen() {
+function PhoneDeviceEditScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = routeId(params.id);
   const { settings } = useSettings();
@@ -261,3 +263,9 @@ const styles = StyleSheet.create({
   small: { fontSize: 11 },
   add: { marginTop: 10 },
 });
+
+export default function DeviceEditScreen() {
+  const params = useLocalSearchParams<{ id?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskDeviceForm id={params.id ? Number(params.id) : undefined} /> : <PhoneDeviceEditScreen />;
+}
