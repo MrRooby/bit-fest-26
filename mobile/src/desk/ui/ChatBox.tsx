@@ -8,7 +8,8 @@ import { useSettings } from '@/settings/SettingsProvider';
 
 import { useDesk } from '../theme/useDesk';
 import { formatDate } from './format';
-import { Btn, Input, Txt } from './kit';
+import { Btn, Txt } from './kit';
+import { MessageInput } from './MessageInput';
 
 export function ChatBox({ listingId, withUser, minHeight = 220 }: { listingId: number; withUser: string | null; minHeight?: number }) {
   const c = useDesk();
@@ -48,14 +49,7 @@ export function ChatBox({ listingId, withUser, minHeight = 220 }: { listingId: n
       </View>
       {send.error ? <Txt size={14} color={c.alert} style={{ paddingHorizontal: 16, paddingBottom: 8 }}>{describeError(send.error)}</Txt> : null}
       <View style={[st.form, { borderTopColor: c.line }]}>
-        <Input
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={submit}
-          editable={!!me}
-          placeholder={withUser ? `wiadomość do ${withUser}…` : 'wiadomość…'}
-          style={{ flex: 1, borderWidth: 0 }}
-        />
+        <MessageInput value={text} onChange={setText} onSubmit={submit} editable={!!me} placeholder={withUser ? `wiadomość do ${withUser}…` : 'wiadomość…'} />
         <Btn label="Wyślij" icon="send" onPress={submit} busy={send.isPending} disabled={!me} />
       </View>
     </View>

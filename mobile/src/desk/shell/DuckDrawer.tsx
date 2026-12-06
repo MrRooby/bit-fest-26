@@ -8,7 +8,8 @@ import type { ChatMessage } from '@/features/assistant/types';
 import { DuckChatter } from '@/duck/DuckChatter';
 
 import { DESK, useDesk } from '../theme/useDesk';
-import { Icon, IconBtn, Input, Txt } from '../ui/kit';
+import { Icon, IconBtn, Txt } from '../ui/kit';
+import { MessageInput } from '../ui/MessageInput';
 
 type Msg = ChatMessage & { error?: boolean };
 
@@ -63,14 +64,7 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
         {ask.isPending ? <Txt size={14} color={c.muted}>Naczelny Złomiarz myśli…</Txt> : null}
       </ScrollView>
       <View style={[st.form, { borderTopColor: c.line }]}>
-        <Input
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={send}
-          editable={enabled}
-          placeholder="zapytaj Naczelnego Złomiarza…"
-          style={{ flex: 1, borderWidth: 0 }}
-        />
+        <MessageInput value={text} onChange={setText} onSubmit={send} editable={enabled} placeholder="zapytaj Naczelnego Złomiarza…" />
         <Pressable accessibilityRole="button" accessibilityLabel="Wyślij" onPress={send} style={[st.send, { backgroundColor: c.accent }]}>
           <Icon name="send" size={22} color={c.bg} />
         </Pressable>
@@ -85,5 +79,5 @@ const st = StyleSheet.create({
   msgs: { padding: 16, gap: 12 },
   msg: { maxWidth: '86%', padding: 12, borderWidth: 1, gap: 4 },
   form: { flexDirection: 'row', borderTopWidth: 1 },
-  send: { width: 56, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 56, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
 });
