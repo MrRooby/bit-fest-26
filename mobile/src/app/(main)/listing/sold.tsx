@@ -2,7 +2,7 @@
  * Oznaczanie ogłoszenia jako sprzedane (sell, z ceną) albo oddane (give, cena 0)
  * (GUI.md ekran 18, `POST /api/listings/{id}/sold`). Parametr trasy: `id`.
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -31,6 +31,7 @@ import {
   soldActionLabel,
 } from '@/features/market/logic';
 import type { ListingDetail } from '@/features/market/types';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function SoldForm({ listing }: { listing: ListingDetail }) {
   const { colors } = useAppTheme();
@@ -110,7 +111,7 @@ function SoldForm({ listing }: { listing: ListingDetail }) {
   );
 }
 
-export default function ListingSoldScreen() {
+function PhoneListingSoldScreen() {
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ id: string }>();
   const id = idParam(params.id);
@@ -163,3 +164,9 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
   flex: { flex: 1 },
 });
+
+export default function ListingSoldScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <Redirect href={`/listing/${params.id}`} /> : <PhoneListingSoldScreen />;
+}
