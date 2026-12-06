@@ -13,7 +13,7 @@ import { useMe } from '@/features/profile/api';
 import { useInventory } from '@/features/stock/api';
 import { useSettings } from '@/settings/SettingsProvider';
 
-import { DESK, useDesk } from '../theme/useDesk';
+import { BRAND_FONT, DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
 import { useAvatarUri } from '../ui/avatars';
 import { APP_NAME, BrandMark, useBrandHead } from '../ui/Brand';
@@ -49,7 +49,7 @@ function MenuTab({ tab, active, badge }: { tab: Tab; active: boolean; badge?: nu
         { borderColor: active ? c.accent : hovered ? c.accentLine : c.line, backgroundColor: active ? c.accent : hovered ? c.panel2 : c.bg },
       ]}>
       <Icon name={tab.icon} size={26} color={active ? c.bg : c.accent} style={{ width: 30, textAlign: 'center' }} />
-      <Txt caps size={17} color={active ? c.bg : c.text} style={{ flex: 1 }}>{tab.label}</Txt>
+      <Txt size={24} color={active ? c.bg : c.text} style={{ flex: 1, fontFamily: BRAND_FONT, fontWeight: 'normal', textTransform: 'uppercase', letterSpacing: 2 }}>{tab.label}</Txt>
       {badge ? (
         <View style={[st.badge, active ? { backgroundColor: c.bg, borderColor: c.bg } : { borderColor: c.contentLine, backgroundColor: c.contentSoft }]}>
           <Txt bold size={17} color={active ? c.accent : c.content}>{badge}</Txt>
