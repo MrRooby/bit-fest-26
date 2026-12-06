@@ -86,7 +86,7 @@ a { color: inherit; }
 }
 .brand-mark, .brand-word { display: block; height: 30px; }
 .brand-mark { width: 51px; background: var(--accent); -webkit-mask: url(img/logo.svg) no-repeat center / contain; mask: url(img/logo.svg) no-repeat center / contain; }
-.brand-word { width: 301px; background: var(--text); -webkit-mask: url(img/wordmark.svg) no-repeat center / contain; mask: url(img/wordmark.svg) no-repeat center / contain; }
+.brand-word { width: 201px; background: var(--text); -webkit-mask: url(img/wordmark.svg) no-repeat center / contain; mask: url(img/wordmark.svg) no-repeat center / contain; }
 
 .status {
   display: flex; align-items: center; gap: 10px;
