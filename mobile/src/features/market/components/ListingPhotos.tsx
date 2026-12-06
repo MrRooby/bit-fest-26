@@ -3,12 +3,13 @@
  * Bez zdjęć ogłoszenia pokazuje zdjęcia przedmiotu z katalogu z dopiskiem.
  */
 import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { imageUri, useItemImages } from '@/api/images';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
+import { RemoteImage } from '@/ui/RemoteImage';
 
 import type { ListingDetail } from '../types';
 
@@ -32,7 +33,7 @@ export function ListingPhotos({ listing }: { listing: ListingDetail }) {
 
   return (
     <View>
-      {uri ? <Image source={{ uri }} style={[styles.hero, { borderColor: colors.line }]} resizeMode="cover" /> : null}
+      {uri ? <RemoteImage uri={uri} style={[styles.hero, { borderColor: colors.line }]} /> : null}
       <Pressable
         disabled={!current.source_url}
         onPress={() => {
@@ -56,10 +57,9 @@ export function ListingPhotos({ listing }: { listing: ListingDetail }) {
                 accessibilityState={{ selected: i === index }}
                 onPress={() => setIndex(i)}
               >
-                <Image
-                  source={{ uri: thumb }}
+                <RemoteImage
+                  uri={thumb}
                   style={[styles.thumb, { borderColor: i === index ? colors.accent : colors.line }]}
-                  resizeMode="cover"
                 />
               </Pressable>
             ) : null;

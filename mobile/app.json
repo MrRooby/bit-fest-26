@@ -64,7 +64,8 @@
           "imageWidth": 160
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-image"
     ],
     "scheme": "bimity",
     "backgroundColor": "#13151c",
