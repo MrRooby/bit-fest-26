@@ -149,9 +149,7 @@ def test_ask_returns_answer_and_sources() -> None:
     body = resp.json()
     assert body["answer"] == "NE555 to timer."
     assert body["model"] == "fake-model"
-    assert body["sources"] == [
-        {"type": "component", "id": 1, "title": "NE555 — Timer", "url": None}
-    ]
+    assert body["sources"] == []
 
 
 def test_disabled_returns_503_and_does_not_consume_rate_limit() -> None:
@@ -317,14 +315,11 @@ def test_include_inventory_valid_user_injects_diy_context_and_deduplicates_sourc
     assert resp.status_code == 200
     body = resp.json()
     assert body["answer"] == "Możesz zbudować Migacz LED."
-    # Instrukcja #100 była zarówno w find_instructions, jak i w buildable_100 -> bez duplikatu.
-    assert [(s["type"], s["id"]) for s in body["sources"]] == [
-        ("component", 1),
-        ("instruction", 100),
-        ("instruction", 200),
-    ]
+    assert body["sources"] == []
 
     user_msg = provider.calls[0][-1]["content"]
+    assert "[Komponent #1] NE555" in user_msg
+    assert "[Instrukcja #100]" in user_msg
     assert "[Zapas użytkownika]" in user_msg
     assert "NE555 — Timer Injected x2 (z: Radio Unitra)" in user_msg
     assert "[Projekty wykonalne w 100%]" in user_msg

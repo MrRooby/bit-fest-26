@@ -3,7 +3,7 @@
  * treść Markdown, zdjęcia i „Kto ma brakujące” (ogłoszenia i osoby z publicznym zapasem).
  */
 import { useRouter } from 'expo-router';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { imageUri } from '@/api/images';
 import { useInstruction, useInstructionMissing } from '@/features/catalog/api';
@@ -11,6 +11,7 @@ import { sameUser } from '@/features/catalog/logic';
 import type { MissingComponent } from '@/features/catalog/types';
 import { usePublicProfile } from '@/features/profile/api';
 import { useSettings } from '@/settings/SettingsProvider';
+import { RemoteImage } from '@/ui/RemoteImage';
 
 import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
@@ -155,7 +156,7 @@ export function DeskInstruction({ id }: { id: number }) {
                         const uri = imageUri(settings.serverUrl, img);
                         return (
                           <View key={img.id} style={[st.photo, { borderColor: c.line, backgroundColor: c.panel2 }]}>
-                            {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
+                            {uri ? <RemoteImage uri={uri} style={StyleSheet.absoluteFill} /> : null}
                             {img.author || img.license ? (
                               <View style={[st.credit, { backgroundColor: c.bg }]}>
                                 <Txt size={12} color={c.muted}>{['fot.', img.author, img.license].filter(Boolean).join(' ')}</Txt>

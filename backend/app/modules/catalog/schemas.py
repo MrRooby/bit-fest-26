@@ -209,3 +209,17 @@ class TradeNameAdd(BaseModel):
 
 class EanAdd(BaseModel):
     ean: Ean
+
+
+class CategoryGroupOut(BaseModel):
+    """Grupa kategorii poziomu ogólnego wraz z przypisanymi kategoriami szczegółowymi."""
+
+    name: str
+    categories: list[str]
+
+
+class CatalogCategoriesOut(BaseModel):
+    """Dwupoziomowe drzewo kategorii katalogu dla urządzeń i komponentów."""
+
+    devices: list[CategoryGroupOut]
+    components: list[CategoryGroupOut]

@@ -3,6 +3,7 @@ import type { Page } from '@/api/types';
 import {
   buildableStatus,
   createBody,
+  faultsLabel,
   findItemInPages,
   formatPrice,
   holderDevice,
@@ -17,6 +18,7 @@ import {
   patchItemInPages,
   pickedFromComponent,
   pickedFromDevice,
+  sellParams,
   stepQuantity,
   stockKeys,
 } from '../logic';
@@ -63,11 +65,34 @@ describe('nazwy i ścieżki pozycji', () => {
     expect(itemKind(empty)).toBeNull();
   });
 
-  it('wiersz ilości i usterek jak w projekcie', () => {
+  it('wiersz ilości bez usterek', () => {
     const faults = [
       { id: 1, inventory_item_id: 1, listing_id: null, component_id: null, description: 'x', created_at: '' },
     ];
-    expect(itemCounts(item(1, { quantity: 1, faults }))).toBe('Ilość: 1 · Usterki: 1');
+    expect(itemCounts(item(1, { quantity: 1, faults }))).toBe('Ilość: 1');
+    expect(itemCounts(item(1, { quantity: 5, faults: [] }))).toBe('Ilość: 5');
+  });
+
+  it('odmiana etykiety usterek', () => {
+    expect(faultsLabel(1)).toBe('1 usterka');
+    expect(faultsLabel(2)).toBe('2 usterki');
+    expect(faultsLabel(4)).toBe('4 usterki');
+    expect(faultsLabel(5)).toBe('5 usterek');
+    expect(faultsLabel(12)).toBe('12 usterek');
+    expect(faultsLabel(22)).toBe('22 usterki');
+  });
+
+  it('parametry wystawienia ogłoszenia dla komponentu i urządzenia', () => {
+    expect(sellParams(item(1))).toEqual({
+      type: 'sell',
+      title: 'NE555 · Timer 555',
+      component_id: '32',
+    });
+    expect(sellParams(item(2, { component: null, device }))).toEqual({
+      type: 'sell',
+      title: 'TP-Link TL-WR841N v9',
+      device_id: '19',
+    });
   });
 });
 
@@ -167,7 +192,13 @@ describe('wybierak i dodawanie', () => {
 
 describe('klucze zapytań', () => {
   it('wszystkie zaczynają się od stock', () => {
-    expect(stockKeys.inventory('mrrooby')[0]).toBe('stock');
+    expect(stockKeys.inventory('mrrooby')).toEqual(['stock', 'inventory', 'mrrooby']);
+    expect(stockKeys.inventory('mrrooby', { kind: 'device', q: 'korg' })).toEqual([
+      'stock',
+      'inventory',
+      'mrrooby',
+      { kind: 'device', group: '', category: '', q: 'korg' },
+    ]);
     expect(stockKeys.item('mrrooby', 5)).toEqual(['stock', 'item', 'mrrooby', 5]);
     expect(stockKeys.missing(null, 9)[0]).toBe('stock');
   });

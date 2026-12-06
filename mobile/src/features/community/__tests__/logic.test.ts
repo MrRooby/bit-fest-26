@@ -1,18 +1,25 @@
 import { ApiError, NetworkError } from '@/api/client';
 
 import {
+  addTags,
   chatErrorText,
   chatRole,
   chatRouteParams,
   cleanText,
   composeBlockReason,
+  filterTags,
   formatWhen,
   initial,
   isMine,
   latestWindowOffset,
+  normalizeTag,
   parseApiDate,
   previewText,
   repliesLabel,
+  splitTagDraft,
+  tagSuggestions,
+  TAGS_MAX,
+  THREAD_SORTS,
   wasEdited,
 } from '../logic';
 
@@ -151,5 +158,45 @@ describe('chatErrorText', () => {
     expect(chatErrorText(new NetworkError('Brak połączenia z serwerem.'), false).text).toBe(
       'Brak połączenia z serwerem.',
     );
+  });
+});
+
+describe('tagi i sortowanie forum', () => {
+  it('normalizeTag ujednolica wielkość liter, polskie znaki, spacje i usuwa znaki specjalne', () => {
+    expect(normalizeTag('  #Hot Air  ')).toBe('hot-air');
+    expect(normalizeTag('Zasilacz_ATX--v2!')).toBe('zasilacz_atx-v2');
+    expect(normalizeTag('Źródło')).toBe('źródło');
+    expect(normalizeTag('---')).toBe('');
+  });
+
+  it('addTags usuwa duplikaty i respektuje limit TAGS_MAX', () => {
+    expect(addTags(['diy'], 'DIY, hot air, #odzysk,  ,')).toEqual(['diy', 'hot-air', 'odzysk']);
+    const full = addTags([], 'a,b,c,d,e,f,g');
+    expect(full).toHaveLength(TAGS_MAX);
+    expect(full).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('splitTagDraft przenosi tagi przed przecinkiem i zostawia resztę w polu', () => {
+    expect(splitTagDraft([], 'lutowanie')).toEqual({ tags: [], draft: 'lutowanie' });
+    expect(splitTagDraft(['diy'], ' #Hot Air , zas')).toEqual({
+      tags: ['diy', 'hot-air'],
+      draft: 'zas',
+    });
+  });
+
+  it('tagSuggestions pomija wybrane i filtruje po fragmencie', () => {
+    const popular = ['zasilacz', 'lutowanie', 'hot-air', 'odzysk', 'diy'];
+    expect(tagSuggestions(popular, ['diy'], 'lu', 4)).toEqual(['lutowanie']);
+    expect(tagSuggestions(popular, ['diy'], '', 2)).toEqual(['zasilacz', 'lutowanie']);
+  });
+
+  it('filterTags trzyma wybrany tag na początku, jeśli nie ma go w popularnych', () => {
+    expect(filterTags(['diy', 'odzysk'], null)).toEqual(['diy', 'odzysk']);
+    expect(filterTags(['diy', 'odzysk'], 'odzysk')).toEqual(['diy', 'odzysk']);
+    expect(filterTags(['diy', 'odzysk'], 'rzadki')).toEqual(['rzadki', 'diy', 'odzysk']);
+  });
+
+  it('THREAD_SORTS zawiera wszystkie cztery tryby sortowania', () => {
+    expect(THREAD_SORTS.map((s) => s.value)).toEqual(['active', 'newest', 'popular', 'unanswered']);
   });
 });

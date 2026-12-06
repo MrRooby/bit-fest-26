@@ -18,13 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from photo_harvester.http import HttpClient  # noqa: E402
 from photo_harvester.imaging import to_jpeg  # noqa: E402
 from photo_harvester.inputs import load_items  # noqa: E402
+from photo_harvester.categories import render_category  # noqa: E402
 from photo_harvester.packages import render_package  # noqa: E402
 from photo_harvester.sqlgen import HEADER, ILLUSTRATION_AUTHOR, ILLUSTRATION_LICENSE, insert_stmt  # noqa: E402
 
 
 def work(args):
-    item_id, pn, desc, max_side = args
+    item_id, pn, desc, cat, max_side, with_category = args
     r = render_package(pn, desc)
+    if not r and with_category:
+        r = render_category(pn, cat)
     if not r:
         return item_id, pn, None, None
     label, png = r
@@ -39,22 +42,33 @@ def main(argv=None) -> int:
     p.add_argument("--max-side", type=int, default=480)
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--missing-json", default=None,
+                   help="plik JSON [[id, part_number, category, description], ...]; zamiast API (np. tylko komponenty bez obrazu)")
+    p.add_argument("--with-category", action="store_true",
+                   help="gdy brak rozpoznanej obudowy, narysuj ilustrację kategorii (podpis = kategoria, nie obudowa)")
     a = p.parse_args(argv)
 
-    http = HttpClient(rate=4.0)
-    items = load_items(http, a.api_url, "component", priority=True)  # priorytetowe najpierw
-    if a.limit:
-        items = items[:a.limit]
-    # opis nie jest w Item — dociągnij z API listy (load_items zwraca tylko pola identyfikujące)
-    descs = {}
-    off = 0
-    while True:
-        d = http.get(f"{a.api_url.rstrip('/')}/api/components", params={"limit": 100, "offset": off}).json()
-        descs.update({c["id"]: c.get("description") or "" for c in d["items"]})
-        off += 100
-        if off >= d["total"]:
-            break
-    jobs = [(it.item_id, it.part_number, descs.get(it.item_id, ""), a.max_side) for it in items]
+    if a.missing_json:
+        import json
+        rows = json.load(open(a.missing_json, encoding="utf-8"))
+        if a.limit:
+            rows = rows[:a.limit]
+        jobs = [(r[0], r[1], r[3] or "", r[2] or "", a.max_side, a.with_category) for r in rows]
+    else:
+        http = HttpClient(rate=4.0)
+        items = load_items(http, a.api_url, "component", priority=True)  # priorytetowe najpierw
+        if a.limit:
+            items = items[:a.limit]
+        descs, cats, off = {}, {}, 0
+        while True:
+            d = http.get(f"{a.api_url.rstrip('/')}/api/components", params={"limit": 100, "offset": off}).json()
+            for c in d["items"]:
+                descs[c["id"]], cats[c["id"]] = c.get("description") or "", c.get("category") or ""
+            off += 100
+            if off >= d["total"]:
+                break
+        jobs = [(it.item_id, it.part_number, descs.get(it.item_id, ""), cats.get(it.item_id, ""), a.max_side,
+                 a.with_category) for it in items]
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("part_*.sql"):

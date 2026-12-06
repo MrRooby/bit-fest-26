@@ -13,6 +13,7 @@ import { useMe } from '@/features/profile/api';
 import { useInventory } from '@/features/stock/api';
 import { useSettings } from '@/settings/SettingsProvider';
 
+import { useDeskState } from '../state';
 import { BRAND_FONT, DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
 import { useAvatarUri } from '../ui/avatars';
@@ -104,7 +105,7 @@ export function DeskShell({ children }: { children: ReactNode }) {
   const newNotes = useNewNotificationsCount();
   const [pop, setPop] = useState<null | 'server' | 'notes'>(null);
   const [toolsY, setToolsY] = useState(0);
-  const [duckOpen, setDuckOpen] = useState(false);
+  const { duckOpen, openDuck, closeDuck } = useDeskState();
   useBrandHead();
 
   return (
@@ -137,12 +138,12 @@ export function DeskShell({ children }: { children: ReactNode }) {
           <IconBtn icon="bell" label="Powiadomienia" badge={newNotes} onPress={() => setPop(pop === 'notes' ? null : 'notes')} />
           <IconBtn icon="cog" label="Ustawienia" onPress={() => router.navigate('/settings')} />
         </View>
-        <DuckWindow open={duckOpen} onPress={() => setDuckOpen(!duckOpen)} />
+        <DuckWindow open={duckOpen} onPress={() => (duckOpen ? closeDuck() : openDuck())} />
       </View>
 
       {pop === 'server' ? <ServerPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {pop === 'notes' ? <NotificationsPop top={toolsY} onClose={() => setPop(null)} /> : null}
-      {duckOpen ? <DuckDrawer onClose={() => setDuckOpen(false)} /> : null}
+      {duckOpen ? <DuckDrawer onClose={closeDuck} /> : null}
     </View>
   );
 }

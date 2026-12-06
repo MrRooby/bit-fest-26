@@ -354,3 +354,33 @@ async def test_component_categories(api_client) -> None:
     assert len(categories) == len({c.casefold() for c in categories})
     assert "mikrokontroler" in categories
     assert "" not in categories and None not in categories
+
+
+async def test_catalog_categories_tree_and_group_filters(api_client) -> None:
+    dev_cats = await api_client.get("/api/devices/categories")
+    assert dev_cats.status_code == 200
+    assert "laptop" in dev_cats.json()
+
+    tree_resp = await api_client.get("/api/catalog/categories")
+    assert tree_resp.status_code == 200
+    tree = tree_resp.json()
+    assert {"devices", "components"} <= set(tree)
+    dev_groups = {g["name"]: g["categories"] for g in tree["devices"]}
+    comp_groups = {g["name"]: g["categories"] for g in tree["components"]}
+    assert "laptop" in dev_groups["Komputery i peryferia"]
+    assert "mikrokontroler" in comp_groups["Układy cyfrowe i logika"]
+    assert "Inne" in dev_groups and "Inne" in comp_groups
+
+    by_dev_group = await api_client.get("/api/devices", params={"group": "Komputery i peryferia", "limit": 200})
+    assert by_dev_group.status_code == 200
+    assert by_dev_group.json()["total"] >= 1
+    assert all(item["category"] in dev_groups["Komputery i peryferia"] for item in by_dev_group.json()["items"])
+
+    by_dev_cat = await api_client.get("/api/devices", params={"category": "router", "limit": 200})
+    assert by_dev_cat.status_code == 200
+    assert all(item["category"] == "router" for item in by_dev_cat.json()["items"])
+
+    by_comp_group = await api_client.get("/api/components", params={"group": "Układy cyfrowe i logika", "limit": 200})
+    assert by_comp_group.status_code == 200
+    assert by_comp_group.json()["total"] >= 1
+    assert all(item["category"] in comp_groups["Układy cyfrowe i logika"] for item in by_comp_group.json()["items"])

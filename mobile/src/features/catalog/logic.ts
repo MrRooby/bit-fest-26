@@ -7,6 +7,7 @@ import type { Page } from '@/api/types';
 import type { TrustRank } from '@/ui/trust';
 
 import type {
+  CategoryGroup,
   ComponentInput,
   DeviceInput,
   DocLink,
@@ -81,6 +82,148 @@ export function uniqueCategories(items: readonly { category: string | null }[]):
     if (c) set.add(c);
   }
   return [...set].sort((a, b) => a.localeCompare(b, 'pl'));
+}
+
+export const OTHER_CATEGORY_GROUP = 'Inne';
+
+export const DEVICE_CATEGORY_GROUPS: readonly { name: string; categories: readonly string[] }[] = [
+  {
+    name: 'Komputery i peryferia',
+    categories: ['laptop', 'komputer jednopłytkowy', 'klawiatura', 'trackball', 'komputer', 'monitor', 'drukarka', 'skaner', 'mysz', 'serwer'],
+  },
+  {
+    name: 'Audio i muzyka',
+    categories: ['wzmacniacz', 'wzmacniacz słuchawkowy', 'słuchawki', 'syntezator', 'efekt gitarowy', 'głośnik', 'odtwarzacz', 'radio', 'mikser'],
+  },
+  {
+    name: 'Mobilne i sieciowe',
+    categories: ['telefon', 'smartwatch', 'czytnik e-book', 'router', 'tablet', 'switch', 'modem', 'access point'],
+  },
+  {
+    name: 'Warsztat i elektronika',
+    categories: ['lutownica', 'płytka rozwojowa', 'zasilacz', 'zasilacz laboratoryjny', 'multimetr', 'oscyloskop', 'stacja lutownicza'],
+  },
+  {
+    name: 'Rozrywka i RTV',
+    categories: ['konsola', 'kontroler do gier', 'telewizor', 'kamera', 'aparat'],
+  },
+];
+
+export const COMPONENT_CATEGORY_GROUPS: readonly { name: string; categories: readonly string[] }[] = [
+  {
+    name: 'Układy cyfrowe i logika',
+    categories: ['mikrokontroler', 'procesor', 'pamięć', 'układ scalony', 'logika', 'fpga'],
+  },
+  {
+    name: 'Półprzewodniki dyskretne',
+    categories: ['tranzystor', 'dioda', 'tyrystor', 'triak', 'optoelektronika', 'led'],
+  },
+  {
+    name: 'Zasilanie i moc',
+    categories: ['zasilanie', 'stabilizator', 'przetwornica', 'regulator', 'bezpiecznik', 'akumulator', 'ogniwo'],
+  },
+  {
+    name: 'Czujniki i komunikacja',
+    categories: ['czujnik', 'interfejs', 'moduł radiowy', 'komunikacja', 'rf', 'antena'],
+  },
+  {
+    name: 'Audio i analog',
+    categories: ['audio', 'wzmacniacz', 'wzmacniacz operacyjny', 'przetwornik'],
+  },
+  {
+    name: 'Elementy pasywne i elektromechanika',
+    categories: ['rezystor', 'kondensator', 'cewka', 'dławik', 'transformator', 'przekaźnik', 'złącze', 'przełącznik', 'kwarc', 'oscylator', 'silnik', 'wentylator'],
+  },
+];
+
+function buildGroupLookup(defs: readonly { name: string; categories: readonly string[] }[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const group of defs) {
+    for (const cat of group.categories) map.set(cat.toLocaleLowerCase('pl'), group.name);
+  }
+  return map;
+}
+
+const DEVICE_GROUP_MAP = buildGroupLookup(DEVICE_CATEGORY_GROUPS);
+const COMPONENT_GROUP_MAP = buildGroupLookup(COMPONENT_CATEGORY_GROUPS);
+
+/** Grupa ogólna dla surowej kategorii (case-insensitive) z fallbackiem `'Inne'`. */
+export function groupForCategory(kind: 'device' | 'component', category: string | null | undefined): string {
+  const clean = category?.trim().toLocaleLowerCase('pl');
+  if (!clean) return OTHER_CATEGORY_GROUP;
+  const map = kind === 'device' ? DEVICE_GROUP_MAP : COMPONENT_GROUP_MAP;
+  return map.get(clean) ?? OTHER_CATEGORY_GROUP;
+}
+
+/** Buduje drzewo niepustych grup w stałej kolejności z listy surowych kategorii. */
+export function buildCategoryTree(
+  kind: 'device' | 'component',
+  rawCategories: readonly (string | null | undefined)[],
+): CategoryGroup[] {
+  const defs = kind === 'device' ? DEVICE_CATEGORY_GROUPS : COMPONENT_CATEGORY_GROUPS;
+  const buckets = new Map<string, string[]>();
+  for (const def of defs) buckets.set(def.name, []);
+  buckets.set(OTHER_GROUP_NAME, []);
+
+  const seen = new Set<string>();
+  for (const raw of rawCategories) {
+    const val = raw?.trim();
+    if (!val) continue;
+    const key = val.toLocaleLowerCase('pl');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const grp = groupForCategory(kind, val);
+    buckets.get(grp)!.push(val);
+  }
+
+  const order = [...defs.map((d) => d.name), OTHER_GROUP_NAME];
+  const result: CategoryGroup[] = [];
+  for (const name of order) {
+    const cats = buckets.get(name)!;
+    if (cats.length > 0) {
+      cats.sort((a, b) => a.localeCompare(b, 'pl'));
+      result.push({ name, categories: cats });
+    }
+  }
+  return result;
+}
+
+const OTHER_GROUP_NAME = OTHER_CATEGORY_GROUP;
+
+/** Łączy drzewa kategorii (np. dla filtra „Wszystko” w zapasie). */
+export function mergeCategoryTrees(a: readonly CategoryGroup[], b: readonly CategoryGroup[]): CategoryGroup[] {
+  const merged = new Map<string, string[]>();
+  const addGroup = (g: CategoryGroup) => {
+    const existing = merged.get(g.name) ?? [];
+    const seen = new Set(existing.map((c) => c.toLocaleLowerCase('pl')));
+    for (const cat of g.categories) {
+      if (!seen.has(cat.toLocaleLowerCase('pl'))) {
+        seen.add(cat.toLocaleLowerCase('pl'));
+        existing.push(cat);
+      }
+    }
+    merged.set(g.name, existing);
+  };
+  for (const g of a) if (g.name !== OTHER_CATEGORY_GROUP) addGroup(g);
+  for (const g of b) if (g.name !== OTHER_CATEGORY_GROUP) addGroup(g);
+  for (const g of a) if (g.name === OTHER_CATEGORY_GROUP) addGroup(g);
+  for (const g of b) if (g.name === OTHER_CATEGORY_GROUP) addGroup(g);
+  return [...merged.entries()]
+    .filter(([, cats]) => cats.length > 0)
+    .map(([name, cats]) => ({ name, categories: [...cats].sort((x, y) => x.localeCompare(y, 'pl')) }));
+}
+
+/** Czy kategoria elementu pasuje do wybranego filtra grupy/kategorii. */
+export function matchesCategoryFilter(
+  kind: 'device' | 'component',
+  itemCategory: string | null | undefined,
+  group: string,
+  category: string,
+): boolean {
+  const cleanCat = itemCategory?.trim() ?? '';
+  if (category) return cleanCat.toLocaleLowerCase('pl') === category.trim().toLocaleLowerCase('pl');
+  if (group) return groupForCategory(kind, cleanCat) === group;
+  return true;
 }
 
 export const LISTING_TYPE_LABELS: Record<ListingType, string> = {

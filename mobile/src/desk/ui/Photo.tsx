@@ -1,8 +1,9 @@
 /** Zdjęcie rekordu z `/api/images` albo pusta ramka z ikoną (komponenty zwykle nie mają zdjęć). */
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { imageUri, useItemImages, type ImageItemType } from '@/api/images';
 import { useSettings } from '@/settings/SettingsProvider';
+import { RemoteImage } from '@/ui/RemoteImage';
 
 import { useDesk } from '../theme/useDesk';
 import type { IconName } from './icons';
@@ -30,7 +31,7 @@ export function Photo({ type, id, fallback, icon = 'chip', style, credit, iconSi
   return (
     <View style={[st.box, { backgroundColor: c.panel2 }, style]}>
       {uri ? (
-        <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+        <RemoteImage uri={uri} style={StyleSheet.absoluteFill} />
       ) : (
         <Icon name={icon} size={iconSize} color={c.dim} />
       )}

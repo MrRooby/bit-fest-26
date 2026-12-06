@@ -296,3 +296,15 @@ def test_retire_illustration_statement():
              source_url="https://x", author="A", license="CC BY 4.0")
     out = build_sql([e])
     assert out.index("UPDATE images") < out.index("INSERT INTO images")
+
+
+def test_has_image_ignores_generated_illustrations():
+    from photo_harvester.inputs import Item, has_image
+    items = {"v": []}
+    http = FakeHttp(lambda u, p: {"items": items["v"]})
+    it = Item("component", 1, "NE555")
+    assert has_image(http, "http://x", it) is False
+    items["v"] = [{"author": "Bimity (ilustracja)"}]
+    assert has_image(http, "http://x", it) is False          # sama ilustracja => nadal szukamy zdjęcia
+    items["v"] = [{"author": "Bimity (ilustracja)"}, {"author": "Jan Kowalski"}]
+    assert has_image(http, "http://x", it) is True

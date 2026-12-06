@@ -1,13 +1,23 @@
 /** Czyste funkcje Społeczności (bez komponentów i ikon, testowane w Jest). */
 import { ApiError, describeError } from '@/api/client';
 
-import type { Conversation, ListingRef, Message } from './api';
+import type { Conversation, ListingRef, Message, ThreadSort } from './api';
 
 /** Największy `limit` przyjmowany przez backend (`page_max_limit`). */
 export const MAX_PAGE = 200;
 export const MESSAGE_MAX = 5_000;
 export const POST_MAX = 10_000;
 export const TITLE_MAX = 255;
+/** Limity tagów wątku (jak na backendzie). */
+export const TAG_MAX = 32;
+export const TAGS_MAX = 5;
+
+export const THREAD_SORTS: readonly { value: ThreadSort; label: string }[] = [
+  { value: 'active', label: 'Aktywne' },
+  { value: 'newest', label: 'Najnowsze' },
+  { value: 'popular', label: 'Najwięcej odpowiedzi' },
+  { value: 'unanswered', label: 'Bez odpowiedzi' },
+];
 
 /** Offset ostatniego okna `limit` wiadomości (backend zwraca od najstarszej). */
 export function latestWindowOffset(total: number, limit: number): number {
@@ -132,4 +142,52 @@ export function cleanText(text: string, max: number): string | null {
 /** Post był edytowany (backend odświeża `updated_at`). */
 export function wasEdited(post: { created_at: string; updated_at: string }): boolean {
   return parseApiDate(post.updated_at).getTime() - parseApiDate(post.created_at).getTime() > 1_000;
+}
+
+/**
+ * Tag tak, jak zapisze go backend: małe litery, `-` zamiast spacji, tylko litery PL/EN,
+ * cyfry, `-` i `_` (np. „#Hot Air” → „hot-air”). Może wyjść pusty.
+ */
+export function normalizeTag(raw: string): string {
+  return raw
+    .trim()
+    .toLocaleLowerCase('pl')
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9ąćęłńóśźż_-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '');
+}
+
+/** Dodaje tagi z tekstu (oddzielone przecinkami): bez pustych i powtórek, przycięte, najwyżej TAGS_MAX. */
+export function addTags(current: readonly string[], input: string): string[] {
+  const next = [...current];
+  for (const part of input.split(',')) {
+    const tag = normalizeTag(part).slice(0, TAG_MAX);
+    if (tag && !next.includes(tag) && next.length < TAGS_MAX) next.push(tag);
+  }
+  return next;
+}
+
+/** Wpisywanie tagów: wszystko przed ostatnim przecinkiem trafia do listy, reszta zostaje w polu. */
+export function splitTagDraft(current: readonly string[], text: string): { tags: string[]; draft: string } {
+  const cut = text.lastIndexOf(',');
+  if (cut < 0) return { tags: [...current], draft: text };
+  return { tags: addTags(current, text.slice(0, cut)), draft: text.slice(cut + 1).trimStart() };
+}
+
+/** Podpowiedzi z popularnych tagów: jeszcze niewybrane i pasujące do wpisywanego tekstu. */
+export function tagSuggestions(
+  popular: readonly string[],
+  current: readonly string[],
+  draft: string,
+  limit = 8,
+): string[] {
+  const needle = normalizeTag(draft);
+  return popular.filter((tag) => !current.includes(tag) && (!needle || tag.includes(needle))).slice(0, limit);
+}
+
+/** Lista tagów do pokazania jako filtry: popularne, a wybrany zawsze na początku. */
+export function filterTags(popular: readonly string[], selected: string | null): string[] {
+  if (!selected || popular.includes(selected)) return [...popular];
+  return [selected, ...popular];
 }

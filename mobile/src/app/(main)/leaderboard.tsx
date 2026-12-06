@@ -69,7 +69,7 @@ function PhoneLeaderboardScreen() {
 
   return (
     <Screen refreshing={board.isRefetching && !board.isFetchingNextPage} onRefresh={() => board.refetch()}>
-      <Heading title="Ranking" description="Użytkownicy według punktów za aktywność." />
+      <Heading title="Ranking" />
       {mine ? <AppText raw variant="p">{`${t('Twoje miejsce')}: #${mine.position}`}</AppText> : null}
       {board.isPending ? <Loading /> : null}
       {board.isError ? <ErrorCard error={board.error} onRetry={() => board.refetch()} /> : null}

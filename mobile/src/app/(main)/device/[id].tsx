@@ -61,7 +61,7 @@ function PhoneDeviceScreen() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: stockKeys.all });
-      toast.show('Dodano do zapasu.');
+      toast.show('Dodano do asortymentu.');
     },
     onError: (error) => toast.show(describeError(error), { tone: 'error', raw: true }),
   });
@@ -135,7 +135,7 @@ function PhoneDeviceScreen() {
 
           <CatalogActions>
             <Button
-              label="Dodaj do zapasu"
+              label="Dodaj do asortymentu"
               icon={PackagePlus}
               variant="primary"
               onPress={() => addStock.mutate(d.id)}

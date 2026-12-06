@@ -105,5 +105,12 @@ export type DeviceDetail = CatalogDevice & {
 
 export type ItemKind = 'component' | 'device';
 
+export type InventoryFilters = {
+  kind?: '' | ItemKind;
+  group?: string;
+  category?: string;
+  q?: string;
+};
+
 /** Wybrany przedmiot w wybieraku. */
 export type PickedItem = { kind: ItemKind; id: number; title: string; meta: string | null };

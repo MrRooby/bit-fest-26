@@ -1,6 +1,8 @@
 """Endpointy modułu `inventory` (patrz API.md)."""
 
-from fastapi import APIRouter, Response, status
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query, Response, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.pagination import Page, Paging
@@ -18,9 +20,17 @@ router = APIRouter(prefix="/api", tags=["inventory"])
 
 
 @router.get("/inventory", response_model=Page[InventoryItemOut])
-async def my_inventory(db: DbSession, user: CurrentUser, paging: Paging) -> Page[InventoryItemOut]:
+async def my_inventory(
+    db: DbSession,
+    user: CurrentUser,
+    paging: Paging,
+    kind: Annotated[Literal["device", "component"] | None, Query(description="Rodzaj pozycji: device albo component")] = None,
+    category: Annotated[str | None, Query(description="Dokładna kategoria")] = None,
+    group: Annotated[str | None, Query(description="Grupa kategorii poziomu ogólnego")] = None,
+    q: Annotated[str | None, Query(description="Szukaj w nazwie, modelu albo oznaczeniu")] = None,
+) -> Page[InventoryItemOut]:
     """Mój zapas (także pozycje prywatne) z usterkami egzemplarzy."""
-    return await service.list_my_inventory(db, user, paging)
+    return await service.list_my_inventory(db, user, paging, kind=kind, category=category, group=group, q=q)
 
 
 @router.post("/inventory", response_model=InventoryItemOut, status_code=status.HTTP_201_CREATED)

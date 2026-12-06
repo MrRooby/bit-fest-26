@@ -11,7 +11,7 @@ import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
 import { CraftGrid } from '../ui/craft';
 import { formatPrice } from '../ui/format';
-import { Btn, Crumbs, Empty, Field, Icon, Input, QueryGate, Seg, SectionTitle, Stepper, Txt } from '../ui/kit';
+import { Btn, Crumbs, Empty, Field, Icon, Input, QueryGate, SectionTitle, Stepper, Txt } from '../ui/kit';
 import { Photo } from '../ui/Photo';
 import { Select } from '../ui/Select';
 import { detailStyles as st } from './Device';
@@ -25,12 +25,22 @@ function Faults({ item }: { item: InventoryItem }) {
   const del = useDeleteFault();
   const [text, setText] = useState('');
   const [comp, setComp] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
   const parts = device.data?.components ?? [];
   const pn = (id: number | null) => parts.find((p) => p.id === id)?.part_number;
   const submit = () => {
     const description = text.trim();
     if (!description) return;
-    add.mutate({ description, component_id: comp ? Number(comp) : null }, { onSuccess: () => { setText(''); setComp(''); } });
+    add.mutate(
+      { description, component_id: comp ? Number(comp) : null },
+      {
+        onSuccess: () => {
+          setText('');
+          setComp('');
+          setFormOpen(false);
+        },
+      },
+    );
   };
 
   return (
@@ -58,18 +68,22 @@ function Faults({ item }: { item: InventoryItem }) {
           <Empty text="Brak usterek." />
         </View>
       )}
-      <View style={own.form}>
-        <Input value={text} onChangeText={setText} onSubmitEditing={submit} placeholder="np. uszkodzone GPU, nie łapie Wi-Fi 5 GHz…" style={{ flex: 1 }} />
-        {parts.length ? (
-          <Select
-            value={comp}
-            onChange={setComp}
-            style={{ width: 300 }}
-            options={[{ value: '', label: 'komponent (opcjonalnie)' }, ...parts.map((p) => ({ value: String(p.id), label: p.part_number }))]}
-          />
-        ) : null}
-        <Btn icon="plus" label="Dodaj usterkę" onPress={submit} busy={add.isPending} disabled={!text.trim()} />
-      </View>
+      {item.faults.length > 0 || formOpen ? (
+        <View style={own.form}>
+          <Input value={text} onChangeText={setText} onSubmitEditing={submit} placeholder="np. uszkodzone GPU, nie łapie Wi-Fi 5 GHz…" style={{ flex: 1 }} />
+          {parts.length ? (
+            <Select
+              value={comp}
+              onChange={setComp}
+              style={{ width: 300 }}
+              options={[{ value: '', label: 'komponent (opcjonalnie)' }, ...parts.map((p) => ({ value: String(p.id), label: p.part_number }))]}
+            />
+          ) : null}
+          <Btn icon="plus" label="Dodaj usterkę" onPress={submit} busy={add.isPending} disabled={!text.trim()} />
+        </View>
+      ) : (
+        <Btn ghost icon="plus" label="Zgłoś usterkę" onPress={() => setFormOpen(true)} style={{ alignSelf: 'flex-start' }} />
+      )}
       {add.error ? <Txt size={14} color={c.alert} style={{ marginTop: 8 }}>{add.error.message}</Txt> : null}
     </>
   );
@@ -170,10 +184,7 @@ export function DeskInventoryItem({ id }: { id: number }) {
               {it.device ? (
                 <Photo type="device" id={it.device.id} icon="device" iconSize={110} credit style={[st.photo, { borderRightColor: c.line }]} />
               ) : (
-                <View style={[st.photo, { borderRightColor: c.line, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: 16 }]}>
-                  <Icon name="chip" size={190} color={c.content} />
-                  <Txt bold size={30} color={c.accent} style={{ letterSpacing: 2 }}>{it.component?.part_number}</Txt>
-                </View>
+                <Photo type="component" id={it.component?.id} icon="chip" iconSize={110} credit style={[st.photo, { borderRightColor: c.line }]} />
               )}
               <View style={st.info}>
                 <Txt caps size={14} color={c.content}>{`mój zapas · ${kind}`}</Txt>
@@ -198,16 +209,6 @@ export function DeskInventoryItem({ id }: { id: number }) {
                 <View style={own.ctl}>
                   <Field label="Ilość">
                     <Stepper value={it.quantity} onChange={(quantity) => update.mutate({ id: it.id, patch: { quantity } })} />
-                  </Field>
-                  <Field label="Widoczność">
-                    <Seg<'pub' | 'priv'>
-                      value={it.is_public ? 'pub' : 'priv'}
-                      onChange={(k) => update.mutate({ id: it.id, patch: { is_public: k === 'pub' } })}
-                      options={[
-                        { key: 'pub', icon: 'eye', label: 'publiczne' },
-                        { key: 'priv', label: 'prywatne' },
-                      ]}
-                    />
                   </Field>
                 </View>
                 {update.error ? <Txt size={14} color={c.alert}>{update.error.message}</Txt> : null}

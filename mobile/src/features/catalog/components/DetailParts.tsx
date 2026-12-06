@@ -9,10 +9,11 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Card } from '@/ui/Card';
 import { ItemCard } from '@/ui/ItemCard';
-import { Tag } from '@/ui/Tag';
 import { useToast } from '@/ui/Toast';
 
 import { usePrices, useItemListings } from '../api';
+import { Tag } from '@/ui/Tag';
+
 import { formatPrice, LISTING_TYPE_LABELS, sortDocs } from '../logic';
 import type { DocLink } from '../types';
 import { PriceHistoryChart } from './PriceHistoryChart';
@@ -129,7 +130,7 @@ export function WhoHas({ type, id }: { type: 'component' | 'device'; id: number 
   return (
     <>
       {holders !== undefined ? (
-        <AppText raw variant="p">{`${t('Osoby z tym przedmiotem w publicznym zapasie')}: ${holders}`}</AppText>
+        <AppText raw variant="p">{`${t('Osoby z tym przedmiotem w publicznym asortymencie')}: ${holders}`}</AppText>
       ) : null}
       {listings.isPending ? <Loading /> : null}
       {listings.isError ? <ErrorCard error={listings.error} onRetry={() => listings.refetch()} /> : null}

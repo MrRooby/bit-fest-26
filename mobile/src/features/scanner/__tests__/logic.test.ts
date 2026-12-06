@@ -291,20 +291,60 @@ describe('verificationMeta i scanContextFromResult', () => {
     expect(new Set(ctx.part_numbers).size).toBe(12);
   });
 
-  it('wysyła do czatu tylko oznaczenia confirmed i candidate', () => {
+  it('priorytetyzuje confirmed i candidate, ale przekazuje też pozostałe oznaczenia oraz pełne detected_items i expected_items', () => {
     const ctx = scanContextFromResult({
+      scanType: 'pcb',
       deviceId: null,
-      deviceTitle: null,
-      summary: null,
+      deviceTitle: 'Płytka testowa',
+      summary: 'Płytka zasilacza',
       items: [
-        item('a', null, { detail: 'ATMEGA328P', verification: 'confirmed' }),
-        item('b', null, { detail: 'CH340G', verification: 'candidate' }),
-        item('c', null, { detail: 'XB8O89', verification: 'visual_only' }),
-        item('d', null, { detail: 'kondensator', verification: 'generic' }),
-        item('e', null, { detail: 'LM7805' }),
+        item('Tranzystor SMD', null, { detail: 'XB8O89', verification: 'visual_only' }),
+        item('Kondensator', null, { detail: 'kondensator', verification: 'generic', category: 'pasywne' }),
+        item('Mikrokontroler', null, {
+          detail: 'ATMEGA328P',
+          verification: 'confirmed',
+          componentId: 42,
+          functionDescription: 'Główny MCU',
+          reusabilityNote: 'Warto wylutować',
+        }),
+        item('Konwerter', null, { detail: 'CH340G', verification: 'candidate', origin: 'known', quantity: 2 }),
+        item('Stabilizator', null, { detail: 'LM7805' }),
+      ],
+      expectedItems: [
+        item('Dioda Zenera', null, { detail: '1N4733A', origin: 'expected', componentId: 99, quantity: 3 }),
       ],
     });
-    expect(ctx.part_numbers).toEqual(['ATMEGA328P', 'CH340G']);
+    expect(ctx.scan_type).toBe('pcb');
+    expect(ctx.part_numbers).toEqual(['ATMEGA328P', 'CH340G', 'XB8O89', 'kondensator', 'LM7805']);
+    expect(ctx.detected_items).toHaveLength(5);
+    expect(ctx.detected_items?.[2]).toMatchObject({
+      name: 'Mikrokontroler',
+      detail: 'ATMEGA328P',
+      verification: 'confirmed',
+      component_id: 42,
+      function_description: 'Główny MCU',
+      reusability_note: 'Warto wylutować',
+      origin: 'detected',
+    });
+    expect(ctx.detected_items?.[3]).toMatchObject({
+      name: 'Konwerter',
+      quantity: 2,
+      origin: 'known',
+      verification: 'candidate',
+    });
+    expect(ctx.expected_items).toEqual([
+      {
+        name: 'Dioda Zenera',
+        detail: '1N4733A',
+        category: null,
+        quantity: 3,
+        verification: null,
+        component_id: 99,
+        function_description: null,
+        reusability_note: null,
+        origin: 'expected',
+      },
+    ]);
   });
 
   it('przycina zbyt długie oznaczenia do 80 znaków', () => {
@@ -315,6 +355,7 @@ describe('verificationMeta i scanContextFromResult', () => {
       items: [item('a', null, { detail: 'X'.repeat(200), verification: 'confirmed' })],
     });
     expect(ctx.part_numbers).toEqual(['X'.repeat(80)]);
+    expect(ctx.detected_items?.[0].detail).toBe('X'.repeat(80));
   });
 });
 
@@ -449,5 +490,12 @@ describe('komunikaty błędów', () => {
   it('brak uprawnień: ustawienia tylko, gdy system już nie zapyta', () => {
     expect(captureErrorView({ kind: 'permission_denied', canAskAgain: false })?.openSettings).toBe(true);
     expect(captureErrorView({ kind: 'permission_denied', canAskAgain: true })?.openSettings).toBe(false);
+  });
+
+  it('błąd aparatu lub galerii zwraca czytelny komunikat', () => {
+    expect(captureErrorView({ kind: 'error', code: 'picker_failed', message: 'ImageCaptureFailed' })).toEqual({
+      text: 'Nie udało się zrobić ani wybrać zdjęcia. Spróbuj ponownie.',
+      openSettings: false,
+    });
   });
 });

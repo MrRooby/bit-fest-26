@@ -98,7 +98,7 @@ function PhoneMarketScreen() {
   if (settings.offline) {
     return (
       <Screen>
-        <Heading title="Market" description="Ogłoszenia w okolicy." />
+        <Heading title="Market" />
         <OfflineNotice />
       </Screen>
     );

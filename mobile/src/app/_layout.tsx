@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useImageWarmup } from '@/api/imageWarmup';
 import { defaultDeskServer } from '@/desk/shell/defaultServer';
 import { LoadingDuck } from '@/duck/LoadingDuck';
 import { isWideLayout } from '@/features/desk/logic';
@@ -53,6 +54,12 @@ function CameraBridge() {
       stop?.();
     };
   }, []);
+  return null;
+}
+
+/** Pobiera zdjęcia z pierwszych stron list do cache zaraz po starcie. */
+function ImageWarmup() {
+  useImageWarmup();
   return null;
 }
 
@@ -116,6 +123,7 @@ export default function RootLayout() {
       <SettingsProvider>
         <QueryClientProvider client={queryClient}>
           <CameraBridge />
+          <ImageWarmup />
           {/* Gdy font się nie wczyta, aplikacja działa na foncie systemowym. */}
           <RootNavigator fontsReady={fontsLoaded || !!fontError} />
         </QueryClientProvider>

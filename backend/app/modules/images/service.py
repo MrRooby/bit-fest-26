@@ -173,6 +173,16 @@ async def list_images(
     return Page(items=[_meta(r) for r in rows], total=total or 0, limit=page.limit, offset=page.offset)
 
 
+async def get_version(db: AsyncSession, image_id: int) -> datetime:
+    """Czas ostatniej zmiany aktywnego zdjęcia (bez danych binarnych), do ETag i wersji adresu."""
+    updated_at = await db.scalar(
+        select(Image.updated_at).where(Image.id == image_id, Image.deleted_at.is_(None))
+    )
+    if updated_at is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Nie ma zdjęcia o id {image_id}.")
+    return updated_at
+
+
 async def get_file(db: AsyncSession, image_id: int) -> tuple[bytes, str, datetime]:
     """Zwraca (dane, typ MIME, czas ostatniej zmiany) aktywnego zdjęcia."""
     row = (

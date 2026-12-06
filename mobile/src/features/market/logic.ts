@@ -3,6 +3,7 @@
  * etykiety typów, ceny, filtry listy, walidacja formularza ogłoszenia i sprzedaży.
  * Reguły z docs/backend/domain-rules.md (sekcja „Ogłoszenia”).
  */
+import type { Tone } from '@/theme/tones';
 import type { CatalogComponent, CatalogDevice, CatalogKind, Listing, ListingPayload, ListingType, Medians } from './types';
 
 /** Typy ogłoszeń w UI. */
@@ -11,6 +12,14 @@ export const LISTING_TYPE_LABELS: Record<ListingType, string> = {
   seek: 'szukam',
   sell: 'sprzedam',
   trade: 'wymienię',
+};
+
+/** Kolor typu ogłoszenia z palety: sprzedam akcent, oddam zielony, szukam czwarty kolor, wymienię czerwony. */
+export const LISTING_TYPE_TONES: Record<ListingType, Tone> = {
+  sell: 'accent',
+  give: 'green',
+  seek: 'info',
+  trade: 'red',
 };
 
 /** Kolejność w menu filtra na liście (jak `.market-options` w projekcie). */
@@ -287,4 +296,39 @@ export function formatDate(iso: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
   if (!match) return '';
   return `${Number(match[3])}.${match[2]}.${match[1]}`;
+}
+
+export type DuckValuationItem = { name: string; price: string };
+export type DuckValuation = { items: DuckValuationItem[]; summary: string | null };
+
+const VALUATION_HEADER = /^\s*Automatyczna wycena AI Kaczki\.?\s*$/im;
+const VALUATION_START = /Wykryte komponenty:/i;
+const VALUATION_END = /spakowanych do worka\.?/i;
+
+/**
+ * Wycena z opisu ogłoszenia z worka: tekst od „Wykryte komponenty:” do „spakowanych do worka.”.
+ * Zwraca listę „nazwa (~cena)”, zdanie podsumowania i opis bez tego fragmentu (i bez nagłówka
+ * „Automatyczna wycena AI Kaczki.”, który jest teraz napisem na przycisku). Brak fragmentu = `valuation: null`.
+ */
+export function splitDuckValuation(description: string | null | undefined): {
+  valuation: DuckValuation | null;
+  rest: string;
+} {
+  const text = description ?? '';
+  const start = VALUATION_START.exec(text);
+  const end = start ? VALUATION_END.exec(text.slice(start.index)) : null;
+  if (!start || !end) return { valuation: null, rest: text };
+
+  const stop = start.index + end.index + end[0].length;
+  const block = text.slice(start.index + start[0].length, stop);
+  const items: DuckValuationItem[] = [];
+  const itemPattern = /([^,(\n]+?)\s*\(([^)]*)\)/g;
+  let lastEnd = 0;
+  for (let match = itemPattern.exec(block); match; match = itemPattern.exec(block)) {
+    items.push({ name: match[1].replace(/^[\s.:]+/, '').trim(), price: match[2].trim() });
+    lastEnd = match.index + match[0].length;
+  }
+  const summary = block.slice(lastEnd).replace(/^[\s.,]+/, '').trim() || null;
+  const rest = (text.slice(0, start.index) + text.slice(stop)).replace(VALUATION_HEADER, '').trim();
+  return { valuation: { items, summary }, rest };
 }

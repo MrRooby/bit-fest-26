@@ -151,7 +151,7 @@ function PhoneDownloadsScreen() {
 
   return (
     <Screen refreshing={status.isRefetching} onRefresh={OFFLINE_SUPPORTED ? () => status.refetch() : undefined}>
-      <Heading title="Pobrane dane" description="Katalog i instrukcje do pracy bez internetu." />
+      <Heading title="Pobrane dane" />
       {!OFFLINE_SUPPORTED ? (
         <Card notice>
           <AppText variant="p" style={styles.flat}>

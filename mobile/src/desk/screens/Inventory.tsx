@@ -3,16 +3,22 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useCatalogCategories } from '@/features/catalog/api';
+import { mergeCategoryTrees } from '@/features/catalog/logic';
+import { useDebounced } from '@/features/catalog/useDebounced';
 import { useBuildable, useInventory } from '@/features/stock/api';
-import type { InventoryItem } from '@/features/stock/types';
+import { faultsLabel } from '@/features/stock/logic';
+import type { InventoryItem, ItemKind } from '@/features/stock/types';
 import { useSettings } from '@/settings/SettingsProvider';
 
 import { DeskPage } from '../shell/DeskPage';
 import { useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
-import { Btn, Empty, Icon, PageHead, QueryGate, Stats, Tag, Txt } from '../ui/kit';
+import { Btn, Chip, Empty, Icon, PageHead, QueryGate, Seg, Stats, Tag, Txt } from '../ui/kit';
 import { Photo } from '../ui/Photo';
 import { SearchBar } from '../ui/SearchBar';
+
+export { faultsLabel };
 
 /** Dociąga wszystkie strony listy. */
 function useAll<T>(q: { data?: { pages: { items: T[] }[] }; hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown }) {
@@ -32,13 +38,6 @@ export function itemName(it: InventoryItem): string {
 export function sellHref(it: InventoryItem): Href {
   const item = it.device ? `device_id=${it.device.id}` : `component_id=${it.component?.id ?? ''}`;
   return `/listing/edit?stock=${it.id}&${item}` as Href;
-}
-
-export function faultsLabel(n: number): string {
-  const tens = n % 100;
-  const ones = n % 10;
-  if (n === 1) return '1 usterka';
-  return `${n} ${ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'usterki' : 'usterek'}`;
 }
 
 /** Mały przycisk z obramowaniem (akcje w wierszu, usuwanie usterki). */
@@ -72,32 +71,20 @@ function Row({ it }: { it: InventoryItem }) {
         {it.device ? (
           <Photo type="device" id={it.device.id} icon="device" iconSize={26} style={[st.thumb, { borderColor: c.line }]} />
         ) : (
-          <View style={[st.thumb, { borderColor: c.line, backgroundColor: c.panel2, alignItems: 'center', justifyContent: 'center' }]}>
-            <Icon name="chip" size={26} color={c.dim} />
-          </View>
+          <Photo type="component" id={it.component?.id} icon="chip" iconSize={26} style={[st.thumb, { borderColor: c.line }]} />
         )}
       </View>
       <View style={st.cName}>
         <Txt bold size={17}>{itemName(it)}</Txt>
         {it.component ? <Txt size={14} color={c.muted}>{it.component.name}</Txt> : null}
       </View>
-      <View style={st.cType}>
+      <View style={[st.cType, { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }]}>
         <Tag label={it.device ? 'urządzenie' : 'komponent'} />
+        {faults ? <Tag label={faultsLabel(faults)} tone={c.alert} /> : null}
       </View>
       <View style={[st.cQty, { flexDirection: 'row', alignItems: 'baseline', gap: 6 }]}>
         <Txt bold size={22}>{it.quantity}</Txt>
         <Txt size={12} color={c.muted}>szt.</Txt>
-      </View>
-      <View style={[st.cVis, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
-        {it.is_public ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Icon name="eye" size={15} color={c.good} />
-            <Txt size={14} color={c.good}>publiczne</Txt>
-          </View>
-        ) : (
-          <Txt size={14} color={c.muted}>prywatne</Txt>
-        )}
-        {faults ? <Tag label={faultsLabel(faults)} tone={c.alert} /> : null}
       </View>
       <View style={st.cActs}>
         <Mini icon="tag" label="wystaw" href={sellHref(it)} />
@@ -107,16 +94,38 @@ function Row({ it }: { it: InventoryItem }) {
   );
 }
 
+type KindFilter = '' | ItemKind;
+
 export function DeskInventory() {
   const c = useDesk();
   const { settings } = useSettings();
   const [q, setQ] = useState('');
-  const invQ = useInventory();
+  const [kind, setKind] = useState<KindFilter>('');
+  const [group, setGroup] = useState('');
+  const [category, setCategory] = useState('');
+  const debouncedQ = useDebounced(q.trim());
+  const allInvQ = useInventory();
+  const filteredInvQ = useInventory({ kind, group, category, q: debouncedQ });
   const buildQ = useBuildable();
-  const items = useAll(invQ);
+  const categoriesQ = useCatalogCategories(!!settings.username);
+
+  const items = useAll(allInvQ);
+  const hasServerFilters = !!(kind || group || category || debouncedQ);
+  const activeInvQ = hasServerFilters ? filteredInvQ : allInvQ;
+  const shown = useAll(activeInvQ);
   const buildable = useAll(buildQ);
-  const query = q.trim().toLowerCase();
-  const shown = items.filter((it) => !query || `${itemName(it)} ${it.component?.name ?? ''}`.toLowerCase().includes(query));
+
+  const categoryGroups = useMemo(() => {
+    const data = categoriesQ.data;
+    if (!data) return [];
+    if (kind === 'device') return data.devices;
+    if (kind === 'component') return data.components;
+    return mergeCategoryTrees(data.devices, data.components);
+  }, [categoriesQ.data, kind]);
+
+  const selectedGroup = group ? categoryGroups.find((g) => g.name === group) : undefined;
+  const showSubcats = !!selectedGroup && selectedGroup.categories.length > 1;
+
   const pieces = items.reduce((n, it) => n + it.quantity, 0);
   const devices = items.filter((it) => it.device).length;
   const ready = buildable.filter((b) => b.percent >= 100).length;
@@ -126,6 +135,19 @@ export function DeskInventory() {
       <PageHead title="Inventory">
         <SearchBar value={q} onChange={setQ} placeholder="szukaj w zapasie" />
         <View style={{ flex: 1 }} />
+        <Seg<KindFilter>
+          value={kind}
+          onChange={(k) => {
+            setKind(k);
+            setGroup('');
+            setCategory('');
+          }}
+          options={[
+            { key: '', label: 'Wszystko' },
+            { key: 'device', icon: 'device', label: 'Urządzenia' },
+            { key: 'component', icon: 'chip', label: 'Komponenty' },
+          ]}
+        />
         <Btn ghost icon="scan" label="Skanuj" href="/scanner" />
         <Btn icon="plus" label="Dodaj" href="/stock/add" />
       </PageHead>
@@ -135,7 +157,7 @@ export function DeskInventory() {
           <Btn ghost icon="user" label="Wybierz użytkownika" href="/start" />
         </View>
       ) : (
-        <QueryGate loading={invQ.isLoading} error={invQ.error}>
+        <QueryGate loading={activeInvQ.isLoading} error={activeInvQ.error}>
           <Stats
             items={[
               { value: items.length, label: 'pozycji' },
@@ -144,9 +166,42 @@ export function DeskInventory() {
               { value: ready, label: 'instrukcji od ręki' },
             ]}
           />
+          {categoryGroups.length ? (
+            <>
+              <View style={[st.chips, !showSubcats && { marginBottom: 18 }]}>
+                <Chip
+                  label="Wszystkie"
+                  active={!group && !category}
+                  onPress={() => {
+                    setGroup('');
+                    setCategory('');
+                  }}
+                />
+                {categoryGroups.map((g) => (
+                  <Chip
+                    key={g.name}
+                    label={g.name}
+                    active={group === g.name}
+                    onPress={() => {
+                      setGroup(g.name);
+                      setCategory('');
+                    }}
+                  />
+                ))}
+              </View>
+              {showSubcats ? (
+                <View style={[st.chips, { marginBottom: 18 }]}>
+                  <Chip label="Wszystkie w grupie" active={!category} onPress={() => setCategory('')} />
+                  {selectedGroup.categories.map((cat) => (
+                    <Chip key={cat} label={cat} active={category === cat} onPress={() => setCategory(cat)} />
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
           <View style={[st.head, { borderBottomColor: c.line2 }]}>
             <View style={st.cThumb} />
-            {([['Przedmiot', st.cName], ['Typ', st.cType], ['Ilość', st.cQty], ['Widoczność', st.cVis]] as const).map(([label, style]) => (
+            {([['Przedmiot', st.cName], ['Typ', st.cType], ['Ilość', st.cQty]] as const).map(([label, style]) => (
               <View key={label} style={style}>
                 <Txt caps size={12} color={c.muted}>{label}</Txt>
               </View>
@@ -161,14 +216,14 @@ export function DeskInventory() {
 }
 
 const st = StyleSheet.create({
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 10, paddingHorizontal: 16, borderBottomWidth: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1 },
   thumb: { width: 64, height: 64, borderWidth: 1 },
   cThumb: { width: 64 },
   cName: { flex: 3, minWidth: 0, gap: 2 },
-  cType: { flex: 1.3 },
-  cQty: { flex: 0.9 },
-  cVis: { flex: 1.6 },
+  cType: { flex: 1.8 },
+  cQty: { flex: 1.0 },
   cActs: { width: 230, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
   mini: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1 },
 });

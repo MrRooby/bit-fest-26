@@ -27,7 +27,7 @@ from app.modules.assistant.knowledge import (
 )
 from app.modules.assistant.mariadb_knowledge import MariaDBKnowledgeLookup
 from app.modules.assistant.router import router, setup_assistant, shutdown_assistant
-from app.modules.assistant.schemas import AskRequest, ChatTurn, LLMResult
+from app.modules.assistant.schemas import AskRequest, ChatTurn, ScanContext, ScanDetectedItem, LLMResult
 from app.modules.assistant.service import AssistantService
 
 COMPONENTS: list[dict[str, Any]] = [
@@ -187,8 +187,32 @@ async def test_service_end_to_end_with_sources(tmp_path) -> None:
             ],
         )
     )
-    assert [(s.type, s.id) for s in response.sources] == [("component", 1), ("component", 3)]
-    assert "CP_100uF" in provider.calls[0][-1]["content"]
+    assert response.sources == []
+    prompt = provider.calls[0][-1]["content"]
+    assert "[Komponent #1]" in prompt
+    assert "[Komponent #3]" in prompt
+    assert "CP_100uF" in prompt
+
+
+async def test_hybrid_lookup_fetches_matched_scan_component_ids(tmp_path) -> None:
+    lookup, _, _, _ = await _lookup(tmp_path)
+    provider = _Provider()
+    service = AssistantService(_assistant_settings(), provider, lookup)
+    response = await service.ask(
+        AskRequest(
+            question="Co warto stąd wylutować?",
+            scan_context=ScanContext(
+                scan_type="pcb",
+                detected_items=[
+                    ScanDetectedItem(name="Mikrokontroler RP2040", component_id=2, origin="detected")
+                ],
+            ),
+        )
+    )
+    assert response.sources == []
+    prompt = provider.calls[0][-1]["content"]
+    assert "[Komponent #2] RP2040" in prompt
+    assert "[Instrukcja #100]" in prompt
 
 
 # --- Degradacja --------------------------------------------------------------------------

@@ -2,25 +2,29 @@
 import { Redirect, useRouter } from 'expo-router';
 import { ChevronRight, MessageSquarePlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { DuckChatter } from '@/duck/DuckChatter';
+import { useDebounced } from '@/features/catalog/useDebounced';
 import {
   useConversations,
+  useForumTags,
   useListingRefs,
   useThreads,
   useUnreadCount,
   type Conversation,
+  type ThreadSort,
 } from '@/features/community/api';
 import { ConversationRow } from '@/features/community/ConversationRow';
 import { LoadState } from '@/features/community/LoadState';
-import { chatRouteParams, formatWhen, repliesLabel } from '@/features/community/logic';
+import { chatRouteParams, filterTags, formatWhen, repliesLabel, THREAD_SORTS } from '@/features/community/logic';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { Chips } from '@/ui/Chip';
+import { Chip, Chips } from '@/ui/Chip';
+import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
@@ -34,7 +38,14 @@ function PhoneCommunityScreen() {
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>('chat');
   const conversations = useConversations(mode === 'chat');
-  const threads = useThreads(mode === 'forum');
+  const [q, setQ] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const [sort, setSort] = useState<ThreadSort>('active');
+  const search = useDebounced(q.trim());
+  const threads = useThreads({ tag, q: search, sort }, mode === 'forum');
+  const popularTags = useForumTags(mode === 'forum');
+  const tagOptions = filterTags((popularTags.data ?? []).map((t) => t.tag), tag);
+  const filtered = !!search || !!tag || sort === 'unanswered';
   const unread = useUnreadCount();
 
   const items = useMemo(() => conversations.data?.items ?? [], [conversations.data]);
@@ -58,11 +69,12 @@ function PhoneCommunityScreen() {
   const refresh = () => {
     active.refetch();
     if (mode === 'chat') unread.refetch();
+    else popularTags.refetch();
   };
 
   return (
     <Screen refreshing={active.isRefetching} onRefresh={settings.offline ? undefined : refresh}>
-      <Heading title="Społeczność" description="Rozmowy z warsztatu." />
+      <Heading title="Społeczność" />
       <Chips options={options} value={mode} onChange={setMode} />
       {settings.offline ? (
         <OfflineNotice />
@@ -111,9 +123,30 @@ function PhoneCommunityScreen() {
           <View style={styles.actions}>
             <Button label="Nowy wątek" icon={MessageSquarePlus} onPress={() => router.push('/thread/new')} />
           </View>
+          <Field
+            value={q}
+            onChangeText={setQ}
+            placeholder="Szukaj w tytułach i tagach"
+            returnKeyType="search"
+            accessibilityLabel="Szukaj wątku"
+          />
+          <Chips options={THREAD_SORTS} value={sort} onChange={setSort} />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tagScroll}
+            contentContainerStyle={styles.tagRow}
+          >
+            <Chip label="Wszystkie" active={!tag} onPress={() => setTag(null)} />
+            {tagOptions.map((t) => (
+              <Chip key={t} raw label={`#${t}`} active={tag === t} onPress={() => setTag(tag === t ? null : t)} />
+            ))}
+          </ScrollView>
           <LoadState loading={threads.isPending} error={threads.error} onRetry={refresh} />
           {threads.isSuccess && threads.data.items.length === 0 ? (
-            <AppText variant="p">Nie ma jeszcze wątków. Zacznij pierwszy.</AppText>
+            <AppText variant="p">
+              {filtered ? 'Brak pasujących wątków.' : 'Nie ma jeszcze wątków. Zacznij pierwszy.'}
+            </AppText>
           ) : null}
           {threads.data?.items.map((thread) => (
             <Card
@@ -133,6 +166,11 @@ function PhoneCommunityScreen() {
                   {formatWhen(thread.last_post_at)}
                 </AppText>
               </AppText>
+              {thread.tags.length > 0 ? (
+                <AppText variant="meta" raw color={colors.accent}>
+                  {thread.tags.map((t) => `#${t}`).join('  ')}
+                </AppText>
+              ) : null}
             </Card>
           ))}
         </>
@@ -143,6 +181,8 @@ function PhoneCommunityScreen() {
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
+  tagScroll: { flexGrow: 0, marginBottom: 12 },
+  tagRow: { gap: 6 },
   duckCard: { borderWidth: 2 },
   duckRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   duckAvatar: { width: 46, height: 46, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

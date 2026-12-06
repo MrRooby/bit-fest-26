@@ -119,6 +119,15 @@ INSERT INTO forum_threads (author_id, title) VALUES
 SET @t1 = (SELECT id FROM forum_threads WHERE title = 'Jak bezpiecznie wylutować układy QFN?');
 SET @t2 = (SELECT id FROM forum_threads WHERE title = 'Wzmacniacz z TDA2030A z głośników komputerowych');
 
+INSERT INTO forum_thread_tags (thread_id, tag) VALUES
+(@t1, 'lutowanie'),
+(@t1, 'odzysk'),
+(@t1, 'hot-air'),
+(@t2, 'diy'),
+(@t2, 'wzmacniacz'),
+(@t2, 'zasilacz'),
+(@t2, 'odzysk');
+
 INSERT INTO forum_posts (thread_id, author_id, content) VALUES
 (@t1, @ki, 'Mam kilka płytek z routerów i chcę odzyskać układy QFN. Hot air czy grzałka od spodu?'),
 (@t1, @bf, 'Najpierw podgrzej płytkę od spodu do ok. 150°C, potem hot air. Dużo topnika.'),

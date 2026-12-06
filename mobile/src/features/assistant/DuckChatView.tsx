@@ -8,7 +8,6 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { describeError } from '@/api/client';
 import { DuckChatter, type ChatterMode } from '@/duck/DuckChatter';
-import { useKeyboardInset } from '@/features/community/useKeyboardInset';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -28,24 +27,17 @@ import {
   DEFAULT_MAX_QUESTION_CHARS,
   messageId,
   questionError,
+  scanContextSubtitle,
+  scanContextTitle,
+  scanWelcomeMessage,
+  starterPrompts,
   talkDurationMs,
-  welcomeMessage,
   type AskFailure,
 } from './logic';
-import type { AskRequest, ChatMessage, ScanContext } from './types';
+import type { AskRequest, ChatMessage, DuckChatContext } from './types';
+import { useComposeLift } from './useComposeLift';
 
-export type DuckChatContext = {
-  componentId?: number | null;
-  deviceId?: number | null;
-  label?: string | null;
-  scanContext?: ScanContext | null;
-};
-
-const STARTER_PROMPTS = [
-  'Co warto odzyskać z zasilacza ATX?',
-  'Jak sprawdzić tranzystor MOSFET?',
-  'Co mogę zrobić z mojego zapasu?',
-] as const;
+export type { DuckChatContext } from './types';
 
 type Failure = { failure: AskFailure; question: string };
 
@@ -95,24 +87,17 @@ function ChatHeader({
 
 function ContextBanner({ context, onDismiss }: { context: DuckChatContext; onDismiss: () => void }) {
   const { colors } = useAppTheme();
-  const title =
-    context.label?.trim() ||
-    context.scanContext?.device_name?.trim() ||
-    (context.componentId != null
-      ? `Komponent #${context.componentId}`
-      : context.deviceId != null
-        ? `Urządzenie #${context.deviceId}`
-        : 'Kontekst skanu');
-  const parts = context.scanContext?.part_numbers ?? [];
+  const title = scanContextTitle(context);
+  const subtitle = scanContextSubtitle(context);
   return (
     <View style={[styles.contextBanner, { borderColor: colors.accent, backgroundColor: colors.highlight }]}>
       <View style={styles.contextText}>
         <AppText variant="small" bold color={colors.accent} raw numberOfLines={1}>
           {title}
         </AppText>
-        {parts.length > 0 ? (
+        {subtitle ? (
           <AppText variant="small" raw numberOfLines={2} style={styles.contextParts}>
-            {parts.join(', ')}
+            {subtitle}
           </AppText>
         ) : null}
       </View>
@@ -138,7 +123,7 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
 
   const [dismissedContext, setDismissedContext] = useState<DuckChatContext | null>(null);
   const context = initialContext && dismissedContext !== initialContext ? initialContext : null;
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [welcomeMessage()]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [scanWelcomeMessage(initialContext)]);
   const [draft, setDraft] = useState('');
   const [mode, setMode] = useState<ChatterMode>('idle');
   const [sending, setSending] = useState(false);
@@ -147,14 +132,28 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
   const [inputError, setInputError] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const generation = useRef(0);
+  const prevInitialContext = useRef<DuckChatContext | null>(initialContext);
   const controller = useRef<AbortController | null>(null);
   const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { ref: keyboardRef, onLayout: onKeyboardLayout, inset: keyboardInset } = useKeyboardInset();
+  const composeLift = useComposeLift();
 
   const maxChars = status.data?.max_question_chars || DEFAULT_MAX_QUESTION_CHARS;
   const enabled = status.data?.enabled === true;
-  const compactHeader = keyboardInset > 0 || messages.length > 1;
+  const compactHeader = composeLift.lift > 0 || messages.length > 1;
+  const prompts = useMemo(() => starterPrompts(context), [context]);
+
+  useEffect(() => {
+    if (prevInitialContext.current === initialContext) return;
+    prevInitialContext.current = initialContext;
+    setDismissedContext(null);
+    setMessages((prev) => {
+      if (initialContext != null || (prev.length <= 1 && (prev.length === 0 || prev[0].welcome))) {
+        return [scanWelcomeMessage(initialContext)];
+      }
+      return prev;
+    });
+  }, [initialContext]);
 
   const clearTimers = useCallback(() => {
     if (talkTimer.current) clearTimeout(talkTimer.current);
@@ -255,11 +254,16 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
     setMode('idle');
   }, [clearTimers]);
 
+  const dismissContext = useCallback(() => {
+    setDismissedContext(initialContext);
+    setMessages((prev) => (prev.length <= 1 && (prev.length === 0 || prev[0].welcome) ? [scanWelcomeMessage(null)] : prev));
+  }, [initialContext]);
+
   const reset = useCallback(() => {
     generation.current += 1;
     controller.current?.abort();
     clearTimers();
-    setMessages([welcomeMessage()]);
+    setMessages([scanWelcomeMessage(context)]);
     setFreshId(null);
     setDraft('');
     setFailure(null);
@@ -267,7 +271,7 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
     setRetryReady(true);
     setSending(false);
     setMode('idle');
-  }, [clearTimers]);
+  }, [clearTimers, context]);
 
   const reversed = useMemo(() => [...messages].reverse(), [messages]);
 
@@ -315,9 +319,9 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
 
   return (
     <Screen fixed>
-      <View ref={keyboardRef} onLayout={onKeyboardLayout} style={[styles.flex, { paddingBottom: keyboardInset }]}>
+      <View style={[styles.flex, { paddingBottom: composeLift.lift }]}>
         <ChatHeader mode={mode} status={statusText} compact={compactHeader} onReset={reset} />
-        {context ? <ContextBanner context={context} onDismiss={() => setDismissedContext(initialContext)} /> : null}
+        {context ? <ContextBanner context={context} onDismiss={dismissContext} /> : null}
         <FlatList<ChatMessage>
           inverted
           style={styles.flex}
@@ -366,7 +370,7 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
             contentContainerStyle={styles.promptsRow}
             style={styles.promptsScroll}
           >
-            {STARTER_PROMPTS.map((prompt) => (
+            {prompts.map((prompt) => (
               <Chip key={prompt} label={prompt} onPress={() => void send(prompt)} />
             ))}
           </ScrollView>
@@ -381,6 +385,8 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
           sending={sending}
           disabled={!enabled}
           maxChars={maxChars}
+          onFocus={composeLift.onFocus}
+          onBlur={composeLift.onBlur}
         />
       </View>
     </Screen>

@@ -3,7 +3,7 @@
  * Klucze zapytań zaczynają się od 'community'.
  */
 import { useIsFocused } from 'expo-router';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useApi } from '@/api/useApi';
 import type { Page } from '@/api/types';
@@ -43,9 +43,23 @@ export type ThreadSummary = {
   title: string;
   author: string;
   reply_count: number;
+  tags: string[];
   created_at: string;
   last_post_at: string;
 };
+
+/** Kolejność listy wątków; `unanswered` pokazuje tylko wątki bez odpowiedzi. */
+export type ThreadSort = 'active' | 'newest' | 'popular' | 'unanswered';
+
+export type ThreadFilters = {
+  /** Wybrany tag albo `null` (wszystkie). */
+  tag?: string | null;
+  /** Fraza w tytule albo tagach. */
+  q?: string;
+  sort?: ThreadSort;
+};
+
+export type TagCount = { tag: string; thread_count: number };
 
 export type Post = {
   id: number;
@@ -61,6 +75,7 @@ export type ThreadDetail = {
   id: number;
   title: string;
   author: string;
+  tags: string[];
   created_at: string;
   posts: Post[];
 };
@@ -76,6 +91,9 @@ export const communityKeys = {
   chat: (user: string | null, listingId: number, withUser: string | null) =>
     ['community', 'chat', user, listingId, withUser] as const,
   threads: ['community', 'threads'] as const,
+  threadList: ({ tag, q, sort }: ThreadFilters) =>
+    ['community', 'threads', tag ?? null, q?.trim() ?? '', sort ?? 'active'] as const,
+  forumTags: ['community', 'forum-tags'] as const,
   thread: (id: number) => ['community', 'thread', id] as const,
 };
 
@@ -188,13 +206,30 @@ export function useSendMessage(listingId: number, to: string | null) {
   });
 }
 
-export function useThreads(active = true) {
+/** Wątki z filtrem tagu, wyszukiwaniem i sortowaniem; przy zmianie filtra zostaje poprzednia lista. */
+export function useThreads(filters: ThreadFilters = {}, active = true) {
   const api = useApi();
   const { online } = useOnline();
   return useQuery({
-    queryKey: communityKeys.threads,
-    queryFn: () => api<Page<ThreadSummary>>('/api/forum/threads', { query: { limit: MAX_PAGE } }),
+    queryKey: communityKeys.threadList(filters),
+    queryFn: () =>
+      api<Page<ThreadSummary>>('/api/forum/threads', {
+        query: { limit: MAX_PAGE, tag: filters.tag, q: filters.q?.trim(), sort: filters.sort ?? 'active' },
+      }),
     enabled: online && active,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Najpopularniejsze tagi wątków (filtry listy i podpowiedzi w formularzu). */
+export function useForumTags(active = true) {
+  const api = useApi();
+  const { online } = useOnline();
+  return useQuery({
+    queryKey: communityKeys.forumTags,
+    queryFn: () => api<TagCount[]>('/api/forum/tags', { query: { limit: 30 } }),
+    enabled: online && active,
+    staleTime: 60_000,
   });
 }
 
@@ -213,11 +248,12 @@ export function useCreateThread() {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { title: string; content: string }) =>
+    mutationFn: (data: { title: string; content: string; tags: string[] }) =>
       api<ThreadDetail>('/api/forum/threads', { method: 'POST', json: data }),
     onSuccess: (thread) => {
       queryClient.setQueryData(communityKeys.thread(thread.id), thread);
       queryClient.invalidateQueries({ queryKey: communityKeys.threads });
+      queryClient.invalidateQueries({ queryKey: communityKeys.forumTags });
     },
   });
 }

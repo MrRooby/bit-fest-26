@@ -13,6 +13,8 @@ router = APIRouter(prefix="/api", tags=["images"])
 
 # Zdjęcie o danym id się nie zmienia (można je tylko usunąć), więc klient może je długo trzymać.
 CACHE_CONTROL = "public, max-age=86400"
+# Adres z wersją (`?v=`, patrz `service.image_url`) wskazuje zawsze ten sam plik: bez ponownego pytania.
+CACHE_CONTROL_VERSIONED = "public, max-age=31536000, immutable"
 
 
 @router.post("/images", response_model=ImageMeta, status_code=status.HTTP_201_CREATED)
@@ -44,12 +46,18 @@ async def list_images(
     responses={200: {"content": {"image/jpeg": {}}, "description": "Plik zdjęcia."}},
 )
 async def get_image(image_id: int, request: Request, db: DbSession) -> Response:
-    """Plik zdjęcia z nagłówkami cache (`Cache-Control`, `ETag`, obsługa `If-None-Match`)."""
-    data, mime_type, updated_at = await service.get_file(db, image_id)
-    etag = f'"img-{image_id}-{int(updated_at.timestamp())}"'
-    headers = {"Cache-Control": CACHE_CONTROL, "ETag": etag}
+    """Plik zdjęcia z nagłówkami cache (`Cache-Control`, `ETag`, obsługa `If-None-Match`).
+
+    ETag jest sprawdzany przed odczytem pliku, więc odpowiedź 304 nie czyta BLOB-a z bazy.
+    """
+    updated_at = await service.get_version(db, image_id)
+    version = int(updated_at.timestamp())
+    etag = f'"img-{image_id}-{version}"'
+    versioned = request.query_params.get("v") == str(version)
+    headers = {"Cache-Control": CACHE_CONTROL_VERSIONED if versioned else CACHE_CONTROL, "ETag": etag}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    data, mime_type, _ = await service.get_file(db, image_id)
     return Response(content=data, media_type=mime_type, headers=headers)
 
 

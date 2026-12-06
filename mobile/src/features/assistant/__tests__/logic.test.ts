@@ -2,13 +2,25 @@ import {
   buildHistory,
   charsLeft,
   classifyAskError,
+  DEFAULT_STARTER_PROMPTS,
   questionError,
+  SCAN_STARTER_PROMPTS,
+  scanContextSubtitle,
+  scanContextTitle,
+  scanWelcomeMessage,
   sourceHref,
+  starterPrompts,
   talkDurationMs,
   welcomeMessage,
   WELCOME_TEXT,
 } from '../logic';
-import type { ChatMessage } from '../types';
+import {
+  clearPendingScanContext,
+  consumePendingScanContext,
+  getPendingScanContext,
+  setPendingScanContext,
+} from '../scanContextStore';
+import type { ChatMessage, DuckChatContext } from '../types';
 
 const user = (id: string, text: string, failed = false): ChatMessage => ({ id, role: 'user', text, failed });
 const duck = (id: string, text: string): ChatMessage => ({ id, role: 'assistant', text });
@@ -111,5 +123,48 @@ describe('różne', () => {
   it('czas mówienia w granicach', () => {
     expect(talkDurationMs('a')).toBe(1200);
     expect(talkDurationMs('a'.repeat(1000))).toBe(6000);
+  });
+});
+
+describe('kontekst skanu w asystencie i scanContextStore', () => {
+  const scanCtx: DuckChatContext = {
+    label: 'Arduino Uno R3',
+    deviceId: 5,
+    scanContext: {
+      scan_type: 'pcb',
+      device_id: 5,
+      device_name: 'Arduino Uno R3',
+      part_numbers: ['ATMEGA328P-PU', 'CH340G'],
+      detected_items: [
+        { name: 'Mikrokontroler ATmega328P', detail: 'ATMEGA328P-PU', verification: 'confirmed' },
+        { name: 'Konwerter USB-UART', detail: 'CH340G', verification: 'candidate' },
+        { name: 'Tranzystor SMD', detail: 'J3Y', verification: 'visual_only' },
+      ],
+    },
+  };
+
+  it('buduje tytuł, podtytuł, powitanie i podpowiedzi dla skanu', () => {
+    expect(scanContextTitle(scanCtx)).toBe('Arduino Uno R3');
+    expect(scanContextSubtitle(scanCtx)).toBe(
+      'Wykryto 3 elementy: Mikrokontroler ATmega328P (ATMEGA328P-PU), Konwerter USB-UART (CH340G), Tranzystor SMD (J3Y)',
+    );
+    expect(scanWelcomeMessage(scanCtx)).toMatchObject({
+      id: 'welcome',
+      role: 'assistant',
+      welcome: true,
+      text: 'Widzę wynik skanu (Arduino Uno R3) — wykryto 3 elementy. O co chcesz zapytać?',
+    });
+    expect(starterPrompts(scanCtx)).toEqual(SCAN_STARTER_PROMPTS);
+    expect(starterPrompts(null)).toEqual(DEFAULT_STARTER_PROMPTS);
+    expect(scanWelcomeMessage(null).text).toBe(WELCOME_TEXT);
+  });
+
+  it('przechowuje i konsumuje kontekst w scanContextStore', () => {
+    clearPendingScanContext();
+    expect(getPendingScanContext()).toBeNull();
+    setPendingScanContext(scanCtx);
+    expect(getPendingScanContext()).toBe(scanCtx);
+    expect(consumePendingScanContext()).toBe(scanCtx);
+    expect(getPendingScanContext()).toBeNull();
   });
 });

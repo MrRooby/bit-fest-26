@@ -1,11 +1,13 @@
 /**
  * Tekst w stylu projektu (Space Mono). Tekst przekazany jako string jest tłumaczony
  * na język z Ustawień; `raw` wyłącza tłumaczenie (np. nazwy z bazy, nicki).
+ * Nagłówki sekcji (`h2`) mają kolor z palety wyliczony z tekstu (`headingTone`).
  */
 import { Children, type ReactNode } from 'react';
 import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { useT } from '@/i18n/useT';
+import { headingTone, toneColor } from '@/theme/tones';
 import { FONT } from '@/theme/typography';
 import { useAppTheme } from '@/theme/useAppTheme';
 
@@ -25,7 +27,7 @@ export function AppText({ variant = 'body', bold, color, raw, style, children, .
 
   const variantColor: Record<TextVariant, string> = {
     h1: colors.text,
-    h2: colors.accent,
+    h2: toneColor(colors, headingTone(Children.toArray(children).filter((c) => typeof c === 'string').join(''))),
     h3: colors.text,
     title: colors.text,
     body: colors.text,

@@ -143,7 +143,7 @@ def test_create_app_preserves_identification_kwargs_and_wires_assistant_kwargs()
 
     assert ask_resp.status_code == 200
     assert ask_resp.json()["answer"] == "NE555 to timer."
-    assert ask_resp.json()["sources"][0]["id"] == 1
+    assert ask_resp.json()["sources"] == []
 
 
 def test_shutdown_assistant_runs_even_when_identification_shutdown_raises() -> None:

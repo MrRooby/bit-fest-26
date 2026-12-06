@@ -1,11 +1,14 @@
 """Logika modułu `inventory`: zapas użytkownika, usterki egzemplarzy, co mogę zbudować."""
 
+from typing import Literal
+
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.models import Component, Device, Fault, InventoryItem, Listing, User
 from app.core.pagination import Page, PageParams
+from app.modules.catalog.service import _group_condition
 from app.modules.inventory.schemas import (
     BuildableInstruction,
     ComponentRef,
@@ -77,26 +80,117 @@ async def _items_out(db: AsyncSession, items: list[InventoryItem]) -> list[Inven
 
 
 async def _list_items(
-    db: AsyncSession, user_id: int, paging: PageParams, *, public_only: bool
+    db: AsyncSession,
+    user_id: int,
+    paging: PageParams,
+    *,
+    public_only: bool,
+    kind: Literal["device", "component"] | None = None,
+    category: str | None = None,
+    group: str | None = None,
+    q: str | None = None,
 ) -> Page[InventoryItemOut]:
     conditions = [InventoryItem.user_id == user_id]
     if public_only:
         conditions.append(InventoryItem.is_public.is_(True))
-    total = await db.scalar(select(func.count()).select_from(InventoryItem).where(*conditions))
+
+    term = q.strip() if q else ""
+    cat = category.strip() if category else ""
+    grp = group.strip() if group else ""
+    has_filters = bool(kind or term or cat or grp)
+
+    if not has_filters:
+        total = await db.scalar(select(func.count()).select_from(InventoryItem).where(*conditions))
+        items = list(
+            await db.scalars(
+                select(InventoryItem)
+                .where(*conditions)
+                .order_by(InventoryItem.created_at.desc(), InventoryItem.id.desc())
+                .limit(paging.limit)
+                .offset(paging.offset)
+            )
+        )
+        return Page(items=await _items_out(db, items), total=total or 0, limit=paging.limit, offset=paging.offset)
+
+    if kind == "device":
+        conditions.append(InventoryItem.device_id.is_not(None))
+    elif kind == "component":
+        conditions.append(InventoryItem.component_id.is_not(None))
+
+    if term:
+        conditions.append(
+            or_(
+                Component.part_number.contains(term, autoescape=True),
+                Component.name.contains(term, autoescape=True),
+                Component.manufacturer.contains(term, autoescape=True),
+                Device.manufacturer.contains(term, autoescape=True),
+                Device.model.contains(term, autoescape=True),
+                (Device.manufacturer + " " + Device.model).contains(term, autoescape=True),
+            )
+        )
+
+    if cat:
+        if kind == "device":
+            conditions.append(Device.category == cat)
+        elif kind == "component":
+            conditions.append(Component.category == cat)
+        else:
+            conditions.append(or_(Device.category == cat, Component.category == cat))
+
+    if grp:
+        if kind == "device":
+            conditions.append(and_(InventoryItem.device_id.is_not(None), await _group_condition(db, "device", Device.category, grp)))
+        elif kind == "component":
+            conditions.append(
+                and_(InventoryItem.component_id.is_not(None), await _group_condition(db, "component", Component.category, grp))
+            )
+        else:
+            dev_cond = await _group_condition(db, "device", Device.category, grp)
+            comp_cond = await _group_condition(db, "component", Component.category, grp)
+            conditions.append(
+                or_(
+                    and_(InventoryItem.device_id.is_not(None), dev_cond),
+                    and_(InventoryItem.component_id.is_not(None), comp_cond),
+                )
+            )
+
+    query = (
+        select(InventoryItem)
+        .outerjoin(Component, InventoryItem.component_id == Component.id)
+        .outerjoin(Device, InventoryItem.device_id == Device.id)
+        .where(*conditions)
+    )
+    total = await db.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
     items = list(
         await db.scalars(
-            select(InventoryItem)
-            .where(*conditions)
-            .order_by(InventoryItem.created_at.desc(), InventoryItem.id.desc())
+            query.order_by(InventoryItem.created_at.desc(), InventoryItem.id.desc())
             .limit(paging.limit)
             .offset(paging.offset)
         )
     )
-    return Page(items=await _items_out(db, items), total=total or 0, limit=paging.limit, offset=paging.offset)
+    return Page(items=await _items_out(db, items), total=total, limit=paging.limit, offset=paging.offset)
 
 
-async def list_my_inventory(db: AsyncSession, user: User, paging: PageParams) -> Page[InventoryItemOut]:
-    return await _list_items(db, user.id, paging, public_only=False)
+async def list_my_inventory(
+    db: AsyncSession,
+    user: User,
+    paging: PageParams,
+    *,
+    kind: Literal["device", "component"] | None = None,
+    category: str | None = None,
+    group: str | None = None,
+    q: str | None = None,
+) -> Page[InventoryItemOut]:
+    return await _list_items(
+        db,
+        user.id,
+        paging,
+        public_only=False,
+        kind=kind,
+        category=category,
+        group=group,
+        q=q,
+    )
 
 
 async def list_public_inventory(db: AsyncSession, username: str, paging: PageParams) -> Page[InventoryItemOut]:

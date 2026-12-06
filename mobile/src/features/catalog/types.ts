@@ -3,6 +3,16 @@ import type { TrustRank } from '@/ui/trust';
 
 export type CatalogType = 'component' | 'device' | 'instruction';
 
+export type CategoryGroup = {
+  name: string;
+  categories: string[];
+};
+
+export type CatalogCategories = {
+  devices: CategoryGroup[];
+  components: CategoryGroup[];
+};
+
 type Trusted = { trust_points: number; trust_rank: TrustRank };
 
 export type DocLink = { source: 'manufacturer' | 'alldatasheet'; url: string };

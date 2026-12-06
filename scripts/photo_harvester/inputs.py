@@ -76,6 +76,8 @@ def load_items(http: HttpClient, api_url: str, item_type: str = "component", pri
 
 
 def has_image(http: HttpClient, api_url: str, item: Item) -> bool:
+    """Czy element ma już prawdziwe zdjęcie. Wygenerowane ilustracje nie liczą się (zdjęcie je podmienia)."""
+    from .sqlgen import ILLUSTRATION_AUTHOR
     d = http.get(f"{api_url.rstrip('/')}/api/images",
-                 params={"item_type": item.item_type, "item_id": item.item_id, "limit": 1}).json()
-    return d.get("total", 0) > 0
+                 params={"item_type": item.item_type, "item_id": item.item_id, "limit": 50}).json()
+    return any((i.get("author") or "") != ILLUSTRATION_AUTHOR for i in d.get("items", []))
