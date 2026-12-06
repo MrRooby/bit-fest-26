@@ -5,7 +5,7 @@
  */
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { useUnreadCount } from '@/features/community/api';
 import { useNewNotificationsCount } from '@/features/notifications/api';
@@ -15,6 +15,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 
 import { DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
+import { useAvatarUri } from '../ui/avatars';
 import { Avatar, Icon, IconBtn, Txt } from '../ui/kit';
 import { DuckWindow } from './DuckWindow';
 import { DuckDrawer } from './DuckDrawer';
@@ -63,6 +64,7 @@ function MeCard({ active }: { active: boolean }) {
   const { settings } = useSettings();
   const me = useMe();
   const name = settings.username;
+  const photo = useAvatarUri(name);
   return (
     <Pressable
       accessibilityRole="link"
@@ -70,7 +72,11 @@ function MeCard({ active }: { active: boolean }) {
       style={({ hovered }: { hovered?: boolean }) => [st.me, active && { backgroundColor: c.accentSoft }, hovered && !active && { backgroundColor: c.panel2 }]}>
       {name ? (
         <View style={[st.meAva, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
-          <Txt bold size={25} color={c.accent}>{name.slice(0, 1).toUpperCase()}</Txt>
+          {photo ? (
+            <Image source={{ uri: photo }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+          ) : (
+            <Txt bold size={25} color={c.accent}>{name.slice(0, 1).toUpperCase()}</Txt>
+          )}
         </View>
       ) : (
         <Avatar name="?" size={62} />
@@ -146,7 +152,7 @@ const st = StyleSheet.create({
   main: { flex: 1, minHeight: 0, borderLeftWidth: 1 },
   nav: { width: DESK.navWidth, borderLeftWidth: 1 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 22, paddingBottom: 20, paddingHorizontal: 20 },
-  meAva: { width: 62, height: 62, borderRadius: 31, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  meAva: { width: 62, height: 62, borderRadius: 31, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   menu: { flex: 1, minHeight: 0, paddingVertical: 16, paddingHorizontal: 14, gap: 8 },
   tab: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, borderWidth: 1 },
   badge: { minWidth: 34, paddingVertical: 2, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1 },
