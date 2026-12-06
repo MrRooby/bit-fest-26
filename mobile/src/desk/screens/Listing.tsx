@@ -64,7 +64,7 @@ function SoldModal({ l, onClose }: { l: ListingDetail; onClose: () => void }) {
     sold.mutate({ id: l.id, buyer_username: chosen, sold_price: value }, { onSuccess: onClose });
   };
   return (
-    <View style={[StyleSheet.absoluteFill, st.back, { backgroundColor: 'rgba(0,0,0,0)' }]}>
+    <View style={[StyleSheet.absoluteFill, st.back, { backgroundColor: 'transparent' }]}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: 0.75 }]} />
       <View style={[st.modal, { borderColor: c.accentLine, backgroundColor: c.bg }]}>
         <Txt caps size={14} color={c.content}>{give ? 'Oddane' : 'Sprzedane'}</Txt>
