@@ -5,7 +5,7 @@ paczki do pracy lokalnej (`sync`) widziały usunięcia. Każdy użytkownik może
 """
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import Select, exists, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +21,14 @@ from app.core.models import (
 from app.core.pagination import Page, PageParams
 from app.core.points import award
 from app.core.trust import TRUST_RANK_THRESHOLDS, TrustRank
+from app.modules.catalog.categories import (
+    ItemKind,
+    build_category_tree,
+    categories_for_group,
+    is_other_group,
+)
 from app.modules.catalog.schemas import (
+    CatalogCategoriesOut,
     ComponentCreate,
     ComponentDetail,
     ComponentDevice,
@@ -103,11 +110,25 @@ async def _get_component(db: AsyncSession, component_id: int) -> Component:
     return component
 
 
+async def _group_condition(db: AsyncSession, kind: ItemKind, column, group_name: str):
+    """Warunek SQL filtrujący po grupie ogólnej kategorii (z obsługą `Inne` dla null/pustych/nieznanych)."""
+    raw = await (device_categories(db) if kind == "device" else component_categories(db))
+    matched = categories_for_group(kind, group_name, raw)
+    if is_other_group(group_name):
+        if matched:
+            return or_(column.is_(None), column == "", func.lower(column).in_([c.casefold() for c in matched]))
+        return or_(column.is_(None), column == "")
+    if not matched:
+        return false()
+    return func.lower(column).in_([c.casefold() for c in matched])
+
+
 async def list_components(
     db: AsyncSession,
     paging: PageParams,
     q: str | None = None,
     category: str | None = None,
+    group: str | None = None,
     min_rank: TrustRank | None = None,
 ) -> Page[ComponentOut]:
     query = select(Component).where(Component.deleted_at.is_(None))
@@ -118,6 +139,8 @@ async def list_components(
         )
     if category and category.strip():
         query = query.where(Component.category == category.strip())
+    if group and group.strip():
+        query = query.where(await _group_condition(db, "component", Component.category, group))
     if min_rank is not None:
         query = query.where(Component.trust_points >= _min_trust_points(min_rank))
     return await _page(db, query.order_by(Component.id), paging, ComponentOut)
@@ -132,6 +155,25 @@ async def component_categories(db: AsyncSession) -> list[str]:
         .order_by(Component.category)
     )
     return list(rows)
+
+
+async def device_categories(db: AsyncSession) -> list[str]:
+    """Kategorie urządzeń w katalogu (bez usuniętych i pustych), alfabetycznie."""
+    rows = await db.scalars(
+        select(Device.category)
+        .where(Device.deleted_at.is_(None), Device.category.is_not(None), Device.category != "")
+        .distinct()
+        .order_by(Device.category)
+    )
+    return list(rows)
+
+
+async def catalog_categories(db: AsyncSession) -> CatalogCategoriesOut:
+    """Dwupoziomowe grupy kategorii dla urządzeń i komponentów."""
+    return CatalogCategoriesOut(
+        devices=build_category_tree("device", await device_categories(db)),
+        components=build_category_tree("component", await component_categories(db)),
+    )
 
 
 async def component_detail(db: AsyncSession, component_id: int) -> ComponentDetail:
@@ -215,7 +257,13 @@ async def _ensure_unique_model(
         raise _conflict(f"Urządzenie {manufacturer} {model} już istnieje.")
 
 
-async def list_devices(db: AsyncSession, paging: PageParams, q: str | None = None) -> Page[DeviceOut]:
+async def list_devices(
+    db: AsyncSession,
+    paging: PageParams,
+    q: str | None = None,
+    category: str | None = None,
+    group: str | None = None,
+) -> Page[DeviceOut]:
     query = select(Device).where(Device.deleted_at.is_(None))
     if q and q.strip():
         term = q.strip()
@@ -238,6 +286,10 @@ async def list_devices(db: AsyncSession, paging: PageParams, q: str | None = Non
                 by_ean,
             )
         )
+    if category and category.strip():
+        query = query.where(Device.category == category.strip())
+    if group and group.strip():
+        query = query.where(await _group_condition(db, "device", Device.category, group))
     return await _page(db, query.order_by(Device.id), paging, DeviceOut)
 
 

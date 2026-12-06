@@ -1,5 +1,6 @@
 /**
- * Przebieg skanu: status AI → zdjęcie (aparat albo galeria) → `identify()` → wyceny → wynik dla sceny.
+ * Przebieg skanu: status AI → zdjęcie (wizjer w aplikacji albo galeria) → `identify()` → wyceny → wynik dla sceny.
+ * Zdjęcie z wizjera przechodzi prosto do fazy `scanning`, bez powrotu do menu skanera.
  * Zdjęcie z aparatu jest usuwane z telefonu przy nowym skanie i po wyjściu z ekranu.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,9 +10,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '@/api/useApi';
 import {
   deletePhoto,
+  ensureCameraPermission,
   identify,
+  isInAppCameraSupported,
   pickFromGallery,
   takePhoto,
+  type CaptureResult,
   type LocalPhoto,
   type ScanType,
 } from '@/modules/camera';
@@ -36,6 +40,8 @@ import type { ScanPhoto, ScanResult } from './types';
 export type ScannerPhase =
   | { kind: 'idle' }
   | { kind: 'capturing' }
+  /** Otwarty wizjer w aplikacji (`CameraCaptureModal`); wynik trafia do `onCameraResult`. */
+  | { kind: 'camera' }
   | { kind: 'scanning'; photo: ScanPhoto; demo: boolean }
   | { kind: 'result'; result: ScanResult }
   | { kind: 'scan_error'; view: ScanErrorView; photo: LocalPhoto }
@@ -195,6 +201,28 @@ export function useScanner() {
     [api, dropPhoto, queryClient, settings.serverUrl, status, update],
   );
 
+  /** Zdjęcie gotowe: od razu faza `scanning` (w tym samym renderze znika wizjer). */
+  const handleCaptured = useCallback(
+    async (captured: CaptureResult) => {
+      if (captured.kind !== 'ok') {
+        const view = captureErrorView(captured);
+        update(view ? { kind: 'capture_error', view } : { kind: 'idle' });
+        return;
+      }
+      photoUri.current = captured.photo.uri;
+      await send(captured.photo, scanType);
+    },
+    [scanType, send, update],
+  );
+
+  /** Wynik z `CameraCaptureModal`. */
+  const onCameraResult = useCallback(
+    (captured: CaptureResult) => {
+      void handleCaptured(captured);
+    },
+    [handleCaptured],
+  );
+
   const start = useCallback(
     async (source: 'camera' | 'gallery') => {
       dropPhoto();
@@ -205,20 +233,23 @@ export function useScanner() {
         update({ kind: 'idle' });
         return;
       }
+      if (source === 'camera' && isInAppCameraSupported()) {
+        const permission = await ensureCameraPermission();
+        if (permission !== 'granted') {
+          await handleCaptured({ kind: 'permission_denied', canAskAgain: permission === 'denied' });
+          return;
+        }
+        update({ kind: 'camera' });
+        return;
+      }
       const context = { purpose: 'identify', scanType };
       const captured =
         source === 'camera'
           ? await takePhoto({ bucket: 'identification_scans', context })
           : await pickFromGallery({ bucket: 'identification_scans', context });
-      if (captured.kind !== 'ok') {
-        const view = captureErrorView(captured);
-        update(view ? { kind: 'capture_error', view } : { kind: 'idle' });
-        return;
-      }
-      photoUri.current = captured.photo.uri;
-      await send(captured.photo, scanType);
+      await handleCaptured(captured);
     },
-    [dropPhoto, scanType, send, status, update],
+    [dropPhoto, handleCaptured, scanType, status, update],
   );
 
   const retry = useCallback(() => {
@@ -258,6 +289,7 @@ export function useScanner() {
     status,
     history,
     start,
+    onCameraResult,
     retry,
     startDemo,
     openHistoryItem,

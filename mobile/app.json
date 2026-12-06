@@ -46,6 +46,15 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Aplikacja potrzebuje aparatu, żeby fotografować płytki i elektrośmieci.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

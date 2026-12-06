@@ -1,19 +1,47 @@
-"""Endpointy modułu `forum` (patrz API.md): wątki i posty."""
+"""Endpointy modułu `forum` (patrz API.md): wątki, posty i tagi wątków."""
 
-from fastapi import APIRouter, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.pagination import Page, Paging
 from app.modules.forum import service
-from app.modules.forum.schemas import PostCreate, PostOut, ThreadCreate, ThreadDetail, ThreadSummary
+from app.modules.forum.schemas import (
+    PostCreate,
+    PostOut,
+    TagCount,
+    ThreadCreate,
+    ThreadDetail,
+    ThreadSort,
+    ThreadSummary,
+)
 
 router = APIRouter(prefix="/api", tags=["forum"])
 
 
 @router.get("/forum/threads", response_model=Page[ThreadSummary])
-async def list_threads(db: DbSession, page: Paging) -> Page[ThreadSummary]:
-    """Lista wątków (ostatnio aktywne pierwsze) z autorem i liczbą odpowiedzi."""
-    return await service.list_threads(db, page)
+async def list_threads(
+    db: DbSession,
+    page: Paging,
+    tag: Annotated[list[str] | None, Query(description="Tag; powtórzony zawęża do wątków z wszystkimi tagami.")] = None,
+    tags: Annotated[str | None, Query(description="Tagi po przecinku (jak powtórzony `tag`).")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="Fraza w tytule albo w tagach.")] = None,
+    sort: ThreadSort = "active",
+) -> Page[ThreadSummary]:
+    """Lista wątków z autorem, liczbą odpowiedzi i tagami.
+
+    Sortowanie: `active` (ostatnia aktywność), `newest` (data założenia), `popular` (najwięcej
+    odpowiedzi), `unanswered` (tylko wątki bez odpowiedzi, najnowsze pierwsze).
+    """
+    wanted = [*(tag or []), *(tags.split(",") if tags else [])]
+    return await service.list_threads(db, page, tags=wanted, q=q, sort=sort)
+
+
+@router.get("/forum/tags", response_model=list[TagCount])
+async def list_tags(db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20) -> list[TagCount]:
+    """Najpopularniejsze tagi wątków z liczbą wątków (podpowiedzi i filtry)."""
+    return await service.list_tags(db, limit)
 
 
 @router.post("/forum/threads", response_model=ThreadDetail, status_code=status.HTTP_201_CREATED)

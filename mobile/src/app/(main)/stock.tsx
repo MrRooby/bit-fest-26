@@ -3,12 +3,16 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
-import { describeError } from '@/api/client';
-import { useBuildable, useInventory, useUpdateItem } from '@/features/stock/api';
+import { useCatalogCategories } from '@/features/catalog/api';
+import { CategoryPicker } from '@/features/catalog/components/CategoryPicker';
+import { mergeCategoryTrees } from '@/features/catalog/logic';
+import { useDebounced } from '@/features/catalog/useDebounced';
+import { useBuildable, useInventory } from '@/features/stock/api';
 import { BuildableCard } from '@/features/stock/BuildableCard';
+import { sellParams } from '@/features/stock/logic';
 import { EmptyNotice, LoadError, Loading, MoreButton } from '@/features/stock/StateViews';
 import { StockItemCard } from '@/features/stock/StockItemCard';
-import type { BuildableInstruction, InventoryItem } from '@/features/stock/types';
+import type { BuildableInstruction, InventoryItem, ItemKind } from '@/features/stock/types';
 import { useT } from '@/i18n/useT';
 import { useSettings } from '@/settings/SettingsProvider';
 import { SPACE } from '@/theme/typography';
@@ -16,19 +20,26 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Chips } from '@/ui/Chip';
+import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
-import { useToast } from '@/ui/Toast';
 import { DeskInventory } from '@/desk/screens/Inventory';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'items' | 'make';
+type KindFilter = '' | ItemKind;
 
 const MODES = [
-  { value: 'items', label: 'Mój asortyment' },
-  { value: 'make', label: 'Kraftowanie' },
+  { value: 'items', label: 'Inventory' },
+  { value: 'make', label: 'Crafting' },
 ] as const;
+
+const KIND_OPTIONS: readonly { value: KindFilter; label: string }[] = [
+  { value: '', label: 'Wszystko' },
+  { value: 'device', label: 'Urządzenia' },
+  { value: 'component', label: 'Komponenty' },
+];
 
 type StockListItem =
   | { kind: 'items'; item: InventoryItem }
@@ -46,17 +57,30 @@ function countWord(count: number, one: string, few: string, many: string): strin
 function PhoneStockScreen() {
   const router = useRouter();
   const t = useT();
-  const toast = useToast();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>('items');
-  const inventory = useInventory();
+  const [search, setSearch] = useState('');
+  const [kind, setKind] = useState<KindFilter>('');
+  const [group, setGroup] = useState('');
+  const [category, setCategory] = useState('');
+  const q = useDebounced(search.trim());
+  const inventory = useInventory({ kind, group, category, q });
   const buildable = useBuildable();
-  const update = useUpdateItem();
+  const categoriesQuery = useCatalogCategories(mode === 'items' && !settings.offline);
   const [refreshing, setRefreshing] = useState(false);
 
   const active = mode === 'items' ? inventory : buildable;
   const total = active.data?.pages[0]?.total;
+  const hasFilters = !!(kind || group || category || q);
+
+  const categoryGroups = useMemo(() => {
+    const data = categoriesQuery.data;
+    if (!data) return [];
+    if (kind === 'device') return data.devices;
+    if (kind === 'component') return data.components;
+    return mergeCategoryTrees(data.devices, data.components);
+  }, [categoriesQuery.data, kind]);
 
   const items = useMemo<StockListItem[]>(() => {
     if (active.isLoading || active.isError) return [];
@@ -70,12 +94,7 @@ function PhoneStockScreen() {
     );
   }, [active.isLoading, active.isError, mode, inventory.data, buildable.data]);
 
-  const heading =
-    mode === 'items' ? (
-      <Heading title="Mój asortyment" description="Części luzem i całe urządzenia." />
-    ) : (
-      <Heading title="Kraftowanie" description="Instrukcje według dostępnych części, także z urządzeń." />
-    );
+  const heading = <Heading title={mode === 'items' ? 'Inventory' : 'Crafting'} />;
 
   if (settings.offline) {
     return (
@@ -86,17 +105,6 @@ function PhoneStockScreen() {
     );
   }
 
-  function togglePublic(id: number, value: boolean) {
-    update.mutate(
-      { id, patch: { is_public: value } },
-      {
-        onSuccess: () => toast.show(value ? 'Pozycja jest publiczna.' : 'Pozycja jest prywatna.'),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
-  // Spinner tylko przy ręcznym odświeżeniu, nie przy odświeżeniu po zmianie widoczności.
   async function refresh() {
     setRefreshing(true);
     try {
@@ -118,7 +126,36 @@ function PhoneStockScreen() {
       {heading}
       <Chips options={MODES} value={mode} onChange={setMode} />
       {mode === 'items' ? (
-        <Button label="Dodaj pozycję" variant="secondary" onPress={() => router.push('/stock/add')} />
+        <>
+          <Field
+            label="Szukaj w zapasie"
+            value={search}
+            onChangeText={setSearch}
+            placeholder="np. NE555, Lenovo, router…"
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+          <Chips
+            options={KIND_OPTIONS}
+            value={kind}
+            onChange={(next) => {
+              setKind(next);
+              setGroup('');
+              setCategory('');
+            }}
+          />
+          <CategoryPicker
+            groups={categoryGroups}
+            group={group}
+            category={category}
+            onChange={(next) => {
+              setGroup(next.group);
+              setCategory(next.category);
+            }}
+          />
+          <Button label="Dodaj pozycję" variant="secondary" onPress={() => router.push('/stock/add')} />
+        </>
       ) : null}
       {countText ? (
         <AppText raw variant="small" style={styles.count}>
@@ -140,7 +177,7 @@ function PhoneStockScreen() {
             <StockItemCard
               item={entry.item}
               onOpen={() => router.push(`/stock/${entry.item.id}`)}
-              onTogglePublic={(value) => togglePublic(entry.item.id, value)}
+              onSell={() => router.push({ pathname: '/listing/edit', params: sellParams(entry.item) })}
             />
           ) : (
             <BuildableCard
@@ -160,7 +197,9 @@ function PhoneStockScreen() {
             <EmptyNotice
               text={
                 mode === 'items'
-                  ? 'Asortyment jest pusty. Dodaj części luzem albo całe urządzenia.'
+                  ? hasFilters
+                    ? 'Brak pasujących pozycji.'
+                    : 'Asortyment jest pusty. Dodaj części luzem albo całe urządzenia.'
                   : 'Żadna instrukcja nie korzysta jeszcze z części z Twojego asortymentu.'
               }
             />

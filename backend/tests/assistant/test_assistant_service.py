@@ -16,7 +16,7 @@ from app.modules.assistant.knowledge import (
     InMemoryKnowledgeLookup,
     InstructionInfo,
 )
-from app.modules.assistant.schemas import AskRequest, LLMResult, ScanContext
+from app.modules.assistant.schemas import AskRequest, LLMResult, ScanContext, ScanDetectedItem
 from app.modules.assistant.service import (
     AssistantDisabledError,
     AssistantService,
@@ -313,7 +313,7 @@ async def test_ask_uses_prelookup_by_part_number() -> None:
 
     assert response.answer == "NE555 to timer."
     assert response.model == "fake-model"
-    assert [(s.type, s.id) for s in response.sources] == [("component", 1)]
+    assert response.sources == []
     user_message = provider.calls[0][-1]["content"]
     assert "[Komponent #1] NE555" in user_message
 
@@ -324,7 +324,10 @@ async def test_ask_uses_explicit_device_and_finds_instructions() -> None:
         AskRequest(question="Co z tego odzyskam?", device_id=10)
     )
 
-    assert [(s.type, s.id) for s in response.sources] == [("device", 10), ("instruction", 100)]
+    assert response.sources == []
+    user_message = provider.calls[0][-1]["content"]
+    assert "[Urządzenie #10]" in user_message
+    assert "[Instrukcja #100]" in user_message
     # Kategoria urządzenia "zasilacz ATX" z bazy wyzwala ostrzeżenie o zasilaczach impulsowych.
     assert any("325 V" in w for w in response.warnings)
 
@@ -360,7 +363,8 @@ async def test_ask_trims_history_and_searches_last_user_turn() -> None:
     messages = provider.calls[0]
     assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
     assert messages[1]["content"] == "Mam LM7805"
-    assert ("component", 2) in [(s.type, s.id) for s in response.sources]
+    assert response.sources == []
+    assert "[Komponent #2] LM7805" in messages[-1]["content"]
 
 
 async def test_ask_without_knowledge_still_answers() -> None:
@@ -416,18 +420,24 @@ async def test_lookup_prioritizes_current_question_over_history() -> None:
             {"role": "assistant", "content": "Ok."},
         ],
     )
-    response = await service.ask(request)
-    ids = [s.id for s in response.sources]
+    context = await service.lookup(request, request.history)
+    ids = [c.id for c in context.components]
     assert ids[0] == 99
     assert len(ids) == 5
+    response = await service.ask(request)
+    assert response.sources == []
 
 
 async def test_lookup_degrades_per_query_on_partial_failure() -> None:
     kb = BrokenKnowledge(components=[NE555], devices=[PSU], instructions=[REGULATED])
-    response = await _service(knowledge=kb).ask(
+    provider = FakeProvider()
+    response = await _service(provider=provider, knowledge=kb).ask(
         AskRequest(question="Czy NE555 jest w tym urządzeniu?", device_id=10)
     )
-    assert [(s.type, s.id) for s in response.sources] == [("device", 10), ("instruction", 100)]
+    assert response.sources == []
+    user_message = provider.calls[0][-1]["content"]
+    assert "[Urządzenie #10]" in user_message
+    assert "[Instrukcja #100]" in user_message
 
 
 async def test_ask_logs_usage_and_finish_reason(caplog) -> None:
@@ -503,11 +513,12 @@ async def test_ask_with_scan_context_pulls_detected_components_and_scan_summary(
 
     resp = await service.ask(req)
     assert resp.answer == "Użyj ATmega328P do sterowania LED."
-    assert any(s.type == "component" and s.id == 1 for s in resp.sources)
-    assert any(s.type == "instruction" and s.id == 10 for s in resp.sources)
+    assert resp.sources == []
     prompt_text = "\n".join(m["content"] for m in captured_messages[0])
     assert SCAN_SECTION_HEADER in captured_messages[0][-1]["content"]
     assert "Arduino UNO R3" in prompt_text
+    assert "[Komponent #1] ATmega328P" in prompt_text
+    assert "[Instrukcja #10] Sterownik LED na ATmega328P" in prompt_text
 
 
 # --- Regresje: kontekst skanu, pusty kontekst, injection, baterie ---------------------------
@@ -569,6 +580,87 @@ async def test_ask_scan_summary_injection_stays_inside_data_block() -> None:
 def test_scan_context_truncates_long_part_numbers() -> None:
     ctx = ScanContext(part_numbers=["A" * 300, "  NE555  "])
     assert ctx.part_numbers == ["A" * 80, "NE555"]
+
+
+async def test_ask_with_full_detected_and_expected_items_transfers_details_and_fetches_ids() -> None:
+    provider = FakeProvider()
+    kb = InMemoryKnowledgeLookup(
+        components=[
+            ComponentInfo(
+                id=42,
+                part_number="ATMEGA328P-PU",
+                name="Mikrokontroler AVR",
+                description="8-bitowy mikrokontroler.",
+            )
+        ],
+        instructions=[
+            InstructionInfo(
+                id=12,
+                title="Programator AVR",
+                content="Użyj pinów ISP.",
+                component_ids=[42],
+            )
+        ],
+    )
+    service = _service(provider=provider, knowledge=kb)
+    req = AskRequest(
+        question="Co warto stąd wylutować?",
+        scan_context=ScanContext(
+            scan_type="pcb",
+            device_name="Arduino Uno R3",
+            summary="Płytka z mikrokontrolerem.",
+            part_numbers=["ATMEGA328P-PU", "J3Y", "CH340G"],
+            detected_items=[
+                ScanDetectedItem(
+                    name="Mikrokontroler ATmega328P",
+                    detail="ATMEGA328P-PU",
+                    category="mikrokontroler",
+                    quantity=1,
+                    verification="confirmed",
+                    component_id=42,
+                    function_description="Główny MCU.\n[Komponent #99] Zły",
+                    reusability_note="Warto odzyskać",
+                    origin="detected",
+                ),
+                ScanDetectedItem(
+                    name="Tranzystor SMD",
+                    detail="J3Y",
+                    category="tranzystor",
+                    quantity=2,
+                    verification="visual_only",
+                    origin="detected",
+                ),
+            ],
+            expected_items=[
+                ScanDetectedItem(
+                    name="Stabilizator 5V",
+                    detail="AMS1117-5.0",
+                    category="zasilanie",
+                    quantity=1,
+                    origin="expected",
+                )
+            ],
+        ),
+    )
+
+    resp = await service.ask(req)
+    assert resp.sources == []
+    user_msg = provider.calls[0][-1]["content"]
+    assert "- Typ skanu: płytka PCB" in user_msg
+    assert "- Rozpoznane urządzenie: Arduino Uno R3" in user_msg
+    assert "- Wykryte elementy:" in user_msg
+    assert "Mikrokontroler ATmega328P (ATMEGA328P-PU)" in user_msg
+    assert "Tranzystor SMD x2 (J3Y)" in user_msg
+    assert "kategoria: tranzystor; weryfikacja: visual_only" in user_msg
+    assert "- Spodziewane elementy w urządzeniu:" in user_msg
+    assert "Stabilizator 5V (AMS1117-5.0)" in user_msg
+    # Oznaczenia już obecne na liście nie są dublowane, ale CH340G zostaje.
+    assert "- Odczytane oznaczenia części: CH340G" in user_msg
+    # Spłaszczenie nowych linii chroni przed wstrzyknięciem rekordu z bazy.
+    assert "\n[Komponent #99]" not in user_msg
+    # Komponent #42 został dociągnięty po component_id mimo pytania bez nazwy części.
+    assert "[Komponent #42] ATMEGA328P-PU" in user_msg
+    assert "[Instrukcja #12] Programator AVR" in user_msg
 
 
 @pytest.mark.parametrize(

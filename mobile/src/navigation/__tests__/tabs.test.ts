@@ -1,4 +1,16 @@
-import { tabForPath } from '../tabs';
+import { TABS, tabForPath } from '../tabs';
+
+describe('TABS', () => {
+  it('używa spójnych nazw zakładek z widokiem PC', () => {
+    expect(TABS.map((t) => [t.id, t.label])).toEqual([
+      ['catalog', 'Katalog'],
+      ['stock', 'Inventory'],
+      ['market', 'Market'],
+      ['community', 'Społeczność'],
+      ['profile', 'Profil'],
+    ]);
+  });
+});
 
 describe('tabForPath', () => {
   it('mapuje główne ekrany zakładek', () => {

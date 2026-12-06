@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useComponentList, useDeviceList } from '@/features/catalog/api';
+import { buildCategoryTree, matchesCategoryFilter } from '@/features/catalog/logic';
 
 import { DeskPage } from '../shell/DeskPage';
 import { useDeskState, type ViewMode } from '../state';
 import { useDesk } from '../theme/useDesk';
-import { Btn, Chip, Empty, Icon, PageHead, QueryGate, Seg, Tag, Txt } from '../ui/kit';
+import { Btn, Chip, Empty, PageHead, QueryGate, Seg, Tag, Txt } from '../ui/kit';
 import { Photo } from '../ui/Photo';
 import { SearchBar } from '../ui/SearchBar';
 
@@ -30,17 +31,31 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
   const view = views.catalog === 'list' ? 'list' : 'tiles';
   const [kind, setKind] = useState<Kind>(initialKind);
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState('wszystkie');
-  const devQ = useDeviceList('', kind === 'devices');
-  const compQ = useComponentList({ q: '', category: '', trust: '' }, kind === 'components');
+  const [group, setGroup] = useState('');
+  const [cat, setCat] = useState('');
+  const devQ = useDeviceList({ q: '', group: '', category: '', trust: '' }, kind === 'devices');
+  const compQ = useComponentList({ q: '', group: '', category: '', trust: '' }, kind === 'components');
   const devices = useAll(devQ);
   const comps = useAll(compQ);
 
   const isDev = kind === 'devices';
-  const cats = useMemo(() => ['wszystkie', ...new Set((isDev ? devices : comps).map((x) => x.category || 'inne'))], [isDev, devices, comps]);
+  const categoryTree = useMemo(
+    () => buildCategoryTree(isDev ? 'device' : 'component', (isDev ? devices : comps).map((x) => x.category)),
+    [isDev, devices, comps],
+  );
+  const selectedGroup = group ? categoryTree.find((g) => g.name === group) : undefined;
+  const showSubcats = !!selectedGroup && selectedGroup.categories.length > 1;
   const query = q.trim().toLowerCase();
-  const devItems = devices.filter((d) => (cat === 'wszystkie' || (d.category || 'inne') === cat) && (!query || `${d.manufacturer} ${d.model} ${d.category ?? ''}`.toLowerCase().includes(query)));
-  const compItems = comps.filter((x) => (cat === 'wszystkie' || (x.category || 'inne') === cat) && (!query || `${x.part_number} ${x.name} ${x.manufacturer ?? ''} ${x.category ?? ''}`.toLowerCase().includes(query)));
+  const devItems = devices.filter(
+    (d) =>
+      matchesCategoryFilter('device', d.category, group, cat) &&
+      (!query || `${d.manufacturer} ${d.model} ${d.category ?? ''}`.toLowerCase().includes(query)),
+  );
+  const compItems = comps.filter(
+    (x) =>
+      matchesCategoryFilter('component', x.category, group, cat) &&
+      (!query || `${x.part_number} ${x.name} ${x.manufacturer ?? ''} ${x.category ?? ''}`.toLowerCase().includes(query)),
+  );
   const devName = (d: { manufacturer: string; model: string }) => (d.model.startsWith(d.manufacturer) ? d.model : `${d.manufacturer} ${d.model}`);
   const loading = isDev ? devQ.isLoading : compQ.isLoading;
   const error = isDev ? devQ.error : compQ.error;
@@ -55,7 +70,8 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
           value={kind}
           onChange={(k) => {
             setKind(k);
-            setCat('wszystkie');
+            setGroup('');
+            setCat('');
           }}
           options={[
             { key: 'devices', icon: 'device', label: 'Urządzenia' },
@@ -66,13 +82,37 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
         <Btn ghost icon="scan" label="Skanuj" href="/scanner" />
         <Btn icon="plus" label="Dodaj" href={isDev ? '/device/edit' : '/component/edit'} />
       </PageHead>
-      <View style={st.chips}>
-        {cats.map((x) => (
-          <Chip key={x} label={x} active={x === cat} onPress={() => setCat(x)} />
+      <View style={[st.chips, !showSubcats && { marginBottom: 22 }]}>
+        <Chip
+          label="Wszystkie"
+          active={!group && !cat}
+          onPress={() => {
+            setGroup('');
+            setCat('');
+          }}
+        />
+        {categoryTree.map((g) => (
+          <Chip
+            key={g.name}
+            label={g.name}
+            active={group === g.name}
+            onPress={() => {
+              setGroup(g.name);
+              setCat('');
+            }}
+          />
         ))}
         <View style={{ flex: 1 }} />
         <Txt caps size={13} color={c.muted}>{`${count} ${isDev ? 'urządzeń' : 'komponentów'}`}</Txt>
       </View>
+      {showSubcats ? (
+        <View style={[st.chips, { marginBottom: 22 }]}>
+          <Chip label="Wszystkie w grupie" active={!cat} onPress={() => setCat('')} />
+          {selectedGroup.categories.map((x) => (
+            <Chip key={x} label={x} active={x === cat} onPress={() => setCat(x)} />
+          ))}
+        </View>
+      ) : null}
       <QueryGate loading={loading} error={error}>
         {count === 0 ? (
           <Empty text="Brak wyników." />
@@ -107,9 +147,7 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
           <View style={st.tiles}>
             {compItems.map((x) => (
               <Pressable key={x.id} onPress={() => router.push(`/component/${x.id}`)} style={({ hovered }: { hovered?: boolean }) => [st.tile, { borderColor: hovered ? c.contentLine : c.line, backgroundColor: c.panel }]}>
-                <View style={[st.chipArt, { backgroundColor: c.panel2 }]}>
-                  <Icon name="chip" size={46} color={c.dim} />
-                </View>
+                <Photo type="component" id={x.id} icon="chip" iconSize={46} style={st.chipArt} />
                 <View style={st.tileBody}>
                   <Txt bold size={17} color={c.accent}>{x.part_number}</Txt>
                   <Txt size={15} numberOfLines={2}>{x.name}</Txt>
@@ -122,7 +160,7 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
           <View style={{ gap: 8 }}>
             {compItems.map((x) => (
               <Pressable key={x.id} onPress={() => router.push(`/component/${x.id}`)} style={({ hovered }: { hovered?: boolean }) => [st.row, { borderColor: hovered ? c.contentLine : c.line, backgroundColor: c.panel }]}>
-                <Icon name="chip" size={28} color={c.dim} style={{ width: 40, textAlign: 'center' }} />
+                <Photo type="component" id={x.id} icon="chip" iconSize={28} style={{ width: 80, height: 60 }} />
                 <Txt bold size={17} color={c.accent} style={{ width: 220 }}>{x.part_number}</Txt>
                 <Txt size={15} style={{ flex: 1 }}>{x.name}</Txt>
                 <Txt size={13} color={c.muted}>{x.manufacturer ?? ''}</Txt>
@@ -137,10 +175,10 @@ export function DeskCatalog({ initialKind = 'devices' }: { initialKind?: Kind })
 }
 
 const st = StyleSheet.create({
-  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 22, flexWrap: 'wrap' },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   tile: { width: 260, borderWidth: 1 },
   tileBody: { padding: 14, gap: 4 },
-  chipArt: { height: 120, alignItems: 'center', justifyContent: 'center' },
+  chipArt: { height: 140 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 18, padding: 12, borderWidth: 1 },
 });

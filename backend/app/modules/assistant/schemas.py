@@ -39,13 +39,30 @@ class ChatTurn(BaseModel):
 MAX_SCAN_PART_NUMBER_CHARS = 80
 
 
+class ScanDetectedItem(BaseModel):
+    """Pojedynczy wykryty lub oczekiwany element ze skanu VLM/bazy."""
+
+    name: str = Field(max_length=150)
+    detail: str | None = Field(default=None, max_length=80)
+    category: str | None = Field(default=None, max_length=80)
+    quantity: int = Field(default=1, ge=1)
+    verification: str | None = Field(default=None, max_length=30)
+    component_id: int | None = Field(default=None, ge=1)
+    function_description: str | None = Field(default=None, max_length=300)
+    reusability_note: str | None = Field(default=None, max_length=300)
+    origin: str | None = Field(default=None, max_length=20)
+
+
 class ScanContext(BaseModel):
     """Opcjonalny kontekst ostatniego skanu VLM przekazywany z ekranu skanera do czatu."""
 
+    scan_type: Literal["pcb", "device"] | None = None
     device_id: int | None = Field(default=None, ge=1)
     device_name: str | None = Field(default=None, max_length=200)
     part_numbers: list[str] = Field(default_factory=list, max_length=20)
     summary: str | None = Field(default=None, max_length=500)
+    detected_items: list[ScanDetectedItem] = Field(default_factory=list, max_length=30)
+    expected_items: list[ScanDetectedItem] = Field(default_factory=list, max_length=20)
 
     @field_validator("part_numbers")
     @classmethod

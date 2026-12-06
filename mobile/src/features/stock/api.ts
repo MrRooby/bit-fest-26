@@ -21,6 +21,7 @@ import type {
   DeviceDetail,
   Fault,
   FaultCreate,
+  InventoryFilters,
   InventoryItem,
   InventoryItemCreate,
   InventoryItemPatch,
@@ -37,13 +38,19 @@ function useStockContext() {
   return { api, user: settings.username, online: !settings.offline };
 }
 
-/** Mój zapas (także pozycje prywatne), stronami. */
-export function useInventory() {
+/** Mój zapas (także pozycje prywatne), stronami z opcjonalnymi filtrami. */
+export function useInventory(filters?: InventoryFilters) {
   const { api, user, online } = useStockContext();
+  const kind = filters?.kind || undefined;
+  const group = filters?.group?.trim() || undefined;
+  const category = filters?.category?.trim() || undefined;
+  const q = filters?.q?.trim() || undefined;
   return useInfiniteQuery({
-    queryKey: stockKeys.inventory(user),
+    queryKey: stockKeys.inventory(user, filters),
     queryFn: ({ pageParam }) =>
-      api<Page<InventoryItem>>('/api/inventory', { query: { limit: PAGE_SIZE, offset: pageParam } }),
+      api<Page<InventoryItem>>('/api/inventory', {
+        query: { kind, group, category, q, limit: PAGE_SIZE, offset: pageParam },
+      }),
     initialPageParam: 0,
     getNextPageParam: (last) => nextOffset(last),
     enabled: online,

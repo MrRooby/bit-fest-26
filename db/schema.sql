@@ -183,6 +183,17 @@ CREATE TABLE forum_posts (
     CONSTRAINT fk_posts_author FOREIGN KEY (author_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Swobodne tagi wątków (backend zapisuje je znormalizowane: małe litery, `-` zamiast spacji).
+-- utf8mb4_bin, żeby np. „zrodlo” i „źródło” były różnymi tagami.
+CREATE TABLE forum_thread_tags (
+    id        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    thread_id BIGINT UNSIGNED NOT NULL,
+    tag       VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    UNIQUE KEY uq_thread_tags (thread_id, tag),
+    KEY ix_thread_tags_tag (tag),
+    CONSTRAINT fk_thread_tags_thread FOREIGN KEY (thread_id) REFERENCES forum_threads (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE point_events (
     id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id    BIGINT UNSIGNED NOT NULL,

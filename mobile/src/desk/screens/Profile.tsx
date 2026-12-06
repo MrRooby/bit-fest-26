@@ -3,7 +3,7 @@
  * u mnie historia punktów i konto, u innych publiczny zapas. Obok mini-ranking.
  */
 import { useRouter, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
@@ -158,6 +158,7 @@ export function DeskProfile({ username }: { username: string | null }) {
   const router = useRouter();
   const { settings } = useSettings();
   const mine = sameUser(username, settings.username);
+  const [showHistory, setShowHistory] = useState(false);
   const profile = usePublicProfile(username);
   const board = useLeaderboard();
   useAllPages(board);
@@ -202,25 +203,25 @@ export function DeskProfile({ username }: { username: string | null }) {
           <>
             <View style={[st.hero, { borderColor: c.contentLine, backgroundColor: c.panel }]}>
               <View style={[st.ring, { backgroundColor: c.contentSoft }]}>
-                <Avatar name={p.username} size={132} />
+                <Avatar name={p.username} size={96} />
               </View>
-              <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
-                <Txt caps size={14} color={c.content}>{`konto od ${formatDate(p.created_at)}`}</Txt>
-                <Txt bold size={52} numberOfLines={1} style={{ lineHeight: 62 }}>{p.username}</Txt>
+              <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+                <Txt caps size={12} color={c.content}>{`konto od ${formatDate(p.created_at)}`}</Txt>
+                <Txt bold size={36} numberOfLines={1} style={{ lineHeight: 44 }}>{p.username}</Txt>
                 <View style={st.level}>
-                  <Txt bold size={24} color={c.accent}>{`Poziom ${p.level}`}</Txt>
-                  <Txt size={17} color={c.muted}>{`${p.points} pkt · ${LEVEL_STEP - (p.points % LEVEL_STEP)} pkt do poziomu ${p.level + 1}`}</Txt>
+                  <Txt bold size={17} color={c.accent}>{`Poziom ${p.level}`}</Txt>
+                  <Txt size={15} color={c.muted}>{`${p.points} pkt`}</Txt>
                 </View>
-                <View style={{ maxWidth: 560, marginTop: 6 }}>
-                  <Meter value={(p.points % LEVEL_STEP) / LEVEL_STEP} height={8} />
+                <View style={{ maxWidth: 320, marginTop: 2 }}>
+                  <Meter value={(p.points % LEVEL_STEP) / LEVEL_STEP} height={5} />
                 </View>
               </View>
               <View style={[st.pos, { borderLeftColor: c.line }]}>
                 <Txt caps size={12} color={c.muted}>w rankingu</Txt>
-                <Txt bold size={64} color={c.accent} style={{ lineHeight: 72 }}>{pos != null ? `#${pos}` : '—'}</Txt>
+                <Txt bold size={44} color={c.accent} style={{ lineHeight: 50 }}>{pos != null ? `#${pos}` : '—'}</Txt>
                 <Pressable onPress={() => router.push('/leaderboard')} style={st.posLink}>
-                  <Txt size={15} color={c.content}>cały ranking</Txt>
-                  <Icon name="arrow" size={16} color={c.content} />
+                  <Txt size={14} color={c.content}>cały ranking</Txt>
+                  <Icon name="arrow" size={15} color={c.content} />
                 </Pressable>
               </View>
             </View>
@@ -238,10 +239,21 @@ export function DeskProfile({ username }: { username: string | null }) {
               <View style={{ flex: 1, minWidth: 0 }}>
                 {mine ? (
                   <>
-                    <SectionTitle title="Historia punktów" />
-                    <QueryGate loading={history.isLoading} error={history.error}>
-                      <PointHistory events={events} />
-                    </QueryGate>
+                    <SectionTitle
+                      title="Historia punktów"
+                      right={
+                        <Btn
+                          ghost
+                          label={showHistory ? 'Ukryj historię punktów' : 'Pokaż historię punktów'}
+                          onPress={() => setShowHistory((prev) => !prev)}
+                        />
+                      }
+                    />
+                    {showHistory ? (
+                      <QueryGate loading={history.isLoading} error={history.error}>
+                        <PointHistory events={events} />
+                      </QueryGate>
+                    ) : null}
                   </>
                 ) : null}
                 <SectionTitle title={mine ? 'Moje ogłoszenia' : 'Ogłoszenia'} style={mine ? { marginTop: 30 } : undefined} />
@@ -296,10 +308,10 @@ export function DeskProfile({ username }: { username: string | null }) {
 }
 
 const st = StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 34, paddingVertical: 30, paddingHorizontal: 34, borderWidth: 1, marginBottom: 22 },
-  ring: { padding: 6, borderRadius: 80 },
-  level: { flexDirection: 'row', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' },
-  pos: { width: 260, gap: 6, paddingLeft: 30, borderLeftWidth: 1 },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 24, paddingVertical: 20, paddingHorizontal: 26, borderWidth: 1, marginBottom: 22 },
+  ring: { padding: 5, borderRadius: 60 },
+  level: { flexDirection: 'row', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
+  pos: { width: 210, gap: 4, paddingLeft: 24, borderLeftWidth: 1 },
   posLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cols: { flexDirection: 'row', gap: 28, alignItems: 'flex-start' },
   side: { width: 380 },

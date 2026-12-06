@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 
-import { pickManyFromGallery, recoverPendingCapture, takePhoto } from '../capture';
+import { captureFromCameraView, pickManyFromGallery, recoverPendingCapture, takePhoto } from '../capture';
 import { deleteIfInCache, persistPhoto, StorageError } from '../photoStore';
 import { processImage, ProcessingError } from '../processImage';
 
@@ -84,6 +84,80 @@ describe('takePhoto', () => {
       throw new StorageError('brak miejsca');
     });
     expect((await takePhoto()) as { code?: string }).toMatchObject({ kind: 'error', code: 'storage_failed' });
+  });
+});
+
+describe('captureFromCameraView (wizjer w aplikacji)', () => {
+  const camera = (picture: Promise<{ uri: string } | undefined>) => {
+    const order: string[] = [];
+    return {
+      order,
+      takePictureAsync: jest.fn(() => {
+        order.push('take');
+        return picture.then((p) => {
+          order.push('taken');
+          return p;
+        });
+      }),
+      pausePreview: jest.fn(async () => {
+        order.push('pause');
+      }),
+    };
+  };
+
+  it('zdjęcie → pauza podglądu → obróbka i trwały zapis, bez systemowego aparatu', async () => {
+    const cam = camera(Promise.resolve({ uri: 'file:///cache/Camera/shot.jpg' }));
+    const result = await captureFromCameraView(cam);
+
+    expect(result).toEqual({
+      kind: 'ok',
+      photo: { uri: 'file:///doc/shot.jpg.processed', width: 1600, height: 1200, sizeBytes: 300_000 },
+    });
+    expect(cam.takePictureAsync).toHaveBeenCalledWith({ quality: 1, exif: false });
+    expect(processMock).toHaveBeenCalledWith('file:///cache/Camera/shot.jpg');
+    expect(deleteIfInCache).toHaveBeenCalledWith('file:///cache/Camera/shot.jpg');
+    expect(persistMock).toHaveBeenCalledWith('file:///cache/Camera/shot.jpg.processed', 'identification_scans');
+    expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  });
+
+  it('pauza dopiero po zdjęciu (Android zrywa zdjęcie przy zapauzowanym podglądzie)', async () => {
+    const cam = camera(Promise.resolve({ uri: 'file:///cache/a.jpg' }));
+    await captureFromCameraView(cam);
+    expect(cam.order).toEqual(['take', 'taken', 'pause']);
+  });
+
+  it('działa bez pausePreview i z innym bucketem', async () => {
+    const result = await captureFromCameraView(
+      { takePictureAsync: async () => ({ uri: 'file:///cache/b.jpg' }) },
+      'pending_uploads',
+    );
+    expect(result.kind).toBe('ok');
+    expect(persistMock).toHaveBeenCalledWith('file:///cache/b.jpg.processed', 'pending_uploads');
+  });
+
+  it('błąd pausePreview nie psuje wyniku', async () => {
+    const cam = camera(Promise.resolve({ uri: 'file:///cache/c.jpg' }));
+    cam.pausePreview.mockRejectedValueOnce(new Error('unbound'));
+    expect((await captureFromCameraView(cam)).kind).toBe('ok');
+  });
+
+  it('nieudane zdjęcie → picker_failed, bez obróbki i pauzy', async () => {
+    const cam = camera(Promise.reject(new Error('ImageCaptureFailed')));
+    const result = await captureFromCameraView(cam);
+    expect(result).toEqual({ kind: 'error', code: 'picker_failed', message: 'ImageCaptureFailed' });
+    expect(processMock).not.toHaveBeenCalled();
+    expect(cam.pausePreview).not.toHaveBeenCalled();
+  });
+
+  it('brak uri → picker_failed', async () => {
+    const result = await captureFromCameraView({ takePictureAsync: async () => undefined });
+    expect(result.kind === 'error' && result.code).toBe('picker_failed');
+  });
+
+  it('błąd obróbki mapowany na processing_failed', async () => {
+    processMock.mockRejectedValueOnce(new ProcessingError('OOM'));
+    const cam = camera(Promise.resolve({ uri: 'file:///cache/d.jpg' }));
+    expect((await captureFromCameraView(cam)) as { code?: string }).toMatchObject({ kind: 'error', code: 'processing_failed' });
   });
 });
 

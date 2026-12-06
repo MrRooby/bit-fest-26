@@ -29,8 +29,10 @@ function useScrollToFocusedInput(
   scrollRef: RefObject<ScrollRef | null>,
   offset: RefObject<number>,
   navigationBarInset: number,
+  enabled: boolean,
 ) {
   useEffect(() => {
+    if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
       const keyboardTop = Platform.OS === 'android' ? keyboardTopFromEvent(event, navigationBarInset) : event.endCoordinates.screenY;
@@ -49,7 +51,7 @@ function useScrollToFocusedInput(
       show.remove();
       if (timer) clearTimeout(timer);
     };
-  }, [scrollRef, offset, navigationBarInset]);
+  }, [scrollRef, offset, navigationBarInset, enabled]);
 }
 
 type Props = {
@@ -63,10 +65,10 @@ type Props = {
 export function Screen({ children, fixed, refreshing, onRefresh }: Props) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { ref: keyboardRef, onLayout: onKeyboardLayout, inset: keyboardInset } = useKeyboardInset();
+  const { ref: keyboardRef, onLayout: onKeyboardLayout, inset: keyboardInset } = useKeyboardInset(!fixed);
   const scrollRef = useRef<ScrollRef>(null);
   const scrollOffset = useRef(0);
-  useScrollToFocusedInput(scrollRef, scrollOffset, insets.bottom);
+  useScrollToFocusedInput(scrollRef, scrollOffset, insets.bottom, !fixed);
 
   const content = fixed ? (
     <View style={[styles.fixed, { backgroundColor: colors.bg }]}>{children}</View>

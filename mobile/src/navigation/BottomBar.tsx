@@ -15,7 +15,9 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { active, select } = tabs;
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() =>
+    Platform.OS === 'android' ? (Keyboard.isVisible?.() ?? false) : false,
+  );
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

@@ -25,6 +25,7 @@ from app.modules.assistant.knowledge import (
     DeviceInfo,
     InstructionInfo,
     InventoryKnowledgeLookup,
+    RecordsByIdLookup,
     UserInventorySummary,
     normalize_term,
 )
@@ -38,6 +39,7 @@ from app.modules.assistant.schemas import (
     AskResponse,
     ChatTurn,
     ScanContext,
+    ScanDetectedItem,
     SourceRef,
     StatusResponse,
 )
@@ -525,18 +527,99 @@ def _scan_part_numbers(scan_context: ScanContext | None) -> list[str]:
     return list(dict.fromkeys(p.strip() for p in scan_context.part_numbers if p and p.strip()))
 
 
+def _scan_component_ids(
+    scan_context: ScanContext | None, *, exclude_id: int | None = None
+) -> list[int]:
+    if scan_context is None:
+        return []
+    ids: list[int] = []
+    seen: set[int] = set()
+    if exclude_id is not None:
+        seen.add(exclude_id)
+    for item in scan_context.detected_items:
+        cid = item.component_id
+        if cid is not None and cid not in seen:
+            seen.add(cid)
+            ids.append(cid)
+            if len(ids) >= MAX_COMPONENTS:
+                break
+    return ids
+
+
+async def _fetch_scan_components(kb: Any, ids: Sequence[int]) -> list[ComponentInfo]:
+    if not ids:
+        return []
+    if isinstance(kb, RecordsByIdLookup):
+        return await kb.get_components_by_ids(ids)
+    results = await asyncio.gather(*(kb.get_component(cid) for cid in ids), return_exceptions=True)
+    return [c for c in results if isinstance(c, ComponentInfo)]
+
+
+def _format_scan_item_line(item: ScanDetectedItem) -> str | None:
+    name = _single_line(item.name)
+    if not name:
+        return None
+    head = f"{name} x{item.quantity}" if item.quantity > 1 else name
+    if detail := _single_line(item.detail):
+        head += f" ({detail})"
+    meta: list[str] = []
+    if category := _single_line(item.category):
+        meta.append(f"kategoria: {category}")
+    if verification := _single_line(item.verification):
+        meta.append(f"weryfikacja: {verification}")
+    if origin := _single_line(item.origin):
+        meta.append(f"pochodzenie: {origin}")
+    if func := _single_line(item.function_description):
+        meta.append(f"funkcja: {func}")
+    if reuse := _single_line(item.reusability_note):
+        meta.append(f"odzysk: {reuse}")
+    if meta:
+        return f"  - {head} — {'; '.join(meta)}"
+    return f"  - {head}"
+
+
 def _format_scan_context(scan_context: ScanContext | None) -> str:
     if scan_context is None:
         return ""
     # Pola skanu pochodzą od klienta (odczyt VLM): jedna linia na pole, żeby nie dało się
     # podrobić w nich rekordu z bazy w rodzaju "[Komponent #1]".
     lines: list[str] = []
+    if scan_context.scan_type == "pcb":
+        lines.append("- Typ skanu: płytka PCB")
+    elif scan_context.scan_type == "device":
+        lines.append("- Typ skanu: urządzenie")
     if device_name := _single_line(scan_context.device_name):
         lines.append(f"- Rozpoznane urządzenie: {device_name}")
-    if parts := [p for p in (_single_line(x) for x in _scan_part_numbers(scan_context)) if p]:
-        lines.append(f"- Odczytane oznaczenia części: {', '.join(parts)}")
     if summary := _single_line(scan_context.summary):
         lines.append(f"- Opis ze skanu: {summary}")
+
+    detected_lines = [
+        line for item in scan_context.detected_items if (line := _format_scan_item_line(item))
+    ]
+    if detected_lines:
+        lines.append("- Wykryte elementy:")
+        lines.extend(detected_lines)
+
+    expected_lines = [
+        line for item in scan_context.expected_items if (line := _format_scan_item_line(item))
+    ]
+    if expected_lines:
+        lines.append("- Spodziewane elementy w urządzeniu:")
+        lines.extend(expected_lines)
+
+    listed_parts = {
+        normalize_term(clean)
+        for item in (*scan_context.detected_items, *scan_context.expected_items)
+        if item.detail and (clean := _single_line(item.detail))
+    }
+    extra_parts = [
+        p
+        for p in (_single_line(x) for x in _scan_part_numbers(scan_context))
+        if p and normalize_term(p) not in listed_parts
+    ]
+    if extra_parts:
+        lines.append(f"- Odczytane oznaczenia części: {', '.join(extra_parts)}")
+
     if not lines:
         return ""
     return f"{SCAN_SECTION_HEADER}\n" + "\n".join(lines)
@@ -616,8 +699,9 @@ class AssistantService:
         # Ścieżka klasyczna (także gdy Warstwa B jest wyłączona albo niedostępna).
         # Priorytet dla bieżącego pytania; numery części z ostatniego pytania z historii
         # w uzupełnieniu, a słowa ogólne z historii tylko gdy bieżące pytanie nic nie znajdzie.
+        question_only_terms = extract_search_terms(request.question)
         question_terms = list(
-            dict.fromkeys([*extract_search_terms(request.question), *_scan_part_numbers(request.scan_context)])
+            dict.fromkeys([*question_only_terms, *_scan_part_numbers(request.scan_context)])
         )
         question_words = extract_general_terms(request.question)
         last_user = next((t.content for t in reversed(history) if t.role == "user"), "")
@@ -625,10 +709,15 @@ class AssistantService:
         effective_device_id = request.device_id or (
             request.scan_context.device_id if request.scan_context else None
         )
+        scan_component_ids = _scan_component_ids(
+            request.scan_context, exclude_id=request.component_id
+        )
 
         tasks: list[tuple[str, Awaitable[Any]]] = []
         if request.component_id is not None:
             tasks.append(("explicit_component", kb.get_component(request.component_id)))
+        if scan_component_ids:
+            tasks.append(("scan_id_components", _fetch_scan_components(kb, scan_component_ids)))
         if effective_device_id is not None:
             tasks.append(("explicit_device", kb.get_device(effective_device_id)))
         if question_terms or question_words:
@@ -670,7 +759,12 @@ class AssistantService:
         raw_components: list[ComponentInfo] = []
         if explicit_c := buckets.get("explicit_component"):
             raw_components.append(explicit_c)
-        raw_components.extend(buckets.get("question_components") or ())
+        if question_only_terms:
+            raw_components.extend(buckets.get("question_components") or ())
+            raw_components.extend(buckets.get("scan_id_components") or ())
+        else:
+            raw_components.extend(buckets.get("scan_id_components") or ())
+            raw_components.extend(buckets.get("question_components") or ())
         raw_components.extend(buckets.get("history_components") or ())
         components = _unique_by_id(raw_components)[:MAX_COMPONENTS]
 
@@ -735,10 +829,15 @@ class AssistantService:
             request.scan_context.device_id if request.scan_context else None
         )
         scan_parts = _scan_part_numbers(request.scan_context)
+        scan_component_ids = _scan_component_ids(
+            request.scan_context, exclude_id=request.component_id
+        )
 
         tasks: list[tuple[str, Awaitable[Any]]] = [("hybrid", run_hybrid())]
         if request.component_id is not None:
             tasks.append(("explicit_component", kb.get_component(request.component_id)))  # type: ignore[attr-defined]
+        if scan_component_ids:
+            tasks.append(("scan_id_components", _fetch_scan_components(kb, scan_component_ids)))
         if effective_device_id is not None:
             tasks.append(("explicit_device", kb.get_device(effective_device_id)))  # type: ignore[attr-defined]
         if scan_parts:
@@ -752,12 +851,17 @@ class AssistantService:
             return None
         components = [c for c in (buckets.get("explicit_component"),) if c]
         components = _unique_by_id(
-            [*components, *(buckets.get("scan_components") or ()), *result.components]
+            [
+                *components,
+                *(buckets.get("scan_id_components") or ()),
+                *(buckets.get("scan_components") or ()),
+                *result.components,
+            ]
         )[:MAX_COMPONENTS]
         devices = [d for d in (buckets.get("explicit_device"),) if d]
         devices = _unique_by_id([*devices, *result.devices])[:MAX_DEVICES]
         extra_instructions: list[InstructionInfo] = []
-        if scan_parts or effective_device_id is not None:
+        if scan_parts or scan_component_ids or effective_device_id is not None:
             extra_instructions = await self._find_instructions(components, devices, [])
         return KnowledgeContext(
             components=components,
@@ -834,7 +938,7 @@ class AssistantService:
         )
         last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
         context = await self.lookup(request, history, user_id=user_id)
-        reference_text, sources = context.build_prompt_and_sources()
+        reference_text, _ = context.build_prompt_and_sources()
         # Sekcja skanu przed rekordami z bazy; pusty kontekst z bazy (None) nie może trafić
         # do promptu jako tekst "None".
         scan_header = _format_scan_context(request.scan_context)
@@ -856,7 +960,7 @@ class AssistantService:
 
         return AskResponse(
             answer=result.answer,
-            sources=sources,
+            sources=[],
             warnings=detect_safety_warnings(
                 request.question, last_user, reference_text, result.answer
             ),

@@ -11,6 +11,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { describeError } from '@/api/client';
 import { useApi } from '@/api/useApi';
+import { setPendingScanContext } from '@/features/assistant/scanContextStore';
 import { formatPrice } from '@/features/market/logic';
 import { stockKeys } from '@/features/stock/logic';
 import { openDocUrl } from '@/modules/docs/openDocUrl';
@@ -188,11 +189,17 @@ export function ScanSummary({ result, onNewScan }: Props) {
   }
 
   function askDuck() {
+    const label = result.deviceTitle ?? (result.scanType === 'device' ? 'Skan urządzenia' : 'Skan PCB');
+    setPendingScanContext({
+      label,
+      deviceId: result.deviceId ?? null,
+      scanContext: scanContextFromResult(result),
+    });
     router.push({
       pathname: '/duck-chat',
       params: {
-        label: result.deviceTitle ?? 'Skan PCB',
-        scan_context: JSON.stringify(scanContextFromResult(result)),
+        label,
+        from_scan: '1',
         ...(result.deviceId != null ? { device_id: String(result.deviceId) } : {}),
       },
     });

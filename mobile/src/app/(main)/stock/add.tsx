@@ -7,7 +7,6 @@ import { describeError } from '@/api/client';
 import { useCreateItem } from '@/features/stock/api';
 import { ItemPicker } from '@/features/stock/ItemPicker';
 import { createBody, parseQuantity } from '@/features/stock/logic';
-import { PublicToggle } from '@/features/stock/PublicToggle';
 import { QuantityInput } from '@/features/stock/QuantityInput';
 import type { ItemKind, PickedItem } from '@/features/stock/types';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -35,8 +34,6 @@ function PhoneStockAddScreen() {
   const [kind, setKind] = useState<ItemKind>('component');
   const [picked, setPicked] = useState<PickedItem | null>(null);
   const [quantityText, setQuantityText] = useState('1');
-  // Domyślnie jak w backendzie (`is_public = true`).
-  const [isPublic, setIsPublic] = useState(true);
   const quantity = parseQuantity(quantityText);
 
   function changeKind(next: ItemKind) {
@@ -46,7 +43,7 @@ function PhoneStockAddScreen() {
 
   function submit() {
     if (!picked || quantity === null) return;
-    create.mutate(createBody(picked, quantity, isPublic), {
+    create.mutate(createBody(picked, quantity, true), {
       onSuccess: (item) => {
         toast.show('Pozycja dodana do asortymentu.');
         router.replace(`/stock/${item.id}`);
@@ -57,7 +54,7 @@ function PhoneStockAddScreen() {
 
   return (
     <Screen>
-      <Heading title="Wybierz pozycję" description="Komponent luzem albo całe urządzenie z katalogu." />
+      <Heading title="Dodaj do zapasu" />
       {settings.offline ? (
         <OfflineNotice />
       ) : (
@@ -85,9 +82,6 @@ function PhoneStockAddScreen() {
           )}
 
           <QuantityInput value={quantityText} onChange={setQuantityText} />
-          <View style={styles.toggle}>
-            <PublicToggle value={isPublic} onChange={setIsPublic} />
-          </View>
           <View style={styles.actions}>
             <Button
               label="Dodaj do asortymentu"
@@ -107,7 +101,6 @@ const styles = StyleSheet.create({
   noTop: { marginTop: 0 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
   flex: { flex: 1 },
-  toggle: { marginTop: 12 },
 });
 
 export default function StockAddScreen() {

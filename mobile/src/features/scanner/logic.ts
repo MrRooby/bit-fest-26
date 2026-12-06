@@ -2,7 +2,7 @@
  * Czysta logika skanera: wynik `/api/identification/identify` → części z wyceną,
  * ranking do sceny, podsumowanie worka, parametry formularza ogłoszenia, kadry części i komunikaty błędów.
  */
-import type { ScanContext } from '@/features/assistant/types';
+import type { ScanContext, ScanDetectedItem } from '@/features/assistant/types';
 import { formatPrice, pickMedian } from '@/features/market/logic';
 import type { Medians } from '@/features/market/types';
 import type {
@@ -115,32 +115,50 @@ export function verificationMeta(status?: VerificationStatus): { label: string; 
   return status ? VERIFICATION_META[status] ?? null : null;
 }
 
-/** Statusy, przy których oznaczenie ze skanu trafia do czatu (bez niepewnych odczytów samego VLM). */
+/** Statusy, przy których oznaczenie ze skanu trafia do czatu w pierwszej kolejności. */
 const CHAT_VERIFIED: ReadonlySet<VerificationStatus> = new Set(['confirmed', 'candidate']);
 /** Limit długości jednego oznaczenia w `scan_context` (backend i tak przycina do 80). */
 const MAX_PART_NUMBER_CHARS = 80;
 
+function toScanDetectedItem(item: ScanItem): ScanDetectedItem {
+  return {
+    name: item.name.trim().slice(0, 150) || item.category?.trim().slice(0, 150) || 'Element',
+    detail: item.detail?.trim().slice(0, MAX_PART_NUMBER_CHARS) || null,
+    category: item.category?.trim().slice(0, 80) || null,
+    quantity: Math.max(1, Math.trunc(item.quantity || 1)),
+    verification: item.verification ?? null,
+    component_id: item.componentId ?? null,
+    function_description: item.functionDescription?.trim().slice(0, 300) || null,
+    reusability_note: item.reusabilityNote?.trim().slice(0, 300) || null,
+    origin: item.origin ?? null,
+  };
+}
+
 /**
- * Kontekst skanu przekazywany do czatu z AI Kaczką (`/api/assistant/ask`).
- * Wysyła tylko oznaczenia `confirmed` i `candidate`; komponenty urządzenia z bazy docierają do
- * asystenta przez `device_id`.
+ * Pełny kontekst skanu przekazywany do czatu z AI Kaczką (`/api/assistant/ask`).
+ * Priorytetyzuje oznaczenia `confirmed` i `candidate` w `part_numbers`, dołącza pozostałe
+ * niepuste oznaczenia (do 12) oraz pełne listy `detected_items` i `expected_items`.
  */
 export function scanContextFromResult(
-  result: Pick<ScanResult, 'deviceId' | 'deviceTitle' | 'items' | 'summary'>,
+  result: Pick<ScanResult, 'deviceId' | 'deviceTitle' | 'items' | 'summary'> &
+    Partial<Pick<ScanResult, 'scanType' | 'expectedItems'>>,
 ): ScanContext {
-  const partNumbers = [
-    ...new Set(
-      result.items
-        .filter((i) => i.verification != null && CHAT_VERIFIED.has(i.verification))
-        .map((i) => i.detail?.trim().slice(0, MAX_PART_NUMBER_CHARS) ?? '')
-        .filter(Boolean),
-    ),
-  ].slice(0, 12);
+  const verifiedDetails = result.items
+    .filter((i) => i.verification != null && CHAT_VERIFIED.has(i.verification))
+    .map((i) => i.detail?.trim().slice(0, MAX_PART_NUMBER_CHARS) ?? '')
+    .filter(Boolean);
+  const allDetails = result.items
+    .map((i) => i.detail?.trim().slice(0, MAX_PART_NUMBER_CHARS) ?? '')
+    .filter(Boolean);
+  const partNumbers = [...new Set([...verifiedDetails, ...allDetails])].slice(0, 12);
   return {
+    scan_type: result.scanType ?? null,
     device_id: result.deviceId ?? null,
     device_name: result.deviceTitle ?? null,
     part_numbers: partNumbers,
     summary: result.summary ?? null,
+    detected_items: result.items.slice(0, 30).map(toScanDetectedItem),
+    expected_items: (result.expectedItems ?? []).slice(0, 20).map(toScanDetectedItem),
   };
 }
 
@@ -348,7 +366,7 @@ export function captureErrorView(result: Exclude<CaptureResult, { kind: 'ok' }>)
         case 'processing_failed':
           return { text: 'Nie udało się przetworzyć zdjęcia.', openSettings: false };
         default:
-          return { text: 'Nie udało się otworzyć aparatu ani galerii.', openSettings: false };
+          return { text: 'Nie udało się zrobić ani wybrać zdjęcia. Spróbuj ponownie.', openSettings: false };
       }
   }
 }

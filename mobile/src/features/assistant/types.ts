@@ -7,11 +7,33 @@ export type AssistantStatus = {
   knowledge_index?: Record<string, unknown> | null;
 };
 
+export type ScanDetectedItem = {
+  name: string;
+  detail?: string | null;
+  category?: string | null;
+  quantity?: number;
+  verification?: string | null;
+  component_id?: number | null;
+  function_description?: string | null;
+  reusability_note?: string | null;
+  origin?: string | null;
+};
+
 export type ScanContext = {
+  scan_type?: 'pcb' | 'device' | null;
   device_id?: number | null;
   device_name?: string | null;
   part_numbers?: string[];
   summary?: string | null;
+  detected_items?: ScanDetectedItem[];
+  expected_items?: ScanDetectedItem[];
+};
+
+export type DuckChatContext = {
+  componentId?: number | null;
+  deviceId?: number | null;
+  label?: string | null;
+  scanContext?: ScanContext | null;
 };
 
 export type ChatRole = 'user' | 'assistant';

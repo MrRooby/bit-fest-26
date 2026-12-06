@@ -31,10 +31,7 @@ export function DeskComponent({ id }: { id: number }) {
           <>
             <Crumbs items={[{ label: 'Katalog', href: '/catalog' }, { label: 'Komponenty', href: '/catalog?typ=komponenty' }, { label: x.category || 'inne' }]} />
             <View style={[st.hero, { borderColor: c.contentLine, backgroundColor: c.panel }]}>
-              <View style={[st.photo, { borderRightColor: c.line, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: 16 }]}>
-                <Icon name="chip" size={190} color={c.content} />
-                <Txt bold size={30} color={c.accent} style={{ letterSpacing: 2 }}>{x.part_number}</Txt>
-              </View>
+              <Photo type="component" id={x.id} icon="chip" iconSize={110} credit style={[st.photo, { borderRightColor: c.line }]} />
               <View style={st.info}>
                 <View style={st.kick}>
                   <Txt caps size={14} color={c.content}>{x.category || 'komponent'}</Txt>

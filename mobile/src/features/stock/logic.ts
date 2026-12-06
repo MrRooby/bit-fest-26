@@ -8,6 +8,7 @@ import type {
   CatalogComponent,
   CatalogDevice,
   Holder,
+  InventoryFilters,
   InventoryItem,
   InventoryItemPatch,
   ItemKind,
@@ -18,7 +19,15 @@ import type {
 /** Klucze zapytań; wszystkie zaczynają się od `stock`, więc `['stock']` unieważnia całość. */
 export const stockKeys = {
   all: ['stock'] as const,
-  inventory: (user: string | null) => ['stock', 'inventory', user] as const,
+  inventory: (user: string | null, filters?: InventoryFilters) => {
+    const kind = filters?.kind ?? '';
+    const group = filters?.group?.trim() ?? '';
+    const category = filters?.category?.trim() ?? '';
+    const q = filters?.q?.trim() ?? '';
+    return kind || group || category || q
+      ? (['stock', 'inventory', user, { kind, group, category, q }] as const)
+      : (['stock', 'inventory', user] as const);
+  },
   item: (user: string | null, id: number) => ['stock', 'item', user, id] as const,
   buildable: (user: string | null) => ['stock', 'buildable', user] as const,
   missing: (user: string | null, instructionId: number) => ['stock', 'missing', user, instructionId] as const,
@@ -62,9 +71,35 @@ export function itemKind(item: Pick<InventoryItem, 'component' | 'device'>): Ite
   return null;
 }
 
-/** Wiersz karty z projektu: „Ilość: 3 · Usterki: 0”. */
-export function itemCounts(item: Pick<InventoryItem, 'quantity' | 'faults'>): string {
-  return `Ilość: ${item.quantity} · Usterki: ${item.faults.length}`;
+/** Wiersz liczby sztuk na karcie zapasu: „Ilość: 3”. */
+export function itemCounts(item: Pick<InventoryItem, 'quantity'>): string {
+  return `Ilość: ${item.quantity}`;
+}
+
+/** Odmiana liczby usterek: „1 usterka”, „2 usterki”, „5 usterek”. */
+export function faultsLabel(n: number): string {
+  if (n === 1) return '1 usterka';
+  const tens = n % 100;
+  const ones = n % 10;
+  return `${n} ${ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'usterki' : 'usterek'}`;
+}
+
+/** Parametry dla ekranu wystawiania ogłoszenia (`/listing/edit`) z pozycji zapasu. */
+export function sellParams(item: Pick<InventoryItem, 'component' | 'device' | 'id'>): {
+  type: 'sell';
+  title: string;
+  component_id?: string;
+  device_id?: string;
+} {
+  return {
+    type: 'sell',
+    title: itemTitle(item),
+    ...(item.component
+      ? { component_id: String(item.component.id) }
+      : item.device
+        ? { device_id: String(item.device.id) }
+        : {}),
+  };
 }
 
 /** Ilość wpisana przez użytkownika: liczba całkowita od 1, inaczej `null`. */

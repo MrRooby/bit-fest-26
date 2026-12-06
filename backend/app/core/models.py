@@ -231,6 +231,14 @@ class ForumPost(Base):
     updated_at: Mapped[datetime] = _updated()
 
 
+class ForumThreadTag(Base):
+    __tablename__ = "forum_thread_tags"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    thread_id: Mapped[int] = mapped_column(ID, ForeignKey("forum_threads.id", ondelete="CASCADE"), nullable=False)
+    tag: Mapped[str] = mapped_column(VARCHAR(40), nullable=False)
+
+
 class PointEvent(Base):
     __tablename__ = "point_events"
 

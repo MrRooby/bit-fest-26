@@ -13,7 +13,7 @@ export type TabDef = {
 
 export const TABS: readonly TabDef[] = [
   { id: 'catalog', label: 'Katalog', href: '/catalog', tone: 'accent' },
-  { id: 'stock', label: 'Asortyment', href: '/stock', tone: 'green' },
+  { id: 'stock', label: 'Inventory', href: '/stock', tone: 'green' },
   { id: 'market', label: 'Market', href: '/market', tone: 'info' },
   { id: 'community', label: 'Społeczność', href: '/community', tone: 'red' },
   { id: 'profile', label: 'Profil', href: '/profile', tone: 'text' },

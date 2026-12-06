@@ -57,6 +57,31 @@ describe('translate', () => {
     expect(translate('Tuptanie', 'en')).toBe('Waddling');
   });
 
+  it('tłumaczy nowe i ujednolicone etykiety na en i szl', () => {
+    expect(translate('Inventory', 'en')).toBe('Inventory');
+    expect(translate('Inventory', 'szl')).toBe('Asortymynt');
+    expect(translate('Crafting', 'en')).toBe('Crafting');
+    expect(translate('Crafting', 'szl')).toBe('Kraftowanie');
+    expect(translate('Skanuj', 'en')).toBe('Scan');
+    expect(translate('Wszystko', 'en')).toBe('All');
+    expect(translate('Wszystko', 'szl')).toBe('Wszyjsko');
+    expect(translate('Wystaw', 'en')).toBe('Post');
+    expect(translate('Wystaw', 'szl')).toBe('Wystŏw');
+    expect(translate('Zgłoś usterkę', 'en')).toBe('Report fault');
+    expect(translate('Zgłoś usterkę', 'szl')).toBe('Zgłoś felerka');
+    expect(translate('Poziom, punkty i szczegóły', 'en')).toBe('Level, points & details');
+    expect(translate('Poziom, punkty i szczegóły', 'szl')).toBe('Poziōm, punkty i szczygōły');
+    expect(translate('Pokaż historię punktów', 'en')).toBe('Show point history');
+    expect(translate('Ukryj historię punktów', 'en')).toBe('Hide point history');
+    expect(translate('Cały ranking', 'en')).toBe('Full leaderboard');
+    expect(translate('Cały ranking', 'szl')).toBe('Cołki ranking');
+    expect(translate('Przetwarzam zdjęcie…', 'en')).toBe('Processing photo…');
+    expect(translate('Przetwarzam zdjęcie…', 'szl')).toBe('Przerōbiōm fotka…');
+    expect(translate('Wszystkie w grupie', 'en')).toBe('All in group');
+    expect(translate('Najwięcej odpowiedzi', 'en')).toBe('Most replies');
+    expect(translate('Bez odpowiedzi', 'en')).toBe('Unanswered');
+  });
+
   it('rozpoznaje języki', () => {
     expect(isLanguage('szl')).toBe(true);
     expect(isLanguage('en')).toBe(true);

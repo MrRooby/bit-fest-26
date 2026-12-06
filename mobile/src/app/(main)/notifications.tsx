@@ -64,7 +64,7 @@ function PhoneNotificationsScreen() {
       refreshing={list.isRefetching}
       onRefresh={settings.offline ? undefined : () => list.refetch()}
     >
-      <Heading title="Powiadomienia" description="Wiadomości, ceny i nowe oferty z warsztatu." />
+      <Heading title="Powiadomienia" />
       {settings.offline ? (
         <OfflineNotice />
       ) : (

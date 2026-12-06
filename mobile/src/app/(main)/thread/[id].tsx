@@ -65,6 +65,11 @@ function PhoneThreadScreen() {
   return (
     <Screen refreshing={thread.isRefetching} onRefresh={() => thread.refetch()}>
       <Heading title={thread.data.title} raw />
+      {thread.data.tags.length > 0 ? (
+        <AppText variant="meta" raw color={colors.accent} style={{ marginBottom: 10 }}>
+          {thread.data.tags.map((t) => `#${t}`).join('  ')}
+        </AppText>
+      ) : null}
       {posts.map((post) => (
         <PostCard
           key={post.id}

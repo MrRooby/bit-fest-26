@@ -11,20 +11,39 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, View, type LayoutChang
 import { ApiError, describeError } from '@/api/client';
 import { useApi } from '@/api/useApi';
 import { ScanApiError, fetchComponentPrices, useIdentificationStatusQuery } from '@/features/scanner/api';
-import { applyPrices, componentIds, deviceTitle, itemsFromIdentification, listingParams, priceLabel, rankItems, scanErrorView, summarize } from '@/features/scanner/logic';
+import {
+  applyPrices,
+  componentIds,
+  deviceTitle,
+  expectedItemsFromIdentification,
+  itemsFromIdentification,
+  listingParams,
+  priceLabel,
+  rankItems,
+  scanContextFromResult,
+  scanErrorView,
+  summarize,
+} from '@/features/scanner/logic';
 import type { ScanItem } from '@/features/scanner/types';
 import type { IdentificationResponse, ScanType } from '@/modules/camera';
 import { TIMEOUT_IDENTIFY_MS } from '@/modules/camera/config';
 import { useSettings } from '@/settings/SettingsProvider';
 
 import { DeskPage } from '../shell/DeskPage';
+import { useDeskState } from '../state';
 import { useDesk } from '../theme/useDesk';
 import { formatDate } from '../ui/format';
 import type { IconName } from '../ui/icons';
 import { Btn, Empty, Icon, PageHead, SectionTitle, Stats, Tag, Txt } from '../ui/kit';
 
 type Photo = { file: File; url: string; width: number; height: number };
-type Found = { summary: string | null; deviceTitle: string | null; deviceId: number | null; items: ScanItem[] };
+type Found = {
+  summary: string | null;
+  deviceTitle: string | null;
+  deviceId: number | null;
+  items: ScanItem[];
+  expectedItems: ScanItem[];
+};
 type Scan = { id: number; mode: ScanType; photo: Photo; at: string; state: 'scanning' | 'done' | 'error'; result?: Found; error?: string };
 
 const MODES: { key: ScanType; icon: IconName; title: string; sub: string }[] = [
@@ -99,6 +118,7 @@ export function DeskScanner() {
       body.append('scan_type', mode);
       const data = await api<IdentificationResponse>('/api/identification/identify', { method: 'POST', body, timeoutMs: TIMEOUT_IDENTIFY_MS });
       const items = itemsFromIdentification(data);
+      const expectedItems = expectedItemsFromIdentification(data);
       const prices = await fetchComponentPrices(qc, api, settings.serverUrl, componentIds(items));
       patch(entry.id, {
         state: 'done',
@@ -107,6 +127,7 @@ export function DeskScanner() {
           deviceTitle: deviceTitle(data.device),
           deviceId: data.device?.matched_device_id ?? null,
           items: rankItems(applyPrices(items, prices)),
+          expectedItems,
         },
       });
     } catch (e) {
@@ -162,7 +183,7 @@ export function DeskScanner() {
           {pickError ? <Txt size={15} color={c.alert}>{pickError}</Txt> : null}
 
           {shown?.state === 'error' ? <Txt size={15} color={c.alert}>{shown.error}</Txt> : null}
-          {shown?.state === 'done' && shown.result ? <Result result={shown.result} /> : null}
+          {shown?.state === 'done' && shown.result ? <Result result={shown.result} mode={shown.mode} /> : null}
         </View>
 
         <View style={st.side}>
@@ -229,9 +250,10 @@ function Shot({ photo, scan, maxMb, onPick }: { photo: Photo | null; scan: Scan 
   );
 }
 
-function Result({ result }: { result: Found }) {
+function Result({ result, mode }: { result: Found; mode: ScanType }) {
   const c = useDesk();
   const router = useRouter();
+  const { openDuck } = useDeskState();
   const sack = summarize(result.items);
   const canSell = result.items.length > 0 || result.deviceTitle != null;
 
@@ -239,7 +261,23 @@ function Result({ result }: { result: Found }) {
     <View style={{ gap: 14, marginTop: 10 }}>
       <SectionTitle
         title="Wynik"
-        right={canSell ? <Btn icon="tag" label="Wystaw" onPress={() => router.push({ pathname: '/listing/edit', params: listingParams(result) })} /> : null}
+        right={
+          <View style={st.resultActions}>
+            <Btn
+              ghost
+              icon="message"
+              label="Zapytaj AI Kaczkę"
+              onPress={() =>
+                openDuck({
+                  label: result.deviceTitle ?? 'Skan PCB',
+                  deviceId: result.deviceId,
+                  scanContext: scanContextFromResult({ ...result, scanType: mode }),
+                })
+              }
+            />
+            {canSell ? <Btn icon="tag" label="Wystaw" onPress={() => router.push({ pathname: '/listing/edit', params: listingParams(result) })} /> : null}
+          </View>
+        }
       />
       {result.deviceTitle ? (
         <View style={st.device}>
@@ -332,6 +370,7 @@ const st = StyleSheet.create({
   bboxTag: { position: 'absolute', top: -2, left: -2, minWidth: 20, paddingHorizontal: 4, alignItems: 'center' },
   scanning: { alignItems: 'center', justifyContent: 'center', gap: 12 },
   actions: { flexDirection: 'row', gap: 12 },
+  resultActions: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   device: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1 },
   num: { width: 34, height: 34, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
