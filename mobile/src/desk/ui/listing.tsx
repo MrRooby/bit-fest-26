@@ -26,7 +26,7 @@ export function PriceText({ listing, size = 28 }: { listing: Pick<Listing, 'type
 }
 
 /** Odległość ogłoszenia od wybranego miasta albo `null`, gdy brak lokalizacji. */
-export function useDistance(l: Pick<Listing, 'latitude' | 'longitude'>): string | null {
+export function useDistance(l: { latitude?: number | null; longitude?: number | null }): string | null {
   const { where } = useDeskState();
   if (l.latitude == null || l.longitude == null) return null;
   return formatKm(distanceKm(CITIES[where], [l.latitude, l.longitude]));
@@ -51,7 +51,10 @@ function ItemName({ listing }: { listing: Listing }) {
   return item.data ? <Txt size={13} color={c.muted}>{item.data.name}</Txt> : null;
 }
 
-const listingPhoto = (l: Listing) =>
+/** Pola ogłoszenia potrzebne małej karcie (pasuje też do ogłoszeń z modułu katalogu). */
+export type MiniListing = Pick<Listing, 'id' | 'type' | 'title' | 'price' | 'seller' | 'device_id'> & { latitude?: number | null; longitude?: number | null };
+
+const listingPhoto = (l: MiniListing) =>
   l.device_id ? { type: 'listing' as const, id: l.id, fallback: { type: 'device' as const, id: l.device_id } } : { type: 'listing' as const, id: l.id };
 
 export function ListingRow({ listing }: { listing: Listing }) {
@@ -100,7 +103,7 @@ export function ListingTile({ listing }: { listing: Listing }) {
   );
 }
 
-export function ListingMini({ listing }: { listing: Listing }) {
+export function ListingMini({ listing }: { listing: MiniListing }) {
   const c = useDesk();
   const router = useRouter();
   const d = useDistance(listing);

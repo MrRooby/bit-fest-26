@@ -27,8 +27,10 @@ import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/component
 import { deviceTitle, routeId } from '@/features/catalog/logic';
 import { useLocalImages, usePackageReady } from '@/features/offline/api';
 import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
+import { DeskDevice } from '@/desk/screens/Device';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function DeviceScreen() {
+function PhoneDeviceScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = routeId(params.id);
   const router = useRouter();
@@ -149,3 +151,9 @@ export default function DeviceScreen() {
 const styles = StyleSheet.create({
   action: { flex: 1, minWidth: 125 },
 });
+
+export default function DeviceScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskDevice id={Number(params.id)} /> : <PhoneDeviceScreen />;
+}
