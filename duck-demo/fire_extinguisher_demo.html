@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIMITY // POŻAR ROUTERA &amp; KACZKA Z GAŚNICĄ (Stable Fluids 2D)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #090810;
+      color: #e4d8c8;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .screen-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 1024 / 576));
+      aspect-ratio: 1024 / 576;
+      background: #14131e;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.78);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .bg-screenshot {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    /* Puste miejsce w prawym dolnym rogu, gdy kaczka wybiega z widgetu na akcję! */
+    .duck-widget-cover {
+      position: absolute;
+      left: 83.3984%;
+      top: 70.6597%;
+      width: 16.6016%;
+      height: 29.3403%;
+      background-color: #11111b;
+      background-image:
+        linear-gradient(to right, rgba(255, 198, 130, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 198, 130, 0.045) 1px, transparent 1px);
+      background-size: 9.5% 9.5%;
+      border-top: 1px solid #2b293b;
+      border-left: 1px solid #2b293b;
+      display: flex;
+      flex-direction: column;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .dw-header {
+      flex: none;
+      height: 13.5%;
+      padding: 0 5.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dw-title { color: #d97a32; font-size: clamp(6px, 0.72vw, 12px); font-weight: 700; letter-spacing: 0.06em; }
+    .dw-status { color: #53c978; font-size: clamp(5px, 0.56vw, 10px); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+    .dw-status.alert { color: #ff5b4d; }
+    .dw-dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+    .dw-empty-msg {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 8%;
+      font-size: clamp(5.5px, 0.62vw, 10px);
+      color: #ff963f;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .dw-empty-msg.visible { opacity: 0.92; }
+    .dw-home-duck {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      width: 68%;
+      height: 68%;
+      transform: translate(-50%, -50%);
+      object-fit: contain;
+      transition: opacity 0.2s ease, transform 0.25s ease;
+    }
+    .dw-home-duck.gone { opacity: 0; transform: translate(-110%, -50%) scale(0.9); }
+    .dw-input-wrap { flex: none; height: 15.5%; padding: 2% 4.5% 4.5%; }
+    .dw-input {
+      width: 100%; height: 100%; background: #14131e; border: 1px solid #3c3a4c;
+      color: #888296; font-size: clamp(5.5px, 0.62vw, 10px);
+      display: flex; align-items: center; padding: 0 6%;
+    }
+
+    /* Subtelna poświata ognia na karcie routera TP-Link */
+    .fire-card-glow {
+      position: absolute;
+      left: 1.4%;
+      top: 18.2%;
+      width: 79.5%;
+      height: 20.6%;
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      border: 1px solid rgba(255, 110, 35, 0.75);
+      box-shadow: inset 0 0 42px rgba(255, 92, 20, 0.32), 0 0 24px rgba(255, 78, 18, 0.22);
+      transition: opacity 0.18s ease;
+    }
+
+    /* Badge telemetryczny na karcie płonącego routera */
+    .thermal-badge {
+      position: absolute;
+      left: 17.2%;
+      top: 20.0%;
+      z-index: 12;
+      padding: 2px 7px;
+      background: rgba(20, 14, 24, 0.92);
+      border: 1px solid #ff5b4d;
+      color: #ff963f;
+      font-size: clamp(7px, 0.76vw, 11px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.22s ease, transform 0.22s ease, border-color 0.2s ease, color 0.2s ease;
+      pointer-events: none;
+    }
+    .thermal-badge.show { opacity: 1; transform: translateY(0); }
+    .thermal-badge.safe { border-color: #53c978; color: #86ffad; }
+
+    /* Główny canvas fizyki 2D (Eulerian Stable Fluids: ogień + żar + dym gaśniczy CO2) */
+    #fluid-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 7;
+      pointer-events: none;
+    }
+
+    /* Filtr stylu UI BIMITY / Nostromo nakładany na warstwę symulacji */
+    .ui-style-filter {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(17, 17, 27, 0.16) 0px,
+          rgba(17, 17, 27, 0.16) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(circle at 12% 30%, rgba(255, 150, 63, 0.05), transparent 45%);
+      mix-blend-mode: multiply;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+    .ui-style-filter.off { opacity: 0; }
+
+    /* Kaczka strażak z czerwoną gaśnicą */
+    .duck-firefighter {
+      position: absolute;
+      left: 112%;
+      top: 31%;
+      width: 17.5%;
+      height: 31%;
+      transform: translate(-50%, -50%);
+      z-index: 6;
+      pointer-events: none;
+      will-change: left, top, transform;
+    }
+    .duck-firefighter img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.65));
+    }
+
+    /* Gaśnica trzymana przez kaczkę (czerwony cylinder + manometr + wąż + dysza CO2) */
+    .extinguisher-svg {
+      position: absolute;
+      left: 8%;
+      top: 42%;
+      width: 56%;
+      height: 56%;
+      transform-origin: 70% 50%;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+      will-change: transform;
+    }
+
+    /* Dymek nad kaczką */
+    .duck-callout {
+      position: absolute;
+      left: 50%;
+      top: -8%;
+      transform: translate(-50%, -100%);
+      white-space: nowrap;
+      padding: 3px 8px;
+      background: #14131e;
+      border: 1px solid #ff963f;
+      color: #ffad5c;
+      font-size: clamp(7px, 0.78vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    .duck-callout.show { opacity: 1; }
+
+    /* Dyskretny pasek sterowania w lewym dolnym rogu okna */
+    .demo-hud {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(17, 17, 27, 0.92);
+      border: 1px solid #3c3a4c;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #c5bed4;
+      z-index: 50;
+    }
+    .demo-hud button {
+      background: #1e1c2c;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .demo-hud button:hover { background: #d97a32; color: #11111b; }
+    .demo-hud button.active { background: #53c978; border-color: #53c978; color: #11111b; }
+  </style>
+</head>
+<body>
+  <div class="screen-frame" id="screen-frame">
+    <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
+
+    <!-- Kwadrat KACZKA AI (zakrywa oryginalną kaczkę od samego początku!) -->
+    <div class="duck-widget-cover">
+      <div class="dw-header">
+        <span class="dw-title">KACZKA AI</span>
+        <span class="dw-status" id="dw-status"><span class="dw-dot"></span><span id="dw-status-txt">ONLINE</span></span>
+      </div>
+      <div class="dw-empty-msg" id="dw-empty-msg">▲ AKCJA GAŚNICZA<br>ROUTER TP-LINK!</div>
+      <div class="dw-input-wrap">
+        <div class="dw-input">Kwa! Zapytaj o części...</div>
+      </div>
+    </div>
+
+    <!-- Poświata pożaru na karcie TP-Link -->
+    <div class="fire-card-glow" id="fire-card-glow"></div>
+    <div class="thermal-badge" id="thermal-badge">◆ ALERT TERMICZNY · 680°C</div>
+
+    <!-- Kaczka agent w garniturze, czerwonym krawacie i czarnej opasce z gaśnicą -->
+    <div class="duck-firefighter" id="duck-ff">
+      <div class="duck-callout" id="duck-callout">KWA! POŻAR!</div>
+      <img id="duck-ff-img" src="assets/duck_agent/walk_0.png" alt="Kaczka strażak w garniturze" />
+      <!-- Czerwona gaśnica CO2 skierowana dyszą w lewo -->
+      <svg class="extinguisher-svg" id="extinguisher-svg" viewBox="0 0 120 110" xmlns="http://www.w3.org/2000/svg">
+        <!-- Wąż i dysza (kierunek: w lewo, ujście przy x=6, y=38) -->
+        <path d="M70,26 C52,18 38,30 24,36" fill="none" stroke="#1c1c24" stroke-width="5.5" stroke-linecap="round" />
+        <!-- Lejek dyszy CO2 -->
+        <polygon points="26,31 4,24 4,48 26,41" fill="#232430" stroke="#5b5e75" stroke-width="1.8" />
+        <ellipse cx="4" cy="36" rx="2.5" ry="11.5" fill="#101118" stroke="#7d819e" stroke-width="1.2" />
+        <!-- Zawór i dźwignia -->
+        <rect x="65" y="18" width="16" height="10" fill="#c9a84c" stroke="#2c2414" stroke-width="1.5" />
+        <path d="M77,19 L95,12 L97,16 L80,24 Z" fill="#2c2e3b" stroke="#787c96" stroke-width="1.2" />
+        <!-- Manometr -->
+        <circle cx="64" cy="24" r="5" fill="#e9eef5" stroke="#2a2d3a" stroke-width="1.5" />
+        <line x1="64" y1="24" x2="66.5" y2="21.5" stroke="#e03131" stroke-width="1.5" />
+        <!-- Czerwony zbiornik gaśnicy -->
+        <rect x="57" y="28" width="32" height="62" rx="10" fill="#d92b2b" stroke="#450c0c" stroke-width="2.5" />
+        <!-- Połysk cylindra -->
+        <rect x="62" y="34" width="6" height="48" rx="3" fill="#ff6b6b" opacity="0.45" />
+        <!-- Etykieta CO2 -->
+        <rect x="60" y="47" width="26" height="22" fill="#f3f0e8" stroke="#301818" stroke-width="1.2" />
+        <text x="73" y="57" text-anchor="middle" font-size="8" font-weight="bold" fill="#b81d1d" font-family="monospace">CO2</text>
+        <text x="73" y="65" text-anchor="middle" font-size="5.5" font-weight="bold" fill="#1a1a24" font-family="monospace">6 KG</text>
+        <!-- Podstawa -->
+        <rect x="56" y="85" width="34" height="7" rx="2" fill="#252633" />
+      </svg>
+    </div>
+
+    <!-- Canvas 2D Eulerian Stable Fluids (ogień + dym + żar + strumień CO2) -->
+    <canvas id="fluid-canvas" width="1024" height="576"></canvas>
+
+    <!-- Filtr naszego stylu UI (subtelne scanlines + harmonia kolorystyczna BIMITY) -->
+    <div class="ui-style-filter" id="ui-style-filter"></div>
+  </div>
+
+  <div class="demo-hud">
+    <span id="phase-label">■ STABLE FLUIDS 2D · START POŻARU</span>
+    <button type="button" id="btn-replay">PODPAL ZNOWU (R)</button>
+    <button type="button" id="btn-toggle">PAUZA (SPACJA)</button>
+    <button type="button" id="btn-filter" class="active">FILTR UI: ON</button>
+  </div>
+
+  <script>
+    (function () {
+      // =========================================================================
+      // 1. REALISTYCZNA SYMULACJA 2D: JOS STAM STABLE FLUIDS + VORTICITY CONFINEMENT
+      //    + BOUSSINESQ BUOYANCY + BLACKBODY RADIATION + REAKCJA GASZENIA CO2
+      //    (100% czysty, lokalny, bezpieczny kod JS — zero zewnętrznych zależności)
+      // =========================================================================
+      const GW = 192;
+      const GH = 108;
+      const SIZE = GW * GH;
+      const IX = (x, y) => x + y * GW;
+
+      // Pola fizyczne siatki Eulera
+      let u = new Float32Array(SIZE), u0 = new Float32Array(SIZE);
+      let v = new Float32Array(SIZE), v0 = new Float32Array(SIZE);
+      let temp = new Float32Array(SIZE), temp0 = new Float32Array(SIZE);
+      let soot = new Float32Array(SIZE), soot0 = new Float32Array(SIZE);
+      let foam = new Float32Array(SIZE), foam0 = new Float32Array(SIZE);
+      const curl = new Float32Array(SIZE);
+      const div = new Float32Array(SIZE);
+      const prs = new Float32Array(SIZE);
+
+      // Cząsteczki (iskry żaru + drobinki strumienia CO2) adwekowane przez pole (u, v)
+      const sparks = [];
+      const mistDrops = [];
+
+      // Tablica promieniowania ciała doskonale czarnego (Blackbody Radiation LUT, 256 poziomów)
+      const BB_R = new Uint8Array(256);
+      const BB_G = new Uint8Array(256);
+      const BB_B = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255;
+        // Krzywa Plancka: ciemny karmazyn -> żywa czerwień -> ognistopomarańczowy -> złotożółty -> biało-błękitny rdzeń
+        const r = Math.min(1, Math.pow(Math.min(1, t * 2.35), 0.72));
+        const g = Math.min(1, Math.pow(Math.max(0, (t - 0.16) * 1.42), 1.35));
+        const b = Math.min(1, Math.pow(Math.max(0, (t - 0.56) * 2.25), 1.85));
+        BB_R[i] = Math.round(r * 255);
+        BB_G[i] = Math.round(g * 255);
+        BB_B[i] = Math.round(b * 255);
+      }
+
+      function setBnd(b, x) {
+        for (let i = 1; i < GW - 1; i++) {
+          x[IX(i, 0)]      = b === 2 ? -x[IX(i, 1)]      : x[IX(i, 1)];
+          x[IX(i, GH - 1)] = b === 2 ? -x[IX(i, GH - 2)] : x[IX(i, GH - 2)];
+        }
+        for (let j = 1; j < GH - 1; j++) {
+          x[IX(0, j)]      = b === 1 ? -x[IX(1, j)]      : x[IX(1, j)];
+          x[IX(GW - 1, j)] = b === 1 ? -x[IX(GW - 2, j)] : x[IX(GW - 2, j)];
+        }
+        x[IX(0, 0)]           = 0.5 * (x[IX(1, 0)] + x[IX(0, 1)]);
+        x[IX(0, GH - 1)]      = 0.5 * (x[IX(1, GH - 1)] + x[IX(0, GH - 2)]);
+        x[IX(GW - 1, 0)]      = 0.5 * (x[IX(GW - 2, 0)] + x[IX(GW - 1, 1)]);
+        x[IX(GW - 1, GH - 1)] = 0.5 * (x[IX(GW - 2, GH - 1)] + x[IX(GW - 1, GH - 2)]);
+      }
+
+      function advect(b, d, d0, velU, velV, dt) {
+        const dtX = dt * (GW - 2);
+        const dtY = dt * (GH - 2);
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            let x = i - dtX * velU[idx];
+            let y = j - dtY * velV[idx];
+            if (x < 0.5) x = 0.5; else if (x > GW - 1.5) x = GW - 1.5;
+            if (y < 0.5) y = 0.5; else if (y > GH - 1.5) y = GH - 1.5;
+            const i0 = x | 0, i1 = i0 + 1;
+            const j0 = y | 0, j1 = j0 + 1;
+            const s1 = x - i0, s0 = 1 - s1;
+            const t1 = y - j0, t0 = 1 - t1;
+            const r0 = j0 * GW, r1 = j1 * GW;
+            d[idx] =
+              s0 * (t0 * d0[r0 + i0] + t1 * d0[r1 + i0]) +
+              s1 * (t0 * d0[r0 + i1] + t1 * d0[r1 + i1]);
+          }
+        }
+        setBnd(b, d);
+      }
+
+      function project(velU, velV) {
+        const hx = 1.0 / GW;
+        const hy = 1.0 / GH;
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            div[idx] = -0.5 * (
+              (velU[idx + 1] - velU[idx - 1]) * hx +
+              (velV[idx + GW] - velV[idx - GW]) * hy
+            );
+            prs[idx] = 0;
+          }
+        }
+        setBnd(0, div);
+        setBnd(0, prs);
+
+        // Gauss-Seidel pressure solver (12 iteracji)
+        for (let k = 0; k < 12; k++) {
+          for (let j = 1; j < GH - 1; j++) {
+            const row = j * GW;
+            for (let i = 1; i < GW - 1; i++) {
+              const idx = row + i;
+              prs[idx] = (div[idx] + prs[idx - 1] + prs[idx + 1] + prs[idx - GW] + prs[idx + GW]) * 0.25;
+            }
+          }
+          setBnd(0, prs);
+        }
+
+        const invHx = 0.5 * GW;
+        const invHy = 0.5 * GH;
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            velU[idx] -= (prs[idx + 1] - prs[idx - 1]) * invHx;
+            velV[idx] -= (prs[idx + GW] - prs[idx - GW]) * invHy;
+          }
+        }
+        setBnd(1, velU);
+        setBnd(2, velV);
+      }
+
+      function applyBuoyancyAndVorticity(dt) {
+        // 1. Wyporność Boussinesqa (gorący ogień pędzi w górę, ciężka chmura CO2 lekko opada i rozpływa się)
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            const T = temp[idx];
+            const S = soot[idx];
+            const F = foam[idx];
+            // Gorące gazy w górę, dym lekko w górę, zimny CO2 cięższy na dole ale unoszony parą
+            v[idx] += (-1.95 * T - 0.16 * S + 0.08 * F * (1 - Math.min(1, T * 2))) * dt;
+          }
+        }
+
+        // 2. Vorticity Confinement (Fedkiw, Stam, Jensen 2001) — przywraca realistyczne zawirowania płomieni i dymu!
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            curl[idx] = 0.5 * ((v[idx + 1] - v[idx - 1]) - (u[idx + GW] - u[idx - GW]));
+          }
+        }
+        const epsVort = 2.6;
+        for (let j = 2; j < GH - 2; j++) {
+          const row = j * GW;
+          for (let i = 2; i < GW - 2; i++) {
+            const idx = row + i;
+            const dwx = Math.abs(curl[idx + 1]) - Math.abs(curl[idx - 1]);
+            const dwy = Math.abs(curl[idx + GW]) - Math.abs(curl[idx - GW]);
+            const len = Math.hypot(dwx, dwy) + 1e-5;
+            const nx = dwx / len;
+            const ny = dwy / len;
+            const w = curl[idx];
+            u[idx] += ny * w * epsVort * dt;
+            v[idx] -= nx * w * epsVort * dt;
+          }
+        }
+      }
+
+      function stepFluid(dt) {
+        applyBuoyancyAndVorticity(dt);
+
+        // Krok prędkości: projekcja -> adwekcja -> projekcja
+        project(u, v);
+        u0.set(u); v0.set(v);
+        advect(1, u, u0, u0, v0, dt);
+        advect(2, v, v0, u0, v0, dt);
+        project(u, v);
+
+        // Tłumienie lepkości
+        const velDamp = Math.exp(-0.22 * dt);
+        for (let i = 0; i < SIZE; i++) { u[i] *= velDamp; v[i] *= velDamp; }
+
+        // Adwekcja pól skalarnych: temperatura, sadza, mgła/dym CO2
+        temp0.set(temp);
+        soot0.set(soot);
+        foam0.set(foam);
+        advect(0, temp, temp0, u, v, dt);
+        advect(0, soot, soot0, u, v, dt);
+        advect(0, foam, foam0, u, v, dt);
+
+        // Fizyka chłodzenia, powstawania sadzy i gwałtownej reakcji gaszenia (Ogień + CO2 -> potężna para/dym!)
+        const tempDecay = Math.exp(-1.55 * dt);
+        const sootDecay = Math.exp(-0.62 * dt);
+        const foamDecay = Math.exp(-0.48 * dt);
+
+        for (let i = 0; i < SIZE; i++) {
+          let T = temp[i];
+          let S = soot[i];
+          let F = foam[i];
+
+          // Górne języki płomienia zamieniają się w ciemną sadzę
+          if (T > 0.12 && T < 0.72) {
+            S += (0.72 - T) * 0.36 * dt;
+          }
+
+          // Reakcja gaszenia: strumień CO2 natychmiast schładza ogień i generuje gęste kłęby pary/dymu gaśniczego!
+          if (F > 0.03 && T > 0.03) {
+            const react = Math.min(T, F) * 7.5 * dt;
+            T = Math.max(0, T - react * 2.5);
+            F = Math.min(2.6, F + react * 4.2);
+            S = Math.max(0, S - react * 1.4);
+          }
+
+          // Chłodzenie radiacyjne (ostrzejsze końcówki płomieni)
+          T *= tempDecay;
+          if (T > 0.01) T = Math.max(0, T - 0.18 * T * T * dt);
+
+          temp[i] = T > 0.002 ? T : 0;
+          soot[i] = Math.min(1.8, S * sootDecay);
+          foam[i] = Math.min(2.5, F * foamDecay);
+        }
+      }
+
+      function addBlob(field, cx, cy, rad, amount) {
+        const x0 = Math.max(1, Math.floor(cx - rad));
+        const x1 = Math.min(GW - 2, Math.ceil(cx + rad));
+        const y0 = Math.max(1, Math.floor(cy - rad));
+        const y1 = Math.min(GH - 2, Math.ceil(cy + rad));
+        const r2 = rad * rad;
+        for (let j = y0; j <= y1; j++) {
+          const dy = j - cy;
+          const row = j * GW;
+          for (let i = x0; i <= x1; i++) {
+            const dx = i - cx;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < r2) {
+              const falloff = 1 - d2 / r2;
+              field[row + i] += amount * falloff * falloff;
+            }
+          }
+        }
+      }
+
+      function resetFluid() {
+        u.fill(0); v.fill(0); temp.fill(0); soot.fill(0); foam.fill(0);
+        sparks.length = 0;
+        mistDrops.length = 0;
+      }
+
+      // =========================================================================
+      // 2. RENDERING HIPERREALISTYCZNEGO OGNIA I DYMU GAŚNICZEGO + FILTR UI
+      // =========================================================================
+      const canvas = document.getElementById('fluid-canvas');
+      const ctx = canvas.getContext('2d');
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = GW;
+      offCanvas.height = GH;
+      const offCtx = offCanvas.getContext('2d');
+      const imgData = offCtx.createImageData(GW, GH);
+      const px = imgData.data;
+
+      let uiFilterOn = true;
+
+      function renderFluidToCanvas() {
+        for (let j = 1; j < GH - 1; j++) {
+          const row = j * GW;
+          for (let i = 1; i < GW - 1; i++) {
+            const idx = row + i;
+            const pIdx = idx * 4;
+            const T = temp[idx];
+            const S = soot[idx];
+            const F = foam[idx];
+
+            if (T < 0.015 && S < 0.015 && F < 0.015) {
+              px[pIdx] = 0; px[pIdx + 1] = 0; px[pIdx + 2] = 0; px[pIdx + 3] = 0;
+              continue;
+            }
+
+            let r = 0, g = 0, b = 0, a = 0;
+
+            // A) Ciemny dym pożarowy (sadza podświetlona od dołu ciepłym blaskiem ognia)
+            if (S > 0.015) {
+              const sa = Math.min(0.76, S * 0.62);
+              const glow = Math.min(1, T * 1.4);
+              r = 24 + glow * 85;
+              g = 22 + glow * 34;
+              b = 30 + glow * 10;
+              a = sa;
+            }
+
+            // B) Hiperrealistyczny płomień (krzywa promieniowania ciała doskonale czarnego)
+            if (T > 0.04) {
+              const tn = Math.min(1, (T - 0.04) / 1.45);
+              const lutIdx = Math.min(255, (tn * 255) | 0);
+              const fr = BB_R[lutIdx];
+              const fg = BB_G[lutIdx];
+              const fb = BB_B[lutIdx];
+              const fa = Math.min(1, Math.pow(tn, 0.62) * 1.15);
+              // Addytywno-alfa mieszanie płomienia na dymie
+              r = Math.min(255, r * (1 - fa * 0.5) + fr * fa);
+              g = Math.min(255, g * (1 - fa * 0.5) + fg * fa);
+              b = Math.min(255, b * (1 - fa * 0.5) + fb * fa);
+              a = Math.min(1, a + fa * (1 - a * 0.4));
+            }
+
+            // C) Potężny, gęsty, wolumetryczny dym gaśniczy CO2 / para z cieniowaniem kierunkowym 3D!
+            if (F > 0.018) {
+              const fa = Math.min(0.95, 1 - Math.exp(-F * 1.38));
+              // Gradient gęstości daje realistyczne oświetlone grzbiety chmur i chłodne cienie!
+              const gradY = foam[idx - GW] - foam[idx + GW];
+              const gradX = foam[idx - 1] - foam[idx + 1];
+              const shade = Math.max(-1, Math.min(1, gradY * 1.9 + gradX * 0.8));
+              const lit = 0.5 + 0.5 * shade;
+              // Kolor mgły CO2 zharmonizowany z ciemnym granatem UI (#dce6f7 grzbiety, #636b84 fałdy)
+              const mr = 118 + lit * 124 + Math.min(45, T * 70);
+              const mg = 126 + lit * 120 + Math.min(24, T * 35);
+              const mb = 148 + lit * 104;
+
+              r = r * (1 - fa) + Math.min(255, mr) * fa;
+              g = g * (1 - fa) + Math.min(255, mg) * fa;
+              b = b * (1 - fa) + Math.min(255, mb) * fa;
+              a = Math.min(1, a + fa * (1 - a));
+            }
+
+            // Opcjonalny subtelny kwantyzujący dither naszego stylu UI (ciepły kontrast + crispness)
+            if (uiFilterOn) {
+              const dither = (((i & 1) ^ (j & 1)) ? 5 : -5);
+              r = Math.max(0, Math.min(255, r + dither));
+              g = Math.max(0, Math.min(255, g + dither * 0.8));
+              b = Math.max(0, Math.min(255, b + dither * 0.6));
+            }
+
+            px[pIdx]     = r | 0;
+            px[pIdx + 1] = g | 0;
+            px[pIdx + 2] = b | 0;
+            px[pIdx + 3] = (a * 255) | 0;
+          }
+        }
+
+        offCtx.putImageData(imgData, 0, 0);
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // 1. Miękki blask ognia (bloom)
+        ctx.save();
+        ctx.filter = 'blur(7px)';
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(offCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        // 2. Ostra, główna warstwa fizyki płynów
+        ctx.drawImage(offCanvas, 0, 0, canvas.width, canvas.height);
+
+        // 3. Żarzące iskry (advected by fluid velocity)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          const gx = Math.max(1, Math.min(GW - 2, (sp.x / canvas.width * GW) | 0));
+          const gy = Math.max(1, Math.min(GH - 2, (sp.y / canvas.height * GH) | 0));
+          const idx = IX(gx, gy);
+          sp.vx = sp.vx * 0.92 + u[idx] * 95;
+          sp.vy = sp.vy * 0.92 + v[idx] * 95 - 12;
+          sp.x += sp.vx * 0.016;
+          sp.y += sp.vy * 0.016;
+          sp.life -= 0.022;
+          if (sp.life <= 0 || foam[idx] > 0.7) { sparks.splice(i, 1); continue; }
+          ctx.fillStyle = sp.life > 0.55
+            ? `rgba(255, 240, 175, ${sp.life})`
+            : `rgba(255, 118, 28, ${sp.life})`;
+          ctx.fillRect(sp.x, sp.y, sp.size, sp.size);
+        }
+
+        // 4. Smugi wysokociśnieniowego strumienia CO2 prosto z dyszy
+        ctx.globalCompositeOperation = 'source-over';
+        for (let i = mistDrops.length - 1; i >= 0; i--) {
+          const m = mistDrops[i];
+          m.x += m.vx * 0.016;
+          m.y += m.vy * 0.016;
+          m.vx *= 0.96;
+          m.vy *= 0.96;
+          m.r += 0.55;
+          m.life -= 0.048;
+          if (m.life <= 0) { mistDrops.splice(i, 1); continue; }
+          ctx.fillStyle = `rgba(232, 242, 255, ${m.life * 0.58})`;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. CHOREOGRAFIA POŻARU ROUTERA TP-LINK I AKCJI GAŚNICZEJ KACZKI
+      // =========================================================================
+      const duckEl = document.getElementById('duck-ff');
+      const duckImg = document.getElementById('duck-ff-img');
+      const extSvg = document.getElementById('extinguisher-svg');
+      const calloutEl = document.getElementById('duck-callout');
+      const glowEl = document.getElementById('fire-card-glow');
+      const badgeEl = document.getElementById('thermal-badge');
+      const dwStatusEl = document.getElementById('dw-status');
+      const dwStatusTxt = document.getElementById('dw-status-txt');
+      const dwEmptyMsg = document.getElementById('dw-empty-msg');
+      const phaseEl = document.getElementById('phase-label');
+      const uiFilterEl = document.getElementById('ui-style-filter');
+
+      // Preload Agent Duck sprites (czarna opaska, czarny garnitur, czerwony krawat, bez czapki i okularków)
+      ['walk_0', 'walk_1', 'walk_2', 'walk_3', 'push', 'idle_closed', 'talk_open']
+        .forEach(n => { const im = new Image(); im.src = `assets/duck_agent/${n}.png`; });
+
+      let curSprite = '';
+      function setDuckSprite(name) {
+        if (curSprite === name) return;
+        curSprite = name;
+        duckImg.src = `assets/duck_agent/${name}.png`;
+      }
+
+      const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+      const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      // Timeline:
+      // 0.0 - 2.6s : Bardzo delikatny, powolny zapłon (mały płomyczek i smużki dymu na routerze)
+      // 2.6 - 3.0s : NAGŁY, GWAŁTOWNY WYBUCH POTĘŻNEGO POŻARU (flashover!)
+      // 3.0 - 3.6s : Potężny pożar szaleje
+      // 3.6 - 4.75s: Kaczka Agent (opaska + garnitur + czerwony krawat) PĘDZI zza ekranu z gaśnicą
+      // 4.75 - 6.75s: SZYBKIE, POTĘŻNE GASZENIE CO2 (2 sekundy potężnego strumienia + ogromne chmury dymu!)
+      // 6.75 - 9.0s : Pożar ugaszony! Dym powoli opada, kaczka dumnie kwacze „UGASZONE!”
+      // 9.0 - 11.0s : Kaczka wraca w prawo poza ekran
+      const TOTAL = 11.2;
+      let t = 0;
+      let paused = false;
+      let lastTs = null;
+      let flashoverDone = false;
+
+      function updateScenario(dt) {
+        // 1. Krzywa pożaru: bardzo powolny, delikatny początek -> nagły, gwałtowny wybuch -> szybkie ugaszenie!
+        let fireStrength = 0;
+        let isDelicate = false;
+
+        if (t < 2.6) {
+          // Delikatne tlenie i mały, nieśmiały płomyczek na routerze
+          isDelicate = true;
+          fireStrength = lerp(0.06, 0.24, Math.pow(t / 2.6, 1.35));
+        } else if (t < 3.0) {
+          // NAGŁY GWAŁTOWNY WYBUCH (flashover!)
+          const ep = easeOut((t - 2.6) / 0.4);
+          fireStrength = lerp(0.24, 1.48, ep);
+          if (!flashoverDone) {
+            flashoverDone = true;
+            // Gwałtowny impuls wybuchu ognia w górę + chmara iskier!
+            for (let k = 0; k < 6; k++) {
+              const fx = 8.5 + k * 4.2;
+              addBlob(temp, fx, 33.5, 4.6, 4.8);
+              addBlob(v, fx, 33.5, 4.6, -1.65);
+              addBlob(soot, fx, 31.5, 4.2, 1.2);
+            }
+            for (let s = 0; s < 26; s++) {
+              sparks.push({
+                x: 42 + Math.random() * 115,
+                y: 162 + Math.random() * 28,
+                vx: (Math.random() - 0.5) * 140,
+                vy: -80 - Math.random() * 140,
+                size: 1.8 + Math.random() * 2.6,
+                life: 0.9 + Math.random() * 0.5,
+              });
+            }
+          }
+        } else if (t < 4.95) {
+          // Potężny, huczący pożar
+          fireStrength = 1.42;
+        } else if (t < 6.35) {
+          // Szybkie, gwałtowne tłumienie źródła ognia przez potężny strumień CO2!
+          fireStrength = lerp(1.42, 0.0, easeInOut((t - 4.95) / 1.4));
+        } else {
+          fireStrength = 0.0;
+        }
+
+        // Wstrzykiwanie ognia do siatki Stable Fluids
+        if (fireStrength > 0.02) {
+          if (isDelicate) {
+            // Bardzo delikatny mały płomyczek w jednym punkcie routera + cienka smużka dymu
+            const fx = 18.5 + Math.sin(t * 7.5) * 0.6;
+            const fy = 34.0;
+            const pulse = 0.72 + 0.35 * Math.sin(t * 13);
+            addBlob(temp, fx, fy, 2.2, 1.45 * fireStrength * pulse);
+            addBlob(soot, fx, fy - 1.2, 2.0, 0.45 * fireStrength);
+            addBlob(v, fx, fy, 2.2, -0.32 * fireStrength * pulse);
+            if (Math.random() < 0.14 * fireStrength) {
+              sparks.push({
+                x: 92 + (Math.random() - 0.5) * 20,
+                y: 174 + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 18,
+                vy: -22 - Math.random() * 28,
+                size: 1.3 + Math.random() * 1.2,
+                life: 0.45 + Math.random() * 0.3,
+              });
+            }
+          } else {
+            // POTĘŻNY, szeroki pożar na całym routerze TP-Link!
+            for (let k = 0; k < 6; k++) {
+              const fx = 8.2 + k * 4.3 + Math.sin(t * 16 + k * 2.1) * 1.3;
+              const fy = 33.8 + Math.cos(t * 12 + k) * 0.8;
+              const pulse = 0.82 + 0.45 * Math.sin(t * 21 + k * 1.7);
+              addBlob(temp, fx, fy, 4.1, 2.55 * fireStrength * pulse);
+              addBlob(soot, fx, fy - 1.6, 3.6, 0.62 * fireStrength);
+              addBlob(v, fx, fy, 3.8, -0.78 * fireStrength * pulse);
+              addBlob(u, fx, fy, 3.4, (Math.sin(t * 19 + k * 3) * 0.28) * fireStrength);
+            }
+            if (Math.random() < 0.92 * Math.min(1, fireStrength)) {
+              sparks.push({
+                x: 38 + Math.random() * 122,
+                y: 162 + Math.random() * 28,
+                vx: (Math.random() - 0.5) * 65,
+                vy: -55 - Math.random() * 95,
+                size: 1.6 + Math.random() * 2.4,
+                life: 0.78 + Math.random() * 0.55,
+              });
+            }
+          }
+        } else if (t >= 6.35 && t < 10.2) {
+          // Delikatne smużki dogasającej pary po ugaszeniu
+          const coolFade = clamp(1 - (t - 6.35) / 3.85, 0, 1);
+          const wx = 17 + Math.sin(t * 3.5) * 3.5;
+          addBlob(foam, wx, 34, 2.6, 0.22 * coolFade);
+          addBlob(v, wx, 34, 2.6, -0.14 * coolFade);
+        }
+
+        // 2. Pozycja, poza i gaśnica Kaczki Agenta
+        let dx = 114, dy = 32, drot = 0, extRot = 0;
+        let callout = '';
+        let alertActive = false;
+
+        if (t < 2.6) {
+          phaseEl.textContent = '■ FAZA 1/4: DELIKATNY ZAPŁON ROUTERA TP-LINK...';
+          dx = 114;
+        } else if (t < 3.6) {
+          phaseEl.textContent = '■ FAZA 1/4: GWAŁTOWNY WYBUCH POTĘŻNEGO POŻARU!';
+          dx = 114;
+          alertActive = true;
+        } else if (t < 4.75) {
+          // Kaczka Agent PĘDZI zza prawego ekranu z gaśnicą!
+          phaseEl.textContent = '■ FAZA 2/4: AGENT KACZKA PĘDZI Z GAŚNICĄ!';
+          alertActive = true;
+          const p = easeOut((t - 3.6) / 1.15);
+          dx = lerp(110, 31.5, p);
+          const runPhase = t * 21.0;
+          dy = 31.5 - Math.abs(Math.sin(runPhase)) * 3.0;
+          drot = -9 + Math.sin(runPhase) * 4.5;
+          extRot = -6 + Math.sin(runPhase) * 5;
+          setDuckSprite(`walk_${Math.floor(t * 16) % 4}`);
+          callout = 'KWA!! POŻAR!!';
+        } else if (t < 6.75) {
+          // SZYBKIE, POTĘŻNE GASZENIE (2 sekundy ogromnego strumienia CO2!)
+          phaseEl.textContent = '■ FAZA 3/4: SZYBKIE POTĘŻNE GASZENIE CO2!';
+          alertActive = true;
+          const sp = (t - 4.75) / 2.0;
+          const sweep = Math.sin(sp * Math.PI * 4.2);
+          const recoilX = (Math.random() - 0.5) * 0.9;
+          const recoilY = (Math.random() - 0.5) * 0.7;
+          dx = 31.5 + recoilX + Math.sin(sp * Math.PI) * 1.5;
+          dy = 31.8 + recoilY;
+          drot = 5.0 + sweep * 2.5;
+          extRot = sweep * 14;
+          setDuckSprite('push');
+          callout = 'PSSSSSSHH!!';
+
+          const nozzleScreenX = (dx - 7.8) / 100;
+          const nozzleScreenY = (dy + 0.5 + sweep * 2.2) / 100;
+          const nx = nozzleScreenX * GW;
+          const ny = nozzleScreenY * GH;
+
+          const jetAngle = sweep * 0.24;
+          addBlob(u, nx, ny, 3.6, -4.85);
+          addBlob(v, nx, ny, 3.6, Math.sin(jetAngle) * 1.35);
+          addBlob(foam, nx, ny, 3.8, 3.15);
+
+          const hitX = nx - 11.5;
+          const hitY = ny + sweep * 2.6;
+          addBlob(u, hitX, hitY, 4.8, -2.4);
+          addBlob(v, hitX, hitY, 4.8, (Math.random() - 0.5) * 1.9);
+          addBlob(foam, hitX, hitY, 5.2, 2.35);
+
+          for (let m = 0; m < 6; m++) {
+            mistDrops.push({
+              x: nozzleScreenX * canvas.width + (Math.random() - 0.5) * 10,
+              y: nozzleScreenY * canvas.height + (Math.random() - 0.5) * 10,
+              vx: -540 - Math.random() * 280,
+              vy: sweep * 130 + (Math.random() - 0.5) * 110,
+              r: 3.5 + Math.random() * 4.5,
+              life: 0.52 + Math.random() * 0.35,
+            });
+          }
+        } else if (t < 9.0) {
+          phaseEl.textContent = '■ FAZA 4/4: POŻAR UGASZONY · DYM OPADA';
+          dx = 32;
+          const q = (t - 6.75) % 0.62;
+          const talk = q > 0.12 && q < 0.38;
+          dy = 32 - (talk ? 1.0 : 0);
+          drot = 0;
+          extRot = 24;
+          setDuckSprite(talk ? 'talk_open' : 'idle_closed');
+          callout = 'KWA! UGASZONE!';
+        } else {
+          phaseEl.textContent = '■ AGENT KACZKA WRACA NA POSTERUNEK...';
+          const p = easeInOut((t - 9.0) / 1.9);
+          dx = lerp(32, 114, clamp(p, 0, 1));
+          const runPhase = t * 12.0;
+          dy = 32 - Math.abs(Math.sin(runPhase)) * 2.0;
+          drot = 6 + Math.sin(runPhase) * 3;
+          extRot = 12;
+          setDuckSprite(`walk_${Math.floor(t * 10) % 4}`);
+          callout = '';
+        }
+
+        // Aktualizacja DOM kaczki i HUD
+        duckEl.style.left = dx + '%';
+        duckEl.style.top = dy + '%';
+        duckEl.style.transform = `translate(-50%, -50%) rotate(${drot.toFixed(1)}deg)`;
+        extSvg.style.transform = `rotate(${extRot.toFixed(1)}deg)`;
+        calloutEl.textContent = callout;
+        calloutEl.classList.toggle('show', Boolean(callout));
+
+        dwEmptyMsg.classList.toggle('visible', alertActive);
+        dwStatusEl.classList.toggle('alert', fireStrength > 0.25);
+        dwStatusTxt.textContent = fireStrength > 0.25 ? 'ALERT!' : 'ONLINE';
+
+        const flicker = 0.85 + 0.15 * Math.sin(t * 27);
+        glowEl.style.opacity = clamp(fireStrength * 0.8 * flicker, 0, 1).toFixed(2);
+        const estTemp = Math.round(24 + Math.min(1.4, fireStrength) * 560 + (fireStrength > 0.08 ? Math.sin(t * 17) * 14 : 0));
+        if (t > 0.8 && t < 10.4) {
+          badgeEl.classList.add('show');
+          if (fireStrength > 0.35) {
+            badgeEl.classList.remove('safe');
+            badgeEl.textContent = `◆ POŻAR ROUTERA · ${estTemp}°C`;
+          } else if (fireStrength > 0.04) {
+            badgeEl.classList.remove('safe');
+            badgeEl.textContent = `▲ PRZEGRZANIE · ${estTemp}°C`;
+          } else {
+            badgeEl.classList.add('safe');
+            badgeEl.textContent = `■ UGASZONO · ${estTemp}°C`;
+          }
+        } else {
+          badgeEl.classList.remove('show');
+        }
+
+        stepFluid(Math.min(0.022, dt));
+      }
+
+      function loop(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = Math.min(0.033, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (!paused) {
+          t += dt;
+          if (t >= TOTAL) {
+            t = 0;
+            flashoverDone = false;
+            resetFluid();
+          }
+          updateScenario(dt);
+          renderFluidToCanvas();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      document.getElementById('btn-replay').addEventListener('click', () => {
+        t = 0;
+        flashoverDone = false;
+        paused = false;
+        document.getElementById('btn-toggle').textContent = 'PAUZA (SPACJA)';
+        resetFluid();
+      });
+      document.getElementById('btn-toggle').addEventListener('click', () => {
+        paused = !paused;
+        document.getElementById('btn-toggle').textContent = paused ? 'WZNÓW (SPACJA)' : 'PAUZA (SPACJA)';
+      });
+      const btnFilter = document.getElementById('btn-filter');
+      btnFilter.addEventListener('click', () => {
+        uiFilterOn = !uiFilterOn;
+        uiFilterEl.classList.toggle('off', !uiFilterOn);
+        btnFilter.classList.toggle('active', uiFilterOn);
+        btnFilter.textContent = uiFilterOn ? 'FILTR UI: ON' : 'FILTR UI: OFF';
+      });
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-toggle').click(); }
+        if (e.key === 'r' || e.key === 'R') document.getElementById('btn-replay').click();
+      });
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

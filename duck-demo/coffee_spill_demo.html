@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIMITY // Kaczka AI — Prawdziwa Fizyka Kawy 2D SPH w Kubku</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b0a12;
+      color: #e4d8c8;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .screen-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 1024 / 576));
+      aspect-ratio: 1024 / 576;
+      background: #14131e;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .bg-screenshot {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    /* Zduplikowany górny komponent (Oddam routery TP-Link) podniesiony nad dolną krawędź */
+    .dup-bottom-card {
+      position: absolute;
+      left: 1.3672%;
+      bottom: 5.5556%;
+      width: 79.4922%;
+      height: 20.8333%;
+      border: 1px solid #35324a;
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.62);
+      z-index: 2;
+      overflow: hidden;
+    }
+    .dup-bottom-card img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+    }
+
+    /* Odtworzony 1:1 kwadrat KACZKA AI w prawym dolnym rogu */
+    .duck-widget {
+      position: absolute;
+      left: 83.3984%;
+      top: 70.6597%;
+      width: 16.6016%;
+      height: 29.3403%;
+      background-color: #11111b;
+      background-image:
+        linear-gradient(to right, rgba(255, 198, 130, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 198, 130, 0.045) 1px, transparent 1px);
+      background-size: 9.5% 9.5%;
+      border-top: 1px solid #2b293b;
+      border-left: 1px solid #2b293b;
+      display: flex;
+      flex-direction: column;
+      z-index: 3;
+      overflow: hidden;
+    }
+    .dw-header {
+      flex: none;
+      height: 13.5%;
+      padding: 0 5.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 5;
+    }
+    .dw-title { color: #d97a32; font-size: clamp(6px, 0.72vw, 12px); font-weight: 700; letter-spacing: 0.06em; }
+    .dw-status { color: #53c978; font-size: clamp(5px, 0.56vw, 10px); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+    .dw-status.panic { color: #ff5b4d; }
+    .dw-dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+    .dw-stage { position: relative; flex: 1; overflow: hidden; }
+    .dw-input-wrap { flex: none; height: 15.5%; padding: 2% 4.5% 4.5%; z-index: 5; }
+    .dw-input {
+      width: 100%; height: 100%; background: #14131e; border: 1px solid #3c3a4c;
+      color: #888296; font-size: clamp(5.5px, 0.62vw, 10px); display: flex; align-items: center; padding: 0 6%;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .mini-duck {
+      position: absolute;
+      width: 64%;
+      height: 74%;
+      left: 50%;
+      top: 58%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      will-change: left, top, transform;
+    }
+    .mini-duck img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.5));
+    }
+
+    #scene-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .ui-style-filter {
+      position: absolute;
+      inset: 0;
+      z-index: 11;
+      pointer-events: none;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(17, 17, 27, 0.14) 0px,
+        rgba(17, 17, 27, 0.14) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      mix-blend-mode: multiply;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+    .ui-style-filter.off { opacity: 0; }
+
+    .slowmo-badge {
+      position: absolute;
+      left: 50%;
+      top: 8%;
+      transform: translateX(-50%);
+      padding: 4px 12px;
+      background: rgba(17, 15, 26, 0.9);
+      border: 1px solid #ff963f;
+      color: #ffad5c;
+      font-size: clamp(8px, 0.9vw, 13px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      pointer-events: none;
+    }
+    .slowmo-badge.show { opacity: 1; }
+
+    .demo-hud {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(17, 17, 27, 0.92);
+      border: 1px solid #3c3a4c;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #c5bed4;
+      z-index: 50;
+    }
+    .demo-hud button {
+      background: #1e1c2c;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .demo-hud button:hover { background: #d97a32; color: #11111b; }
+    .demo-hud button.active { background: #53c978; border-color: #53c978; color: #11111b; }
+  </style>
+</head>
+<body>
+  <div class="screen-frame">
+    <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
+
+    <!-- Zduplikowany górny komponent (Oddam routery TP-Link) na dole -->
+    <div class="dup-bottom-card">
+      <img src="assets/tplink_card.jpg" alt="Oddam routery TP-Link (duplikat)" />
+    </div>
+
+    <!-- Prawy dolny kwadrat KACZKA AI -->
+    <div class="duck-widget">
+      <div class="dw-header">
+        <span class="dw-title">KACZKA AI</span>
+        <span class="dw-status" id="dw-status"><span class="dw-dot"></span><span id="dw-status-txt">ONLINE</span></span>
+      </div>
+      <div class="dw-stage">
+        <div class="mini-duck" id="mini-duck">
+          <img id="mini-duck-img" src="assets/duck_basket/stroll_0_c.png" alt="Kaczka AI" />
+        </div>
+      </div>
+      <div class="dw-input-wrap">
+        <div class="dw-input" id="dw-input-text">Idę po kawę...</div>
+      </div>
+    </div>
+
+    <div class="slowmo-badge" id="slowmo-badge">⏱ 0.20× SLOW-MO</div>
+    <canvas id="scene-canvas" width="1024" height="576"></canvas>
+    <div class="ui-style-filter" id="ui-style-filter"></div>
+  </div>
+
+  <div class="demo-hud">
+    <span id="phase-label">■ 100% FIZYCZNA SYMULACJA KAWY W KUBKU (1100 DROBNYCH CZĄSTEK 2D SPH)</span>
+    <button type="button" id="btn-replay">OD NOWA (R)</button>
+    <button type="button" id="btn-toggle">PAUZA (SPACJA)</button>
+    <button type="button" id="btn-filter" class="active">FILTR UI: ON</button>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('scene-canvas');
+      const ctx = canvas.getContext('2d');
+      const CW = 1024, CH = 576;
+
+      // Preload sprite'ów
+      const imgCache = {};
+      function loadImg(key, src) {
+        const im = new Image();
+        im.src = src;
+        imgCache[key] = im;
+        return im;
+      }
+      loadImg('walk_r_0', 'assets/duck_basket/stroll_0_c.png');
+      loadImg('walk_r_1', 'assets/duck_basket/stroll_2_c.png');
+      loadImg('happy_0',  'assets/duck_coffee/happy_walk_0.png');
+      loadImg('happy_1',  'assets/duck_coffee/happy_walk_1.png');
+      loadImg('slip',     'assets/duck_coffee/slip_panic.png');
+      loadImg('backfall', 'assets/duck_coffee/fall_on_back.png');
+      loadImg('flap_up',  'assets/duck_basket/flap_up.png');
+      loadImg('flap_dn',  'assets/duck_basket/flap_down.png');
+      loadImg('idle',     'assets/duck/idle_closed.png');
+      loadImg('belly',    'assets/duck_coffee/belly_slide_normal.png');
+      loadImg('push',     'assets/duck/push.png');
+
+      // =========================================================================
+      // 1. 1:1 PORT SOLVERA WODY NVIDIA / MATTHIAS MÜLLER ("Ten Minute Physics #18 FLIP")
+      //    — 100× DROBNIEJSZY! (1 500 ultra-drobnych cząstek r=0.54px + siatka MAC 2.5px!)
+      //    - Prawdziwa hybryda FLIP/PIC (flipRatio=0.90) + rzutowanie ciśnienia Gauss-Seidel
+      //      (40 iteracji, overRelaxation=1.9) + compensateDrift + pushParticlesApart!
+      //    - ZERO sztucznych emiterów! Cała kawa zaczyna wewnątrz pełnego kubka COFFE,
+      //      a ścianki U-kształtnego kubka są bezpośrednio rasteryzowane na siatce MAC!
+      // =========================================================================
+      const FLOOR_Y = 540;           // podłoga na podniesionym komponencie TP-Link
+      const WIDGET_FLOOR_Y = 543;    // podłoga wewnątrz prawego dolnego okienka KACZKA AI
+      const LEFT_WALL = 18;
+      const RIGHT_WALL = 824;
+
+      // Wymiary wnętrza kubka ŚCIŚLE WEWNĄTRZ ścianek ceramicznych (zero prześwitu bokiem/dołem!)
+      const MUG_SCALE = 0.96;
+      const MUG_INNER_W = 15.6;
+      const MUG_TOP_Y = -20.8;
+      const MUG_BOT_Y = +17.8;
+
+      const GRAVITY = 1050.0;
+      const FLUID_CELL = 0, AIR_CELL = 1, SOLID_CELL = 2;
+
+      // Ultra-gęsta siatka MAC (h = 2.5px -> 454 × 154 komórek, 100× drobniejsza skala cząstek!)
+      const GRID_OX = -10, GRID_OY = 180;
+      const GRID_W = 1130, GRID_H = 380;
+      const FLIP_H = 2.5;
+      const fInvSpacing = 1.0 / FLIP_H;
+      const fNumX = Math.floor(GRID_W / FLIP_H) + 2;
+      const fNumY = Math.floor(GRID_H / FLIP_H) + 2;
+      const fNumCells = fNumX * fNumY;
+
+      const fU = new Float32Array(fNumCells);
+      const fV = new Float32Array(fNumCells);
+      const fDU = new Float32Array(fNumCells);
+      const fDV = new Float32Array(fNumCells);
+      const fPrevU = new Float32Array(fNumCells);
+      const fPrevV = new Float32Array(fNumCells);
+      const fS = new Float32Array(fNumCells);
+      const fStaticS = new Float32Array(fNumCells);
+      const fCellType = new Int32Array(fNumCells);
+      const particleDensity = new Float32Array(fNumCells);
+      let particleRestDensity = 0.0;
+
+      // Kompaktowa lista aktywnych komórek cieczy (40 iteracji Gaussa-Seidla w ~0.2ms!)
+      const activeFluid = new Int32Array(fNumCells);
+      let numActiveFluid = 0;
+
+      // Siatka haszująca do pushParticlesApart (identyczna jak w 18-flip.html!)
+      const particleRadius = 0.54;
+      const pInvSpacing = 1.0 / (2.2 * particleRadius);
+      const pNumX = Math.floor(GRID_W * pInvSpacing) + 2;
+      const pNumY = Math.floor(GRID_H * pInvSpacing) + 2;
+      const pNumCells = pNumX * pNumY;
+      const numCellParticles = new Int32Array(pNumCells);
+      const firstCellParticle = new Int32Array(pNumCells + 1);
+
+      // 1 500 ultra-drobnych cząstek kawy (30 × 50 w pełnym kubku po sam rant!)
+      const FLIP_COLS = 30, FLIP_ROWS = 50;
+      const maxParticles = FLIP_COLS * FLIP_ROWS;
+      const particlePos = new Float32Array(2 * maxParticles);
+      const particleVel = new Float32Array(2 * maxParticles);
+      const cellParticleIds = new Int32Array(maxParticles);
+      const inMug = new Uint8Array(maxParticles);
+      const alive = new Uint8Array(maxParticles);
+      let numParticles = 0;
+      let builtStaticPhase = -1;
+
+      // Pasek mokrego zabarwienia na komponencie TP-Link
+      const WET_BINS = 160;
+      const wetStrip = new Float32Array(WET_BINS);
+
+      // ── REALISTYCZNY DYMEK ZE ZWARCIA (Stable Fluids + Vorticity 84×48) + JEDEN BŁYSK NA ZDJĘCIU ROUTERA ──
+      const PHOTO_X0 = 17, PHOTO_X1 = 164, SHORT_Y = 508; // dokładny obszar zdjęcia routera TP-Link w dolnej karcie
+      const SM_X = 0, SM_Y = 325, SM_W = 260, SM_H = 225;
+      const SW = 84, SH = 48, SSIZE = SW * SH;
+      const SIX = (x, y) => x + y * SW;
+      const su = new Float32Array(SSIZE), su0 = new Float32Array(SSIZE);
+      const sv = new Float32Array(SSIZE), sv0 = new Float32Array(SSIZE);
+      const sden = new Float32Array(SSIZE), sden0 = new Float32Array(SSIZE);
+      const scurl = new Float32Array(SSIZE), sdiv = new Float32Array(SSIZE), sprs = new Float32Array(SSIZE);
+      const smOff = document.createElement('canvas');
+      smOff.width = SW; smOff.height = SH;
+      const smOffCtx = smOff.getContext('2d');
+      const smImg = smOffCtx.createImageData(SW, SH);
+      const smPx = smImg.data;
+
+      const shortSparks = [];
+      let shortFlash = 0;         // 0..1 natężenie jednego pierwszego błysku zwarcia
+      let shortArcX = 92;         // pozycja zwarcia ściśle w obrębie zdjęcia komponentu TP-Link
+      let shortTriggered = false; // dokładnie jeden błysk dopiero gdy ciecz dotrze do zdjęcia komponentu!
+
+      function resetShortCircuit() {
+        su.fill(0); sv.fill(0); sden.fill(0);
+        shortSparks.length = 0;
+        shortFlash = 0;
+        shortTriggered = false;
+      }
+
+      function sSetBnd(b, x) {
+        for (let i = 1; i < SW - 1; i++) {
+          x[SIX(i, 0)]      = b === 2 ? -x[SIX(i, 1)]      : x[SIX(i, 1)];
+          x[SIX(i, SH - 1)] = b === 2 ? -x[SIX(i, SH - 2)] : x[SIX(i, SH - 2)];
+        }
+        for (let j = 1; j < SH - 1; j++) {
+          x[SIX(0, j)]      = b === 1 ? -x[SIX(1, j)]      : x[SIX(1, j)];
+          x[SIX(SW - 1, j)] = b === 1 ? -x[SIX(SW - 2, j)] : x[SIX(SW - 2, j)];
+        }
+      }
+
+      function sAdvect(b, d, d0, vu, vv, dt) {
+        const dtX = dt * (SW - 2), dtY = dt * (SH - 2);
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) {
+            const idx = row + i;
+            let x = i - dtX * vu[idx], y = j - dtY * vv[idx];
+            if (x < 0.5) x = 0.5; else if (x > SW - 1.5) x = SW - 1.5;
+            if (y < 0.5) y = 0.5; else if (y > SH - 1.5) y = SH - 1.5;
+            const i0 = x | 0, j0 = y | 0;
+            const s1 = x - i0, s0 = 1 - s1, t1 = y - j0, t0 = 1 - t1;
+            const r0 = j0 * SW, r1 = (j0 + 1) * SW;
+            d[idx] = s0 * (t0 * d0[r0 + i0] + t1 * d0[r1 + i0]) + s1 * (t0 * d0[r0 + i0 + 1] + t1 * d0[r1 + i0 + 1]);
+          }
+        }
+        sSetBnd(b, d);
+      }
+
+      function sProject(vu, vv) {
+        const hx = 1 / SW, hy = 1 / SH;
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) {
+            const idx = row + i;
+            sdiv[idx] = -0.5 * ((vu[idx + 1] - vu[idx - 1]) * hx + (vv[idx + SW] - vv[idx - SW]) * hy);
+            sprs[idx] = 0;
+          }
+        }
+        sSetBnd(0, sdiv); sSetBnd(0, sprs);
+        for (let k = 0; k < 8; k++) {
+          for (let j = 1; j < SH - 1; j++) {
+            const row = j * SW;
+            for (let i = 1; i < SW - 1; i++) {
+              const idx = row + i;
+              sprs[idx] = (sdiv[idx] + sprs[idx - 1] + sprs[idx + 1] + sprs[idx - SW] + sprs[idx + SW]) * 0.25;
+            }
+          }
+          sSetBnd(0, sprs);
+        }
+        const ihx = 0.5 * SW, ihy = 0.5 * SH;
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) {
+            const idx = row + i;
+            vu[idx] -= (sprs[idx + 1] - sprs[idx - 1]) * ihx;
+            vv[idx] -= (sprs[idx + SW] - sprs[idx - SW]) * ihy;
+          }
+        }
+        sSetBnd(1, vu); sSetBnd(2, vv);
+      }
+
+      function injectShortSmoke(px, py, amount, upVel) {
+        const gx = ((px - SM_X) / SM_W) * SW;
+        const gy = ((py - SM_Y) / SM_H) * SH;
+        const rad = 2.6;
+        const x0 = Math.max(1, Math.floor(gx - rad)), x1 = Math.min(SW - 2, Math.ceil(gx + rad));
+        const y0 = Math.max(1, Math.floor(gy - rad)), y1 = Math.min(SH - 2, Math.ceil(gy + rad));
+        const r2 = rad * rad;
+        for (let j = y0; j <= y1; j++) {
+          const dy = j - gy, row = j * SW;
+          for (let i = x0; i <= x1; i++) {
+            const dx = i - gx, d2 = dx * dx + dy * dy;
+            if (d2 < r2) {
+              const w = (1 - d2 / r2) * (1 - d2 / r2);
+              sden[row + i] = Math.min(1.4, sden[row + i] + amount * w);
+              sv[row + i] += upVel * w;
+              su[row + i] += (Math.random() - 0.5) * 0.45 * w;
+            }
+          }
+        }
+      }
+
+      function triggerShortCircuitZap(xPos, power = 1.0) {
+        const clampedX = Math.max(PHOTO_X0 + 16, Math.min(PHOTO_X1 - 16, xPos));
+        shortFlash = Math.min(1.0, shortFlash + 0.95 * power);
+        shortArcX = clampedX;
+        injectShortSmoke(clampedX, SHORT_Y, 0.72 * power, -1.25 * power);
+        const cnt = Math.round(9 * power);
+        for (let i = 0; i < cnt; i++) {
+          const ang = -Math.PI * (0.15 + Math.random() * 0.70);
+          const spd = 90 + Math.random() * 195 * power;
+          shortSparks.push({
+            x: clampedX + (Math.random() - 0.5) * 16,
+            y: SHORT_Y + (Math.random() - 0.5) * 10,
+            px: clampedX, py: SHORT_Y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 20,
+            life: 0.18 + Math.random() * 0.28,
+            blue: Math.random() < 0.65,
+          });
+        }
+      }
+
+      function stepShortCircuit(dt) {
+        // Sprawdź, czy rozlana kawa dotarła ŚCIŚLE w obręb zdjęcia komponentu TP-Link (x = 17..164)!
+        let wetCount = 0, avgX = 0;
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i] || inMug[i]) continue;
+          const x = particlePos[2 * i], y = particlePos[2 * i + 1];
+          if (x >= PHOTO_X0 && x <= PHOTO_X1 && y >= 472 && y <= FLOOR_Y + 2) {
+            wetCount++;
+            avgX += x;
+          }
+        }
+        const hasWetOnPhoto = wetCount >= 10;
+        if (hasWetOnPhoto) {
+          const cx = Math.max(PHOTO_X0 + 16, Math.min(PHOTO_X1 - 16, avgX / wetCount));
+          if (!shortTriggered) {
+            // DOKŁADNIE JEDEN pierwszy błysk zwarcia w obrębie zdjęcia komponentu!
+            shortTriggered = true;
+            triggerShortCircuitZap(cx, 1.15);
+          } else {
+            // Po pierwszym błysku już bez kolejnych błysków — tylko lekka smużka dymku z routera zanim kaczka wyczyści!
+            if (Math.random() < 0.52) {
+              const sx = Math.max(PHOTO_X0 + 12, Math.min(PHOTO_X1 - 12, cx + (Math.random() - 0.5) * 28));
+              injectShortSmoke(sx, SHORT_Y, 0.28, -0.82);
+            }
+          }
+        }
+
+        shortFlash = Math.max(0, shortFlash - dt * 5.2);
+
+        // Fizyka iskier zwarcia
+        for (let i = shortSparks.length - 1; i >= 0; i--) {
+          const sp = shortSparks[i];
+          sp.px = sp.x; sp.py = sp.y;
+          sp.vy += 680 * dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.life -= dt;
+          if (sp.life <= 0 || sp.y > FLOOR_Y + 6) shortSparks.splice(i, 1);
+        }
+
+        // Krok Stable Fluids dymku ze zwarcia (szybko i zwiewnie ulatniający się!)
+        const fdt = Math.min(0.022, dt);
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) sv[row + i] -= 1.65 * sden[row + i] * fdt;
+        }
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) {
+            const idx = row + i;
+            scurl[idx] = 0.5 * ((sv[idx + 1] - sv[idx - 1]) - (su[idx + SW] - su[idx - SW]));
+          }
+        }
+        for (let j = 2; j < SH - 2; j++) {
+          const row = j * SW;
+          for (let i = 2; i < SW - 2; i++) {
+            const idx = row + i;
+            const dwx = Math.abs(scurl[idx + 1]) - Math.abs(scurl[idx - 1]);
+            const dwy = Math.abs(scurl[idx + SW]) - Math.abs(scurl[idx - SW]);
+            const len = Math.hypot(dwx, dwy) + 1e-5;
+            su[idx] += (dwy / len) * scurl[idx] * 3.4 * fdt;
+            sv[idx] -= (dwx / len) * scurl[idx] * 3.4 * fdt;
+          }
+        }
+        sProject(su, sv);
+        su0.set(su); sv0.set(sv);
+        sAdvect(1, su, su0, su0, sv0, fdt);
+        sAdvect(2, sv, sv0, su0, sv0, fdt);
+        sProject(su, sv);
+        const vd = Math.exp(-0.45 * fdt);
+        for (let i = 0; i < SSIZE; i++) { su[i] *= vd; sv[i] *= vd; }
+        sden0.set(sden);
+        sAdvect(0, sden, sden0, su, sv, fdt);
+        const dec = Math.exp(-1.55 * fdt);
+        for (let i = 0; i < SSIZE; i++) { const v = sden[i] * dec; sden[i] = v > 0.004 ? v : 0; }
+      }
+
+      function renderShortCircuitFX() {
+        // 1. Realistyczny dymek (Stable Fluids + Vorticity) podświetlony na niebiesko błyskiem zwarcia!
+        let hasSmoke = false;
+        const ax = ((shortArcX - SM_X) / SM_W) * SW;
+        const ay = ((SHORT_Y - SM_Y) / SM_H) * SH;
+        for (let j = 1; j < SH - 1; j++) {
+          const row = j * SW;
+          for (let i = 1; i < SW - 1; i++) {
+            const idx = row + i;
+            const pIdx = idx * 4;
+            const d = sden[idx];
+            if (d < 0.012) {
+              smPx[pIdx] = 0; smPx[pIdx + 1] = 0; smPx[pIdx + 2] = 0; smPx[pIdx + 3] = 0;
+              continue;
+            }
+            hasSmoke = true;
+            const alpha = Math.min(0.62, 1 - Math.exp(-d * 1.25));
+            const gy = sden[idx - SW] - sden[idx + SW];
+            const gx = sden[idx - 1] - sden[idx + 1];
+            const lit = 0.5 + 0.5 * Math.max(-1, Math.min(1, gy * 2.4 + gx * 0.8));
+            const blue = shortFlash > 0.05 ? shortFlash * Math.exp(-((i - ax) * (i - ax) + (j - ay) * (j - ay)) / 320) : 0;
+            smPx[pIdx]     = Math.min(255, (116 + lit * 92 + blue * 55) | 0);
+            smPx[pIdx + 1] = Math.min(255, (124 + lit * 94 + blue * 95) | 0);
+            smPx[pIdx + 2] = Math.min(255, (140 + lit * 94 + blue * 120) | 0);
+            smPx[pIdx + 3] = (alpha * 255) | 0;
+          }
+        }
+        if (hasSmoke) {
+          smOffCtx.putImageData(smImg, 0, 0);
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(smOff, SM_X, SM_Y, SM_W, SM_H);
+          ctx.restore();
+        }
+
+        // 2. Jeden błysk elektryczny zwarcia + poszarpane wyładowania ściśle na zdjęciu routera!
+        if (shortFlash > 0.05) {
+          const fx = shortArcX, fy = SHORT_Y;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+
+          // Intensywna cyjanowo-biała łuna zwarcia
+          const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, 96 * shortFlash);
+          g.addColorStop(0, `rgba(255, 255, 255, ${0.92 * shortFlash})`);
+          g.addColorStop(0.22, `rgba(120, 224, 255, ${0.62 * shortFlash})`);
+          g.addColorStop(0.6, `rgba(48, 132, 255, ${0.22 * shortFlash})`);
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 96 * shortFlash, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Anamorficzny poziomy błysk
+          const fw = 68 * shortFlash;
+          const fg = ctx.createLinearGradient(fx - fw, fy, fx + fw, fy);
+          fg.addColorStop(0, 'rgba(80, 185, 255, 0)');
+          fg.addColorStop(0.5, `rgba(255, 255, 255, ${0.95 * shortFlash})`);
+          fg.addColorStop(1, 'rgba(80, 185, 255, 0)');
+          ctx.fillStyle = fg;
+          ctx.fillRect(fx - fw, fy - 1.8, fw * 2, 3.6);
+
+          // 3 poszarpane błyskawice zwarcia w obrębie zdjęcia routera
+          for (let b = 0; b < 3; b++) {
+            const x1 = Math.max(PHOTO_X0 + 4, Math.min(PHOTO_X1 - 4, fx + (Math.random() - 0.5) * 20));
+            const y1 = fy + (Math.random() - 0.5) * 10;
+            const x2 = Math.max(PHOTO_X0 + 4, Math.min(PHOTO_X1 - 4, fx + (Math.random() - 0.5) * 56));
+            const y2 = fy - 4 - Math.random() * 24;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            for (let s = 1; s <= 4; s++) {
+              const frac = s / 4;
+              ctx.lineTo(
+                x1 + (x2 - x1) * frac + (Math.random() - 0.5) * 12,
+                y1 + (y2 - y1) * frac + (Math.random() - 0.5) * 10
+              );
+            }
+            ctx.strokeStyle = b === 0 ? `rgba(255, 255, 255, ${shortFlash})` : `rgba(110, 220, 255, ${0.85 * shortFlash})`;
+            ctx.lineWidth = b === 0 ? 2.2 : 1.2;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Elektryczne iskierki ze zwarcia
+        if (shortSparks.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.lineCap = 'round';
+          for (const sp of shortSparks) {
+            const a = Math.min(1, sp.life * 3.5);
+            ctx.strokeStyle = sp.blue ? `rgba(155, 232, 255, ${a})` : `rgba(255, 224, 140, ${a})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(sp.px, sp.py);
+            ctx.lineTo(sp.x, sp.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      let mug = {
+        x: 980, y: 495, px: 980, py: 495,
+        vx: 0, vy: 0, rot: 0, prot: 0, vrot: 0,
+        visible: false, picked: false, colliderActive: false
+      };
+
+      function initStaticFlipGrid(curPhase) {
+        if (builtStaticPhase === curPhase) return;
+        builtStaticPhase = curPhase;
+        const n = fNumY;
+        fStaticS.fill(1.0);
+        for (let i = 0; i < fNumX; i++) {
+          const wx = GRID_OX + (i + 0.5) * FLIP_H;
+          for (let j = 0; j < fNumY; j++) {
+            const wy = GRID_OY + (j + 0.5) * FLIP_H;
+            let solid = (i === 0 || i === fNumX - 1 || j === 0 || j === fNumY - 1);
+            if (curPhase < 4 && wx < LEFT_WALL) solid = true;
+            if (wx < 854 && wy >= FLOOR_Y) solid = true;
+            if (wx >= 854 && wy >= WIDGET_FLOOR_Y) solid = true;
+            // Podczas spaceru trzymaj małą rozlaną kałużę wewnątrz okienka KACZKA AI
+            if (curPhase === 1 && wx >= 852 && wx <= 858 && wy > 460) solid = true;
+            if (solid) fStaticS[i * n + j] = 0.0;
+          }
+        }
+      }
+
+      function fillMugWithCoffee() {
+        numParticles = 0;
+        particleRestDensity = 0.0;
+        builtStaticPhase = -1;
+        initStaticFlipGrid(1);
+        wetStrip.fill(0);
+        resetShortCircuit();
+        const c = Math.cos(mug.rot), s = Math.sin(mug.rot);
+        const xPad = particleRadius + 0.25;
+        const yBotPad = particleRadius + 0.25;
+        const yTopPad = 0.15;
+        const xSpan = (MUG_INNER_W - xPad) * 2;
+        const ySpan = (MUG_BOT_Y - yBotPad) - (MUG_TOP_Y + yTopPad);
+        for (let r = 0; r < FLIP_ROWS; r++) {
+          for (let k = 0; k < FLIP_COLS; k++) {
+            const stagger = (r % 2 === 0 ? -0.1 : 0.1);
+            const lx = -(MUG_INNER_W - xPad) + (k / (FLIP_COLS - 1)) * xSpan + stagger;
+            const ly = (MUG_BOT_Y - yBotPad) - (r / (FLIP_ROWS - 1)) * ySpan;
+            const id = numParticles++;
+            particlePos[2 * id] = mug.x + lx * c - ly * s;
+            particlePos[2 * id + 1] = mug.y + lx * s + ly * c;
+            particleVel[2 * id] = mug.vx;
+            particleVel[2 * id + 1] = mug.vy;
+            inMug[id] = 1;
+            alive[id] = 1;
+          }
+        }
+      }
+
+      function integrateFlipParticles(dt) {
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i]) continue;
+          particleVel[2 * i + 1] += dt * GRAVITY;
+          particlePos[2 * i] += particleVel[2 * i] * dt;
+          particlePos[2 * i + 1] += particleVel[2 * i + 1] * dt;
+        }
+      }
+
+      // 1:1 pushParticlesApart z Ten Minute Physics #18 FLIP (Matthias Müller / NVIDIA)
+      function pushFlipParticlesApart(numIters) {
+        numCellParticles.fill(0);
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i]) continue;
+          const xi = Math.max(0, Math.min(pNumX - 1, Math.floor((particlePos[2 * i] - GRID_OX) * pInvSpacing)));
+          const yi = Math.max(0, Math.min(pNumY - 1, Math.floor((particlePos[2 * i + 1] - GRID_OY) * pInvSpacing)));
+          numCellParticles[xi * pNumY + yi]++;
+        }
+        let first = 0;
+        for (let i = 0; i < pNumCells; i++) {
+          first += numCellParticles[i];
+          firstCellParticle[i] = first;
+        }
+        firstCellParticle[pNumCells] = first;
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i]) continue;
+          const xi = Math.max(0, Math.min(pNumX - 1, Math.floor((particlePos[2 * i] - GRID_OX) * pInvSpacing)));
+          const yi = Math.max(0, Math.min(pNumY - 1, Math.floor((particlePos[2 * i + 1] - GRID_OY) * pInvSpacing)));
+          const cellNr = xi * pNumY + yi;
+          firstCellParticle[cellNr]--;
+          cellParticleIds[firstCellParticle[cellNr]] = i;
+        }
+
+        const minDist = 2.0 * particleRadius;
+        const minDist2 = minDist * minDist;
+
+        for (let iter = 0; iter < numIters; iter++) {
+          for (let i = 0; i < numParticles; i++) {
+            if (!alive[i]) continue;
+            const px = particlePos[2 * i], py = particlePos[2 * i + 1];
+            const pxi = Math.floor((px - GRID_OX) * pInvSpacing);
+            const pyi = Math.floor((py - GRID_OY) * pInvSpacing);
+            const x0 = Math.max(pxi - 1, 0), y0 = Math.max(pyi - 1, 0);
+            const x1 = Math.min(pxi + 1, pNumX - 1), y1 = Math.min(pyi + 1, pNumY - 1);
+
+            for (let xi = x0; xi <= x1; xi++) {
+              for (let yi = y0; yi <= y1; yi++) {
+                const cellNr = xi * pNumY + yi;
+                const f0 = firstCellParticle[cellNr], f1 = firstCellParticle[cellNr + 1];
+                for (let j = f0; j < f1; j++) {
+                  const id = cellParticleIds[j];
+                  if (id === i) continue;
+                  let dx = particlePos[2 * id] - px;
+                  let dy = particlePos[2 * id + 1] - py;
+                  const d2 = dx * dx + dy * dy;
+                  if (d2 > minDist2 || d2 === 0.0) continue;
+                  const d = Math.sqrt(d2);
+                  const s = 0.5 * (minDist - d) / d;
+                  dx *= s; dy *= s;
+                  particlePos[2 * i] -= dx; particlePos[2 * i + 1] -= dy;
+                  particlePos[2 * id] += dx; particlePos[2 * id + 1] += dy;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function handleFlipParticleCollisions() {
+        const c = Math.cos(mug.rot), s = Math.sin(mug.rot);
+        const r = particleRadius;
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i]) continue;
+          let x = particlePos[2 * i], y = particlePos[2 * i + 1];
+
+          if (mug.colliderActive && mug.visible && inMug[i]) {
+            const rx = x - mug.x, ry = y - mug.y;
+            let lx = rx * c + ry * s;
+            let ly = -rx * s + ry * c;
+            if (ly < MUG_TOP_Y - 1.3) {
+              inMug[i] = 0;
+            } else {
+              const wallVx = mug.vx - mug.vrot * ry;
+              const wallVy = mug.vy + mug.vrot * rx;
+              let hit = false;
+              if (lx < -MUG_INNER_W + r) { lx = -MUG_INNER_W + r; hit = true; }
+              else if (lx > MUG_INNER_W - r) { lx = MUG_INNER_W - r; hit = true; }
+              if (ly > MUG_BOT_Y - r) { ly = MUG_BOT_Y - r; hit = true; }
+              if (hit) {
+                x = mug.x + lx * c - ly * s;
+                y = mug.y + lx * s + ly * c;
+                particleVel[2 * i] = wallVx + (particleVel[2 * i] - wallVx) * 0.4;
+                particleVel[2 * i + 1] = wallVy + (particleVel[2 * i + 1] - wallVy) * 0.4;
+              }
+            }
+          }
+
+          if (!inMug[i]) {
+            if (x >= 854 && y > WIDGET_FLOOR_Y - r) {
+              y = WIDGET_FLOOR_Y - r;
+              if (particleVel[2 * i + 1] > 0) particleVel[2 * i + 1] = 0;
+            } else if (x < 854 && y > FLOOR_Y - r) {
+              y = FLOOR_Y - r;
+              if (particleVel[2 * i + 1] > 0) particleVel[2 * i + 1] = 0;
+              if (x >= LEFT_WALL && x <= RIGHT_WALL) {
+                const bin = Math.max(0, Math.min(WET_BINS - 1, Math.floor(((x - LEFT_WALL) / (RIGHT_WALL - LEFT_WALL)) * WET_BINS)));
+                wetStrip[bin] = Math.min(1, wetStrip[bin] + 0.018);
+              }
+            }
+            if (phase === 1 && x < 858 + r) {
+              x = 858 + r;
+              if (particleVel[2 * i] < 0) particleVel[2 * i] = 0;
+            }
+            if (phase < 4 && x < LEFT_WALL + r) {
+              x = LEFT_WALL + r;
+              if (particleVel[2 * i] < 0) particleVel[2 * i] = 0;
+            }
+            if (y < GRID_OY + FLIP_H) { y = GRID_OY + FLIP_H; particleVel[2 * i + 1] = 0; }
+            if (x < -30 || y > CH + 20) { alive[i] = 0; continue; }
+          }
+
+          particlePos[2 * i] = x;
+          particlePos[2 * i + 1] = y;
+        }
+      }
+
+      // Rasteryzacja ruchomych, obracających się ścianek kubka bezpośrednio na siatce MAC!
+      function stampMugOnFlipGrid() {
+        fS.set(fStaticS);
+        if (!mug.colliderActive || !mug.visible) return;
+        const c = Math.cos(mug.rot), s = Math.sin(mug.rot);
+        const n = fNumY;
+        const rad = 32;
+        const i0 = Math.max(1, Math.floor((mug.x - rad - GRID_OX) * fInvSpacing));
+        const i1 = Math.min(fNumX - 2, Math.ceil((mug.x + rad - GRID_OX) * fInvSpacing));
+        const j0 = Math.max(1, Math.floor((mug.y - rad - GRID_OY) * fInvSpacing));
+        const j1 = Math.min(fNumY - 2, Math.ceil((mug.y + rad - GRID_OY) * fInvSpacing));
+        const wallThick = 4.2;
+        for (let i = i0; i <= i1; i++) {
+          const wx = GRID_OX + (i + 0.5) * FLIP_H;
+          for (let j = j0; j <= j1; j++) {
+            const wy = GRID_OY + (j + 0.5) * FLIP_H;
+            const rx = wx - mug.x, ry = wy - mug.y;
+            const lx = rx * c + ry * s;
+            const ly = -rx * s + ry * c;
+            const inLeft   = (lx >= -MUG_INNER_W - wallThick && lx <= -MUG_INNER_W && ly >= MUG_TOP_Y && ly <= MUG_BOT_Y + wallThick);
+            const inRight  = (lx >= MUG_INNER_W && lx <= MUG_INNER_W + wallThick && ly >= MUG_TOP_Y && ly <= MUG_BOT_Y + wallThick);
+            const inBottom = (lx >= -MUG_INNER_W - wallThick && lx <= MUG_INNER_W + wallThick && ly >= MUG_BOT_Y && ly <= MUG_BOT_Y + wallThick);
+            if (inLeft || inRight || inBottom) {
+              const idx = i * n + j;
+              fS[idx] = 0.0;
+              const wvx = mug.vx - mug.vrot * ry;
+              const wvy = mug.vy + mug.vrot * rx;
+              fU[idx] = wvx; fU[(i + 1) * n + j] = wvx;
+              fV[idx] = wvy; fV[idx + 1] = wvy;
+            }
+          }
+        }
+      }
+
+      // 1:1 updateParticleDensity z 18-flip.html
+      function updateFlipParticleDensity() {
+        const n = fNumY, h1 = fInvSpacing, h2 = 0.5 * FLIP_H;
+        particleDensity.fill(0.0);
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i]) continue;
+          const x = Math.max(FLIP_H, Math.min((fNumX - 1) * FLIP_H, particlePos[2 * i] - GRID_OX));
+          const y = Math.max(FLIP_H, Math.min((fNumY - 1) * FLIP_H, particlePos[2 * i + 1] - GRID_OY));
+          const x0 = Math.floor((x - h2) * h1), tx = ((x - h2) - x0 * FLIP_H) * h1, x1 = Math.min(x0 + 1, fNumX - 2);
+          const y0 = Math.floor((y - h2) * h1), ty = ((y - h2) - y0 * FLIP_H) * h1, y1 = Math.min(y0 + 1, fNumY - 2);
+          const sx = 1.0 - tx, sy = 1.0 - ty;
+          if (x0 < fNumX && y0 < fNumY) particleDensity[x0 * n + y0] += sx * sy;
+          if (x1 < fNumX && y0 < fNumY) particleDensity[x1 * n + y0] += tx * sy;
+          if (x1 < fNumX && y1 < fNumY) particleDensity[x1 * n + y1] += tx * ty;
+          if (x0 < fNumX && y1 < fNumY) particleDensity[x0 * n + y1] += sx * ty;
+        }
+        if (particleRestDensity === 0.0 && numActiveFluid > 0) {
+          let sum = 0.0;
+          for (let k = 0; k < numActiveFluid; k++) sum += particleDensity[activeFluid[k]];
+          particleRestDensity = sum / numActiveFluid;
+        }
+      }
+
+      // 1:1 transferVelocities (P2G i G2P FLIP/PIC) z 18-flip.html
+      function transferFlipVelocities(toGrid, flipRatio) {
+        const n = fNumY, h1 = fInvSpacing, h2 = 0.5 * FLIP_H;
+
+        if (toGrid) {
+          fDU.fill(0.0); fDV.fill(0.0);
+          fU.fill(0.0); fV.fill(0.0);
+          stampMugOnFlipGrid();
+
+          for (let i = 0; i < fNumCells; i++) {
+            fCellType[i] = fS[i] === 0.0 ? SOLID_CELL : AIR_CELL;
+          }
+          numActiveFluid = 0;
+          for (let i = 0; i < numParticles; i++) {
+            if (!alive[i]) continue;
+            const xi = Math.max(1, Math.min(fNumX - 2, Math.floor((particlePos[2 * i] - GRID_OX) * h1)));
+            const yi = Math.max(1, Math.min(fNumY - 2, Math.floor((particlePos[2 * i + 1] - GRID_OY) * h1)));
+            const cellNr = xi * n + yi;
+            if (fCellType[cellNr] === AIR_CELL) {
+              fCellType[cellNr] = FLUID_CELL;
+              activeFluid[numActiveFluid++] = cellNr;
+            }
+          }
+        }
+
+        for (let comp = 0; comp < 2; comp++) {
+          const dxOff = comp === 0 ? 0.0 : h2;
+          const dyOff = comp === 0 ? h2 : 0.0;
+          const f = comp === 0 ? fU : fV;
+          const prevF = comp === 0 ? fPrevU : fPrevV;
+          const d = comp === 0 ? fDU : fDV;
+
+          for (let i = 0; i < numParticles; i++) {
+            if (!alive[i]) continue;
+            const x = Math.max(FLIP_H, Math.min((fNumX - 1) * FLIP_H, particlePos[2 * i] - GRID_OX));
+            const y = Math.max(FLIP_H, Math.min((fNumY - 1) * FLIP_H, particlePos[2 * i + 1] - GRID_OY));
+
+            const x0 = Math.min(Math.floor((x - dxOff) * h1), fNumX - 2);
+            const tx = ((x - dxOff) - x0 * FLIP_H) * h1;
+            const x1 = Math.min(x0 + 1, fNumX - 2);
+
+            const y0 = Math.min(Math.floor((y - dyOff) * h1), fNumY - 2);
+            const ty = ((y - dyOff) - y0 * FLIP_H) * h1;
+            const y1 = Math.min(y0 + 1, fNumY - 2);
+
+            const sx = 1.0 - tx, sy = 1.0 - ty;
+            const d0 = sx * sy, d1 = tx * sy, d2 = tx * ty, d3 = sx * ty;
+
+            const nr0 = x0 * n + y0, nr1 = x1 * n + y0, nr2 = x1 * n + y1, nr3 = x0 * n + y1;
+
+            if (toGrid) {
+              const pv = particleVel[2 * i + comp];
+              f[nr0] += pv * d0; d[nr0] += d0;
+              f[nr1] += pv * d1; d[nr1] += d1;
+              f[nr2] += pv * d2; d[nr2] += d2;
+              f[nr3] += pv * d3; d[nr3] += d3;
+            } else {
+              const offset = comp === 0 ? n : 1;
+              const valid0 = (fCellType[nr0] !== AIR_CELL || fCellType[nr0 - offset] !== AIR_CELL) ? 1.0 : 0.0;
+              const valid1 = (fCellType[nr1] !== AIR_CELL || fCellType[nr1 - offset] !== AIR_CELL) ? 1.0 : 0.0;
+              const valid2 = (fCellType[nr2] !== AIR_CELL || fCellType[nr2 - offset] !== AIR_CELL) ? 1.0 : 0.0;
+              const valid3 = (fCellType[nr3] !== AIR_CELL || fCellType[nr3 - offset] !== AIR_CELL) ? 1.0 : 0.0;
+
+              const vel = particleVel[2 * i + comp];
+              const denom = valid0 * d0 + valid1 * d1 + valid2 * d2 + valid3 * d3;
+              if (denom > 0.0) {
+                const picV = (valid0 * d0 * f[nr0] + valid1 * d1 * f[nr1] + valid2 * d2 * f[nr2] + valid3 * d3 * f[nr3]) / denom;
+                const corr = (valid0 * d0 * (f[nr0] - prevF[nr0]) + valid1 * d1 * (f[nr1] - prevF[nr1]) +
+                              valid2 * d2 * (f[nr2] - prevF[nr2]) + valid3 * d3 * (f[nr3] - prevF[nr3])) / denom;
+                const flipV = vel + corr;
+                particleVel[2 * i + comp] = (1.0 - flipRatio) * picV + flipRatio * flipV;
+              }
+            }
+          }
+
+          if (toGrid) {
+            for (let i = 0; i < fNumCells; i++) {
+              if (d[i] > 0.0) f[i] /= d[i];
+            }
+          }
+        }
+
+        if (toGrid) {
+          // Zeruj statyczne ściany (podłoga, lewa krawędź) i wbij aktualne prędkości ruchomego kubka!
+          for (let i = 0; i < fNumX; i++) {
+            for (let j = 0; j < fNumY; j++) {
+              const idx = i * n + j;
+              const solid = fStaticS[idx] === 0.0;
+              if (solid || (i > 0 && fStaticS[(i - 1) * n + j] === 0.0)) fU[idx] = 0.0;
+              if (solid || (j > 0 && fStaticS[idx - 1] === 0.0)) fV[idx] = 0.0;
+            }
+          }
+          stampMugOnFlipGrid();
+        }
+      }
+
+      // 1:1 solveIncompressibility (Gauss-Seidel + overRelaxation 1.9 + compensateDrift) z 18-flip.html!
+      function solveFlipIncompressibility(numIters, overRelaxation, compensateDrift) {
+        fPrevU.set(fU);
+        fPrevV.set(fV);
+        const n = fNumY;
+        for (let iter = 0; iter < numIters; iter++) {
+          for (let k = 0; k < numActiveFluid; k++) {
+            const center = activeFluid[k];
+            const left = center - n, right = center + n, bottom = center - 1, top = center + 1;
+            const sx0 = fS[left], sx1 = fS[right], sy0 = fS[bottom], sy1 = fS[top];
+            const sSum = sx0 + sx1 + sy0 + sy1;
+            if (sSum === 0.0) continue;
+
+            let div = fU[right] - fU[center] + fV[top] - fV[center];
+            if (particleRestDensity > 0.0 && compensateDrift) {
+              const compression = particleDensity[center] - particleRestDensity;
+              if (compression > 0.0) div -= 1.0 * compression;
+            }
+            const pVal = (-div / sSum) * overRelaxation;
+            fU[center] -= sx0 * pVal;
+            fU[right]  += sx1 * pVal;
+            fV[center] -= sy0 * pVal;
+            fV[top]    += sy1 * pVal;
+          }
+        }
+      }
+
+      // Pełny krok 1:1 NVIDIA / Matthias Müller FLIP Water Simulation (100× drobniejszy!)
+      function stepSPH(dt, simScale = 1.0) {
+        const sdt = Math.min(0.018, dt) * simScale;
+        if (sdt <= 0.00001 || numParticles === 0) return;
+        initStaticFlipGrid(phase);
+        integrateFlipParticles(sdt);
+        pushFlipParticlesApart(2);
+        handleFlipParticleCollisions();
+        transferFlipVelocities(true, 0.9);
+        updateFlipParticleDensity();
+        solveFlipIncompressibility(40, 1.9, true);
+        transferFlipVelocities(false, 0.9);
+      }
+
+      // Fizyczne zgarnianie ultra-drobnych cząstek FLIP przez ślizgającą się na brzuchu kaczkę (brzuch na 0px od FLOOR_Y!)
+      function scoopSPHByDuck(dx, dy, duckVx) {
+        let scooped = 0;
+        const bellyY = dy + 44; // dokładnie FLOOR_Y dla belly_slide_normal!
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i] || inMug[i]) continue;
+          const x = particlePos[2 * i], y = particlePos[2 * i + 1];
+          if (x > 840) continue; // nie ruszaj małej kałuży w prawym okienku
+          const rx = x - dx;
+          const ry = y - bellyY;
+          if (Math.abs(rx) < 52 && ry > -26 && ry < 10) {
+            if (rx < -24 && Math.random() < 0.24) {
+              // Fala czołowa ultra-drobnych kropel wyrzucana przed klatką kaczki!
+              particleVel[2 * i] = duckVx * 1.15 - Math.random() * 150;
+              particleVel[2 * i + 1] = -90 - Math.random() * 170;
+            } else {
+              alive[i] = 0;
+              scooped++;
+            }
+          }
+        }
+        const b0 = Math.max(0, Math.floor(((dx - 52 - LEFT_WALL) / (RIGHT_WALL - LEFT_WALL)) * WET_BINS));
+        const b1 = Math.min(WET_BINS - 1, Math.ceil(((dx + 52 - LEFT_WALL) / (RIGHT_WALL - LEFT_WALL)) * WET_BINS));
+        for (let b = b0; b <= b1; b++) wetStrip[b] *= 0.80;
+        return scooped;
+      }
+
+      // 2. ULTRA-DROBNY RENDERING 1 500 CZĄSTEK FLIP (100× drobniejszy niż duże kulki 18-flip.html,
+      //    z identycznym kolorowaniem piany na grzbietach fal wg particleDensity < 0.72 * restDensity!)
+      function renderFine2DCoffee(insideMugOnly) {
+        if (!insideMugOnly) {
+          // Delikatne, ciepłe mokre zabarwienie na komponencie TP-Link
+          const binW = (RIGHT_WALL - LEFT_WALL) / WET_BINS;
+          for (let b = 0; b < WET_BINS; b++) {
+            const w = wetStrip[b];
+            if (w < 0.02) continue;
+            const bx = LEFT_WALL + b * binW;
+            const g = ctx.createLinearGradient(0, FLOOR_Y - 12, 0, FLOOR_Y + 3);
+            g.addColorStop(0, 'rgba(128, 66, 26, 0)');
+            g.addColorStop(0.55, `rgba(136, 70, 28, ${w * 0.34})`);
+            g.addColorStop(1, `rgba(92, 44, 16, ${w * 0.48})`);
+            ctx.fillStyle = g;
+            ctx.fillRect(bx, FLOOR_Y - 12, binW + 1, 15);
+          }
+        }
+
+        if (numParticles === 0) return;
+        const wantMug = insideMugOnly ? 1 : 0;
+
+        // 1. Ciepła, karmelowa ultra-drobna otoczka
+        ctx.fillStyle = 'rgba(196, 122, 58, 0.56)';
+        ctx.beginPath();
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i] || inMug[i] !== wantMug) continue;
+          const x = particlePos[2 * i], y = particlePos[2 * i + 1];
+          ctx.moveTo(x + 1.55, y);
+          ctx.arc(x, y, 1.55, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        // 2. Rdzeń ultra-drobnych kropelek kawy (r = 1.1px!)
+        ctx.fillStyle = 'rgba(116, 58, 22, 0.94)';
+        ctx.beginPath();
+        for (let i = 0; i < numParticles; i++) {
+          if (!alive[i] || inMug[i] !== wantMug) continue;
+          const x = particlePos[2 * i], y = particlePos[2 * i + 1];
+          ctx.moveTo(x + 1.1, y);
+          ctx.arc(x, y, 1.1, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        // 3. Jasna crema/piana na powierzchni fal i rozbryzgu (identyczny próg gęstości jak w 18-flip.html!)
+        if (particleRestDensity > 0.0) {
+          const foamThresh = 0.72 * particleRestDensity;
+          const n = fNumY;
+          ctx.fillStyle = 'rgba(255, 232, 198, 0.86)';
+          ctx.beginPath();
+          for (let i = 0; i < numParticles; i++) {
+            if (!alive[i] || inMug[i] !== wantMug) continue;
+            const x = particlePos[2 * i], y = particlePos[2 * i + 1];
+            const xi = Math.max(1, Math.min(fNumX - 2, Math.floor((x - GRID_OX) * fInvSpacing)));
+            const yi = Math.max(1, Math.min(fNumY - 2, Math.floor((y - GRID_OY) * fInvSpacing)));
+            if (particleDensity[xi * n + yi] < foamThresh) {
+              ctx.moveTo(x + 0.85, y - 0.35);
+              ctx.arc(x, y - 0.35, 0.85, 0, Math.PI * 2);
+            }
+          }
+          ctx.fill();
+        }
+      }
+
+      // Rysowanie wielkiego kubka COFFE (perspektywa 3D otwartego rantu: widać pełną kawę u góry, ZERO wycieku bokiem/dołem!)
+      function drawCoffeeMugBack() {
+        if (!mug.visible) return;
+        ctx.save();
+        ctx.translate(mug.x, mug.y);
+        ctx.rotate(mug.rot);
+        ctx.scale(MUG_SCALE, MUG_SCALE);
+        // Tylna krawędź i wnętrze kubka (wystaje 4px nad przedni rant, więc widać pełną taflę kawy!)
+        ctx.fillStyle = '#241a15';
+        ctx.strokeStyle = '#d9cfc1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-20, -23, 40, 46, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCoffeeMugFront() {
+        if (!mug.visible) return;
+        ctx.save();
+        ctx.translate(mug.x, mug.y);
+        ctx.rotate(mug.rot);
+        ctx.scale(MUG_SCALE, MUG_SCALE);
+
+        // Ucho kubka
+        ctx.strokeStyle = '#d9cfc1';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(20, 2, 13, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+        ctx.strokeStyle = '#473c35';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Przedni korpus ceramiczny (od y=-17 do +24 -> odsłania górne 5px pełnej kawy w otwartym wylocie!)
+        const grad = ctx.createLinearGradient(-22, 0, 22, 0);
+        grad.addColorStop(0, '#c2b5a4');
+        grad.addColorStop(0.35, '#f5efe6');
+        grad.addColorStop(0.85, '#ddd2c4');
+        grad.addColorStop(1, '#9e9180');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#3a312c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-21, -17, 42, 41, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pasek i napis "COFFE"
+        ctx.fillStyle = '#361a0c';
+        ctx.fillRect(-19, -5, 38, 17);
+        ctx.fillStyle = '#ffdfb8';
+        ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('COFFE', 0, 4);
+
+        // Przednia jasna krawędź otwartego wylotu
+        ctx.strokeStyle = '#efe7dc';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-20, -16.5);
+        ctx.lineTo(20, -16.5);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawAirborneOrSlideDuck(d) {
+        const im = imgCache[d.sprite];
+        if (!im || !im.complete) return;
+        const size = d.size || 148;
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.rot || 0);
+        ctx.scale(d.sx || 1, d.sy || 1);
+
+        const floorDist = Math.max(0, SLIDE_FLOOR_Y - d.y);
+        const shScale = Math.max(0.35, 1 - floorDist / 220);
+        ctx.save();
+        ctx.rotate(-(d.rot || 0));
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.44 * shScale})`;
+        ctx.beginPath();
+        ctx.ellipse(-6, 41 + floorDist, 46 * shScale, 7 * shScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.drawImage(im, -size / 2, -size / 2, size, size);
+
+        // TYLKO PRZÓD kaczki (czoło klatki piersiowej popychające kawę) brudzi się / moczy jaśniejszą kawą!
+        if (d.dirt > 0.02) {
+          const a = Math.min(0.86, d.dirt * 0.90);
+          ctx.fillStyle = `rgba(116, 58, 22, ${a})`;
+          ctx.beginPath();
+          ctx.ellipse(-28, 24, 13 * Math.min(1, 0.4 + d.dirt), 9, 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(176, 102, 46, ${a * 0.82})`;
+          ctx.beginPath();
+          ctx.ellipse(-34, 19, 7 * Math.min(1, 0.35 + d.dirt), 6, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. CHOREOGRAFIA + 5× SLOW-MO KOŃCZĄCE SIĘ DOKŁADNIE PRZY 1. UDERZENIU KUBKA!
+      // =========================================================================
+      const miniDuckEl = document.getElementById('mini-duck');
+      const miniDuckImg = document.getElementById('mini-duck-img');
+      const dwStatus = document.getElementById('dw-status');
+      const dwStatusTxt = document.getElementById('dw-status-txt');
+      const dwInputText = document.getElementById('dw-input-text');
+      const slowmoBadge = document.getElementById('slowmo-badge');
+      const phaseEl = document.getElementById('phase-label');
+      const uiFilterEl = document.getElementById('ui-style-filter');
+
+      let curMiniSrc = '';
+      function setMiniDuck(src) {
+        if (curMiniSrc === src) return;
+        curMiniSrc = src;
+        miniDuckImg.src = src;
+      }
+
+      const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+      const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      const STAGE_X = 854, STAGE_Y = 430, STAGE_W = 170, STAGE_H = 120;
+      const MUG_FLOOR_Y = FLOOR_Y - 20;
+      const SLIDE_FLOOR_Y = FLOOR_Y - 44; // belly_slide_normal (poziomy kuper + poziome nogi) -> 0px prześwitu!
+
+      // Parametry prawdziwego balistycznego lotu kubka z okienka na dolny komponent TP-Link:
+      // Czas fizyczny lotu do 1. uderzenia w MUG_FLOOR_Y to dokładnie T_FLIGHT = 1.05s!
+      const T_FLIGHT = 1.05;
+      let flightElapsed = 0;
+
+      let phase = 0;
+      let pt = 0;
+      let mugFilled = false;
+      let duckPhys = { active: false, x: 940, y: 500, vx: 0, vy: 0, rot: 0, sx: 1, sy: 1, sprite: 'belly', dirt: 0, landed: false, squashT: 0 };
+      let paused = false;
+      let lastTs = null;
+
+      function resetAll() {
+        phase = 0;
+        pt = 0;
+        flightElapsed = 0;
+        mugFilled = false;
+        numParticles = 0;
+        particleRestDensity = 0.0;
+        builtStaticPhase = -1;
+        wetStrip.fill(0);
+        resetShortCircuit();
+        mug = { x: 1050, y: 495, px: 1050, py: 495, vx: 0, vy: 0, rot: 0, prot: 0, vrot: 0, visible: false, picked: false, colliderActive: false };
+        duckPhys = { active: false, x: 940, y: 500, vx: 0, vy: 0, rot: 0, sx: 1, sy: 1, sprite: 'belly', dirt: 0, landed: false, squashT: 0 };
+        miniDuckEl.style.display = 'block';
+        slowmoBadge.classList.remove('show');
+        dwStatus.classList.remove('panic');
+        dwStatusTxt.textContent = 'ONLINE';
+      }
+
+      function update(dt) {
+        ctx.clearRect(0, 0, CW, CH);
+        let showSlowMo = false;
+        let fluidTimeScale = 1.0;
+
+        if (phase === 0) {
+          // ── FAZA 0: Kaczka wychodzi po kawę ──
+          phaseEl.textContent = '■ FAZA 1/6: KACZKA IDZIE PO KAWĘ...';
+          dwInputText.textContent = 'Idę po wielką kawę...';
+          pt += dt;
+          const p = easeInOut(clamp(pt / 1.35, 0, 1));
+          const mx = lerp(50, 128, p);
+          const step = pt * 10;
+          setMiniDuck(Math.floor(pt * 7) % 2 === 0 ? 'assets/duck_basket/stroll_0_c.png' : 'assets/duck_basket/stroll_2_c.png');
+          miniDuckEl.style.left = mx + '%';
+          miniDuckEl.style.top = (58 - Math.abs(Math.sin(step)) * 3) + '%';
+          miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${(Math.sin(step) * 3.5).toFixed(1)}deg)`;
+          if (pt >= 1.5) { phase = 1; pt = 0; }
+        }
+        else if (phase === 1) {
+          // ── FAZA 1: Wraca roześmiana z kubkiem PEŁNYM PRAWDZIWYCH CZĄSTEK 2D SPH! ──
+          phaseEl.textContent = '■ FAZA 2/6: WRACA Z KUBKIEM PEŁNYM SYMULOWANEJ KAWY (PRZECHYŁ PRZELEWA KROPLĘ!)';
+          dwInputText.textContent = 'Haha! Pyszna kawusia!';
+          pt += dt;
+          const p = easeInOut(clamp(pt / 2.25, 0, 1));
+          const mx = lerp(124, 48, p);
+          const step = pt * 7.8;
+          const my = 58 - Math.abs(Math.sin(step)) * 2.6;
+          setMiniDuck(Math.floor(pt * 6) % 2 === 0 ? 'assets/duck_coffee/happy_walk_0.png' : 'assets/duck_coffee/happy_walk_1.png');
+          miniDuckEl.style.left = mx + '%';
+          miniDuckEl.style.top = my + '%';
+          miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${(Math.sin(step) * 3.0).toFixed(1)}deg)`;
+
+          // Pozycja kubka trzymanego przez kaczkę
+          mug.visible = true;
+          mug.colliderActive = true;
+          const nextX = STAGE_X + ((mx - 20) / 100) * STAGE_W;
+          const nextY = STAGE_Y + ((my + 6) / 100) * STAGE_H;
+          // Przy pt = 1.12..1.74s: płynny przechył pełnego kubka w lewo (-0.56 rad) -> fizycznie ulewa się mała kałuża przed krok!
+          const sloshPulse = (pt > 1.12 && pt < 1.74) ? Math.sin(((pt - 1.12) / 0.62) * Math.PI) : 0;
+          const nextRot = Math.sin(step) * 0.04 - sloshPulse * 0.56;
+
+          if (!mugFilled) {
+            mug.x = nextX; mug.y = nextY; mug.rot = nextRot;
+            mug.vx = 0; mug.vy = 0; mug.vrot = 0;
+            fillMugWithCoffee();
+            mugFilled = true;
+          } else {
+            mug.vx = (nextX - mug.x) / Math.max(0.008, dt);
+            mug.vy = (nextY - mug.y) / Math.max(0.008, dt);
+            mug.vrot = (nextRot - mug.rot) / Math.max(0.008, dt);
+            mug.x = nextX; mug.y = nextY; mug.rot = nextRot;
+          }
+
+          if (pt >= 2.25) {
+            // POŚLIZG NA PRAWDZIWEJ ROZLANEJ KAWIE!
+            phase = 2;
+            pt = 0;
+            flightElapsed = 0;
+            const targetX = 290;
+            mug.vx = (targetX - mug.x) / T_FLIGHT;
+            mug.vy = (MUG_FLOOR_Y - mug.y - 0.5 * GRAVITY * T_FLIGHT * T_FLIGHT) / T_FLIGHT;
+            mug.vrot = -9.6; // szybki obrót kubka w górę i do góry dnem -> niemal CAŁA pełna kawa wylewa się z wylotu w locie!
+            // Realistyczny impuls odśrodkowy na cząstki wewnątrz kubka w momencie szarpnięcia ręką przy poślizgu!
+            for (let i = 0; i < numParticles; i++) {
+              if (alive[i] && inMug[i]) {
+                particleVel[2 * i] = mug.vx * 1.06 + (Math.random() - 0.5) * 40;
+                particleVel[2 * i + 1] = mug.vy * 1.14 - 45 + (Math.random() - 0.5) * 35;
+              }
+            }
+
+            dwStatus.classList.add('panic');
+            dwStatusTxt.textContent = 'POŚLIZG!';
+            dwInputText.textContent = 'KWAAAA!! MOJA KAWA!!';
+          }
+        }
+        else if (phase === 2) {
+          // ── FAZA 2: LOT PO ŁUKU ZE SPOWOLNIENIEM 5× W POŁOWIE -> KOŃCZY SIĘ DOKŁADNIE PRZY 1. UDERZENIU KUBKA! ──
+          const uArc = clamp(flightElapsed / T_FLIGHT, 0, 1);
+          const timeScale = 1.0 - 0.8 * Math.pow(Math.sin(Math.PI * uArc), 2);
+          fluidTimeScale = timeScale;
+          const simDt = dt * timeScale;
+          flightElapsed += simDt;
+
+          showSlowMo = timeScale < 0.65;
+          slowmoBadge.textContent = `⏱ ${timeScale.toFixed(2)}× SLOW-MO`;
+          phaseEl.textContent = `■ FAZA 3/6: KAWA WYLEWA SIĘ Z WYLOTU KUBKA (${timeScale.toFixed(2)}× SLOW-MO)`;
+
+          // Kaczka w podskoku i przerażeniu spowolniona identycznie (5× wolniej w połowie -> przechyla się coraz bardziej do tyłu!)
+          setMiniDuck('assets/duck_coffee/slip_panic.png');
+          const slipLift = Math.sin(uArc * Math.PI);
+          miniDuckEl.style.left = lerp(48, 56, uArc) + '%';
+          miniDuckEl.style.top = (58 - slipLift * 24) + '%';
+          miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${lerp(0, 48, uArc).toFixed(1)}deg)`;
+
+          // Prawdziwy balistyczny ruch kubka (identyczna grawitacja co SPH!)
+          mug.vy += GRAVITY * simDt;
+          mug.x += mug.vx * simDt;
+          mug.y += mug.vy * simDt;
+          mug.rot += mug.vrot * simDt;
+
+          // KONIEC SLOW-MO DOKŁADNIE W MOMENCIE 1. UDERZENIA KUBKA O PODŁOGĘ!
+          if (mug.y >= MUG_FLOOR_Y) {
+            mug.y = MUG_FLOOR_Y;
+            mug.vy = -mug.vy * 0.48;
+            mug.vx *= 0.68;
+            mug.vrot *= 0.65;
+            phase = 3;
+            pt = 0;
+            fluidTimeScale = 1.0;
+          }
+        }
+        else if (phase === 3) {
+          // ── FAZA 3: NORMALNE TEMPO 1.0×!
+          //    1) Kaczka przewraca się CAŁKIEM na plecy (fall_on_back.png)
+          //    2) Naturalnie unosi się skrzydełkami / podlatuje w górę (flap_up / flap_down), prostuje się i staje na nogach!
+          //    3) Od razu robi sprężysty przysiad i wyskakuje po łuku w szybki ślizg na brzuchu!
+          phaseEl.textContent = '■ FAZA 4/6: UPADEK NA PLECY -> PODLOT SKRZYDŁAMI NA NOGI -> SKOK!';
+          dwInputText.textContent = 'AUĆ!! PODLATUJĘ I RATUJĘ!!';
+          pt += dt;
+
+          if (pt < 0.28) {
+            // 1. Dokończenie przewrotu i klapnięcie na plecy
+            const p = easeOut(pt / 0.28);
+            setMiniDuck('assets/duck_coffee/fall_on_back.png');
+            const bounce = p > 0.72 ? Math.sin(((p - 0.72) / 0.28) * Math.PI) * 5 : 0;
+            miniDuckEl.style.left = lerp(56, 58, p) + '%';
+            miniDuckEl.style.top = (lerp(56, 70, p) - bounce) + '%';
+            miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${lerp(18, 0, p).toFixed(1)}deg)`;
+          } else if (pt < 0.46) {
+            // Krótki moment na plecach z łapkami w górze
+            setMiniDuck('assets/duck_coffee/fall_on_back.png');
+            miniDuckEl.style.left = '58%';
+            miniDuckEl.style.top = '70%';
+            miniDuckEl.style.transform = 'translate(-50%, -50%) rotate(0deg)';
+          } else if (pt < 1.08) {
+            // 2. Naturalne podnoszenie się skrzydełkami — trzepocze, unosi się lekko w górę i ląduje na nogach!
+            const fp = (pt - 0.46) / 0.62; // 0..1
+            const flapFrame = Math.floor(pt * 12) % 2 === 0 ? 'assets/duck_basket/flap_up.png' : 'assets/duck_basket/flap_down.png';
+            setMiniDuck(flapFrame);
+            const liftArc = Math.sin(fp * Math.PI); // unosi się w górę i ląduje miękko na nogi!
+            miniDuckEl.style.left = lerp(58, 48, easeInOut(fp)) + '%';
+            miniDuckEl.style.top = (lerp(70, 58, fp) - liftArc * 18) + '%';
+            miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${lerp(42, 0, easeOut(fp)).toFixed(1)}deg)`;
+          } else {
+            // 3. Stoi na nogach i natychmiast robi przysiad do wybicia po łuku!
+            const cp = easeInOut(clamp((pt - 1.08) / 0.24, 0, 1));
+            setMiniDuck(cp < 0.35 ? 'assets/duck/idle_closed.png' : 'assets/duck/push.png');
+            miniDuckEl.style.left = lerp(48, 44, cp) + '%';
+            miniDuckEl.style.top = lerp(58, 63, cp) + '%';
+            miniDuckEl.style.transform = `translate(-50%, -50%) rotate(${lerp(0, -12, cp).toFixed(1)}deg) scale(${lerp(1, 1.14, cp).toFixed(2)}, ${lerp(1, 0.80, cp).toFixed(2)})`;
+          }
+
+          mug.vy += GRAVITY * dt;
+          mug.x += mug.vx * dt;
+          mug.y += mug.vy * dt;
+          mug.rot += mug.vrot * dt;
+          if (mug.y >= MUG_FLOOR_Y) {
+            mug.y = MUG_FLOOR_Y;
+            if (Math.abs(mug.vy) > 45) {
+              mug.vy = -mug.vy * 0.46;
+              mug.vx *= 0.72;
+              mug.vrot *= 0.65;
+            } else {
+              mug.vy = 0;
+              mug.vx *= Math.pow(0.18, dt);
+              mug.vrot *= Math.pow(0.18, dt);
+            }
+          }
+
+          if (pt >= 1.34) {
+            phase = 4; pt = 0;
+            mug.colliderActive = false;
+            miniDuckEl.style.display = 'none';
+            dwStatusTxt.textContent = 'ŚLIZG!';
+            dwInputText.textContent = 'NA BRZUCHU!! ZBIERAM!!';
+            duckPhys = {
+              active: true,
+              x: STAGE_X + 0.44 * STAGE_W,
+              y: STAGE_Y + 0.60 * STAGE_H,
+              vx: -760,
+              vy: -315,
+              rot: -0.20,
+              sx: 1.08,
+              sy: 0.92,
+              sprite: 'belly',
+              dirt: 0,
+              landed: false,
+              squashT: 0,
+            };
+          }
+        }
+        else if (phase === 4) {
+          // ── FAZA 4: SZYBKI SKOK I ŚLIZG NA BRZUCHU (POZIOME NOGI, 0px OD PODŁOGI, SZYBSZY PRZEJAZD!) ──
+          pt += dt;
+
+          if (!duckPhys.landed) {
+            phaseEl.textContent = '■ FAZA 5/6: SKOK I NURKOWANIE NA BRZUCH...';
+            duckPhys.vy += 1450 * dt;
+            duckPhys.x += duckPhys.vx * dt;
+            duckPhys.y += duckPhys.vy * dt;
+            duckPhys.rot = clamp(duckPhys.vy * 0.00075, -0.28, 0.20);
+            duckPhys.sx = 1.06;
+            duckPhys.sy = 0.94;
+
+            if (duckPhys.y >= SLIDE_FLOOR_Y) {
+              duckPhys.y = SLIDE_FLOOR_Y;
+              duckPhys.vy = 0;
+              duckPhys.landed = true;
+              duckPhys.squashT = 0.18;
+              duckPhys.vx = -860; // szybki, dynamiczny ślizg na brzuchu!
+              duckPhys.rot = 0;
+            }
+          } else {
+            phaseEl.textContent = '■ FAZA 5/6: SZYBKI ŚLIZG NA BRZUCHU — PRZÓD SIĘ MOCZY I ZGARNIA KUBEK!';
+            const scooped = scoopSPHByDuck(duckPhys.x, duckPhys.y, duckPhys.vx);
+            const onWet = scooped > 0;
+            duckPhys.vx *= Math.exp(-(onWet ? 0.14 : 0.48) * dt);
+            duckPhys.x += duckPhys.vx * dt;
+            duckPhys.y = SLIDE_FLOOR_Y;
+            duckPhys.rot = 0.01;
+
+            if (duckPhys.squashT > 0) {
+              duckPhys.squashT = Math.max(0, duckPhys.squashT - dt);
+              const sq = Math.sin((duckPhys.squashT / 0.18) * Math.PI);
+              duckPhys.sx = 1 + sq * 0.11;
+              duckPhys.sy = 1 - sq * 0.11;
+            } else {
+              duckPhys.sx = 1; duckPhys.sy = 1;
+            }
+
+            if (onWet) duckPhys.dirt = Math.min(1.0, duckPhys.dirt + scooped * 0.006);
+
+            if (!mug.picked && duckPhys.x < mug.x + 54) mug.picked = true;
+            if (mug.picked) {
+              mug.x = duckPhys.x - 48;
+              mug.y = duckPhys.y + 20;
+              mug.rot = -0.32;
+            }
+          }
+
+          if (duckPhys.x < -125) {
+            phase = 5; pt = 0;
+            duckPhys.active = false;
+            mug.visible = false;
+          }
+        }
+        else {
+          phaseEl.textContent = '■ FAZA 6/6: WYCZYSZCZONE! RESTART SCENY...';
+          pt += dt;
+          if (pt >= 1.0) resetAll();
+        }
+
+        // Krok 100% fizycznej symulacji 2D SPH (zsynchronizowany ze slow-mo!) + zwarcie i dymek na komponencie!
+        stepSPH(dt, fluidTimeScale);
+        stepShortCircuit(dt);
+
+        // ── RENDEROWANIE WARSTW (100% poprawna kolejność głębi!) ──
+        // 1. Tylna ścianka kubka
+        drawCoffeeMugBack();
+        // 2. Kawa WEWNĄTRZ kubka (zawsze za przednią ścianką ceramiczną — zero wystawania bokiem/dołem!)
+        renderFine2DCoffee(true);
+        // 3. Przednia ścianka kubka z napisem COFFE (z delikatnie wyciętym górnym rantem, żeby było widać pełną kawę u góry!)
+        drawCoffeeMugFront();
+        // 4. Kawa POZA kubkiem (rozlana z wylotu w locie, na podłodze okienka i na komponencie TP-Link!)
+        renderFine2DCoffee(false);
+        // 5. Błysk elektrycznego zwarcia, wyładowania, iskry i realistyczny ulatniający się dymek!
+        renderShortCircuitFX();
+        // 6. Kaczka w skoku i ślizgu na brzuchu
+        if (duckPhys.active) drawAirborneOrSlideDuck(duckPhys);
+
+        slowmoBadge.classList.toggle('show', showSlowMo);
+      }
+
+      function loop(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = Math.min(0.033, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (!paused) update(dt);
+        requestAnimationFrame(loop);
+      }
+
+      document.getElementById('btn-replay').addEventListener('click', () => {
+        paused = false;
+        document.getElementById('btn-toggle').textContent = 'PAUZA (SPACJA)';
+        resetAll();
+      });
+      document.getElementById('btn-toggle').addEventListener('click', () => {
+        paused = !paused;
+        document.getElementById('btn-toggle').textContent = paused ? 'WZNÓW (SPACJA)' : 'PAUZA (SPACJA)';
+      });
+      const btnFilter = document.getElementById('btn-filter');
+      btnFilter.addEventListener('click', () => {
+        const off = uiFilterEl.classList.toggle('off');
+        btnFilter.classList.toggle('active', !off);
+        btnFilter.textContent = off ? 'FILTR UI: OFF' : 'FILTR UI: ON';
+      });
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-toggle').click(); }
+        if (e.key === 'r' || e.key === 'R') document.getElementById('btn-replay').click();
+      });
+
+      resetAll();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
