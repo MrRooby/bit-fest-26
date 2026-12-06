@@ -15,6 +15,7 @@ import { DeskPage } from '../shell/DeskPage';
 import { alpha } from '../theme/palette';
 import { useDesk } from '../theme/useDesk';
 import { Icon, Txt } from '../ui/kit';
+import { NetworkSlide, useNetworkData } from './NetworkSlide';
 
 type Stats = { components: number; devices: number; instructions: number; listings: number; users: number; top: UserSummary[] };
 
@@ -51,41 +52,11 @@ const SLIDES: Slide[] = [
   { photo: require('../../../assets/landing/monitor.jpg'), kicker: 'Naprawa', title: 'Naprawa to też recykling.', stat: (s) => [s.devices, 'urządzeń w katalogu'] },
 ];
 
-function Network({ stats }: { stats: Stats | undefined }) {
-  const c = useDesk();
-  const cells: [keyof Stats, string][] = [
-    ['users', 'warsztatowców'],
-    ['listings', 'aktywnych ogłoszeń'],
-    ['components', 'komponentów'],
-    ['devices', 'urządzeń'],
-    ['instructions', 'instrukcji'],
-  ];
-  const colors = [c.content, c.accent, c.good];
-  return (
-    <View style={[StyleSheet.absoluteFill, st.net, { backgroundColor: c.panel }]}>
-      <Txt caps size={15} color={c.accent}>Sieć Elektroświadomości</Txt>
-      <Txt bold size={40}>Stan sieci</Txt>
-      <View style={st.cells}>
-        {cells.map(([k, label], i) => (
-          <View key={k} style={[st.cell, { borderColor: c.line, backgroundColor: c.bg }]}>
-            <Txt bold size={56} color={colors[i % 3]}>{stats ? String(stats[k]) : '…'}</Txt>
-            <Txt caps size={13} color={c.muted}>{label}</Txt>
-          </View>
-        ))}
-      </View>
-      <View style={st.board}>
-        <Txt caps size={13} color={c.muted}>ranking</Txt>
-        {stats?.top.map((u, i) => (
-          <Txt key={u.username} size={17}>{`${i + 1}. ${u.username} · ${u.points} pkt`}</Txt>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function DeskHome() {
   const c = useDesk();
   const stats = useNetworkStats();
+  // Dane slajdu „Stan sieci” pobierane od razu, żeby wykresy były gotowe, zanim slajd się pokaże.
+  useNetworkData();
   const [slide, setSlide] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -110,7 +81,7 @@ export function DeskHome() {
     <DeskPage full>
       <View style={st.hero}>
         {s.network ? (
-          <Network stats={stats.data} />
+          <NetworkSlide />
         ) : (
           <>
             <Image source={s.photo!} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} accessibilityIgnoresInvertColors />
@@ -162,8 +133,4 @@ const st = StyleSheet.create({
   arrow: { position: 'absolute', top: '50%', marginTop: -28, width: 44, height: 56, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   dots: { position: 'absolute', left: 64, bottom: 40, flexDirection: 'row', gap: 10 },
   dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1 },
-  net: { paddingHorizontal: 64, paddingTop: 70, gap: 14 },
-  cells: { flexDirection: 'row', flexWrap: 'wrap', gap: 1, marginTop: 30, maxWidth: 1100 },
-  cell: { width: 340, paddingVertical: 24, paddingHorizontal: 26, borderWidth: 1 },
-  board: { marginTop: 30, gap: 6 },
 });
