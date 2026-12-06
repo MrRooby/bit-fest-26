@@ -9,10 +9,10 @@
 
   // Kolory typów ogłoszeń z palety (palette.css).
   const TYPES = [
-    { key: 'give', label: 'oddam', color: 'var(--c-text)' },
-    { key: 'sell', label: 'sprzedam', color: 'var(--c-primary)' },
-    { key: 'trade', label: 'wymienię', color: 'var(--c-alert)' },
-    { key: 'seek', label: 'szukam', color: 'var(--c-deep)' },
+    { key: 'give', label: 'oddam', color: 'var(--t-give)' },
+    { key: 'sell', label: 'sprzedam', color: 'var(--t-sell)' },
+    { key: 'trade', label: 'wymienię', color: 'var(--t-trade)' },
+    { key: 'seek', label: 'szukam', color: 'var(--t-seek)' },
   ];
   const RADII = [10, 25, 50, 100, 250, 600];
   const PERIODS = [
@@ -195,7 +195,7 @@
       const last = series[series.length - 1];
       const hover = series.map((s) => `<circle cx="${x(s.d).toFixed(1)}" cy="${y(s.v).toFixed(1)}" r="10" class="hit"><title>${fmt(s.v)} · ok. ${Math.round(s.d)} dni temu</title></circle>`).join('');
       chart = `<svg class="price-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mediana ceny, ${p.label}">
-        <defs><linearGradient id="pf-${hash(key)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--c-text);stop-opacity:0.28"/><stop offset="1" style="stop-color:var(--c-text);stop-opacity:0"/></linearGradient></defs>
+        <defs><linearGradient id="pf-${hash(key)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--violet);stop-opacity:0.28"/><stop offset="1" style="stop-color:var(--violet);stop-opacity:0"/></linearGradient></defs>
         <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="base"/>
         <path d="${area}" fill="url(#pf-${hash(key)})"/>
         <path d="${line}" class="trend"/>
