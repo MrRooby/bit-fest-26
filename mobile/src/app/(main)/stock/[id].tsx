@@ -271,7 +271,7 @@ export default function StockItemScreen() {
       <FaultsSection item={item} />
 
       <Button
-        label="Wystaw ogłoszenie"
+        label="Dodaj ogłoszenie"
         variant="secondary"
         icon={Megaphone}
         onPress={() =>

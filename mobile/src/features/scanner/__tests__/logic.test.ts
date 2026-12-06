@@ -272,7 +272,10 @@ describe('verificationMeta i scanContextFromResult', () => {
 
   it('buduje scan_context z unikalnymi oznaczeniami i limitem 12', () => {
     const items = Array.from({ length: 15 }, (_, idx) =>
-      item(`k${idx}`, null, { detail: idx === 1 ? 'PART-0' : idx === 2 ? '   ' : `PART-${idx}` }),
+      item(`k${idx}`, null, {
+        detail: idx === 1 ? 'PART-0' : idx === 2 ? '   ' : `PART-${idx}`,
+        verification: 'confirmed',
+      }),
     );
     const ctx = scanContextFromResult({
       deviceId: 9,
@@ -286,6 +289,32 @@ describe('verificationMeta i scanContextFromResult', () => {
     expect(ctx.part_numbers).toHaveLength(12);
     expect(ctx.part_numbers?.[0]).toBe('PART-0');
     expect(new Set(ctx.part_numbers).size).toBe(12);
+  });
+
+  it('wysyła do czatu tylko oznaczenia confirmed i candidate', () => {
+    const ctx = scanContextFromResult({
+      deviceId: null,
+      deviceTitle: null,
+      summary: null,
+      items: [
+        item('a', null, { detail: 'ATMEGA328P', verification: 'confirmed' }),
+        item('b', null, { detail: 'CH340G', verification: 'candidate' }),
+        item('c', null, { detail: 'XB8O89', verification: 'visual_only' }),
+        item('d', null, { detail: 'kondensator', verification: 'generic' }),
+        item('e', null, { detail: 'LM7805' }),
+      ],
+    });
+    expect(ctx.part_numbers).toEqual(['ATMEGA328P', 'CH340G']);
+  });
+
+  it('przycina zbyt długie oznaczenia do 80 znaków', () => {
+    const ctx = scanContextFromResult({
+      deviceId: null,
+      deviceTitle: null,
+      summary: null,
+      items: [item('a', null, { detail: 'X'.repeat(200), verification: 'confirmed' })],
+    });
+    expect(ctx.part_numbers).toEqual(['X'.repeat(80)]);
   });
 });
 

@@ -13,7 +13,6 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -28,7 +27,6 @@ const IDLE = poseIndex(TILE_FRAMES, 'idle_closed');
 
 export function LoadingDuck({ visible }: Props) {
   const { colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
   // LoadingDuck działa w głównym layoucie poza ekranami nawigacji, więc bez useIsFocused().
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(visible);
@@ -89,7 +87,7 @@ export function LoadingDuck({ visible }: Props) {
       <Animated.View style={waddleStyle}>
         <DuckSprite frames={TILE_FRAMES} frame={frame} size={150} />
       </Animated.View>
-      <AppText bold color={colors.accent} style={[styles.label, { bottom: 32 + insets.bottom }]}>
+      <AppText bold color={colors.accent} style={styles.label}>
         Tuptanie
       </AppText>
     </Animated.View>
@@ -98,5 +96,5 @@ export function LoadingDuck({ visible }: Props) {
 
 const styles = StyleSheet.create({
   container: { alignItems: 'center', justifyContent: 'center' },
-  label: { position: 'absolute', fontSize: 13, letterSpacing: 1.2 },
+  label: { marginTop: 12, textAlign: 'center', fontSize: 16, letterSpacing: 1.3 },
 });

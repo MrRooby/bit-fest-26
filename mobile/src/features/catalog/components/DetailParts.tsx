@@ -155,9 +155,9 @@ export function Actions({ children }: { children: ReactNode }) {
   return <View style={styles.actions}>{children}</View>;
 }
 
-/** Dwukolumnowy rząd szybkich akcji na ekranie szczegółów. */
-export function DetailActionsGrid({ children }: { children: ReactNode }) {
-  return <View style={styles.actionsGrid}>{children}</View>;
+/** Dwukolumnowy rząd akcji katalogu (`.catalog-actions`): „Dodaj do zapasu” i „Zaproponuj zmianę”. */
+export function CatalogActions({ children }: { children: ReactNode }) {
+  return <View style={styles.catalogActions}>{children}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -167,5 +167,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   doc: { paddingVertical: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
-  actionsGrid: { flexDirection: 'row', gap: 8, marginTop: 12, marginBottom: 4 },
+  catalogActions: { flexDirection: 'row', gap: 7, marginTop: 13, marginBottom: 7 },
 });

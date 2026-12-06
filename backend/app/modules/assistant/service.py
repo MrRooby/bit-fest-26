@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from app.core.trust import TRUST_RANK_LABELS, trust_rank
 from app.modules.assistant.ai.base import LLMProvider
 from app.modules.assistant.ai.llm_provider import OpenAICompatibleLLMProvider
-from app.modules.assistant.ai.prompts import build_messages, trim_history
+from app.modules.assistant.ai.prompts import SCAN_SECTION_HEADER, build_messages, trim_history
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import (
     AssistantKnowledgeLookup,
@@ -152,8 +152,12 @@ class _SafetyRule:
     conditional_pattern: re.Pattern[str] | None = None
     exclude_if_present: re.Pattern[str] | None = None
     unless_also_present: re.Pattern[str] | None = None
+    # Gdy ustawione, `pattern` liczy się tylko razem z tym wzorcem (np. "spuchnięty" + "ogniwo").
+    requires: re.Pattern[str] | None = None
 
     def matches(self, text: str) -> bool:
+        if self.requires is not None and not self.requires.search(text):
+            return False
         if self.pattern.search(text):
             return True
         if self.conditional_pattern and self.conditional_pattern.search(text):
@@ -214,6 +218,16 @@ SAFETY_RULES: tuple[_SafetyRule, ...] = (
         ),
         conditional_pattern=re.compile(r"ogniw", re.I),
         exclude_if_present=re.compile(r"peltier|fotowoltaiczn|słoneczn", re.I),
+    ),
+    _SafetyRule(
+        message=(
+            "Spuchnięte lub uszkodzone ogniwo grozi pożarem. Nie przekłuwaj, nie ładuj i nie "
+            "rozbieraj go; odłóż na niepalne podłoże i oddaj do punktu zbiórki."
+        ),
+        pattern=re.compile(r"spuchnię\w*|spuchł\w*|wybrzuszon\w*|napuchnię\w*", re.I),
+        requires=re.compile(
+            r"ogniw|akumulator|bateri|li-?ion|li-?po|lipo|\b18650\b|powerbank|\bbaterk", re.I
+        ),
     ),
     _SafetyRule(
         message=(
@@ -514,16 +528,18 @@ def _scan_part_numbers(scan_context: ScanContext | None) -> list[str]:
 def _format_scan_context(scan_context: ScanContext | None) -> str:
     if scan_context is None:
         return ""
+    # Pola skanu pochodzą od klienta (odczyt VLM): jedna linia na pole, żeby nie dało się
+    # podrobić w nich rekordu z bazy w rodzaju "[Komponent #1]".
     lines: list[str] = []
-    if scan_context.device_name and scan_context.device_name.strip():
-        lines.append(f"- Rozpoznane urządzenie: {scan_context.device_name.strip()}")
-    if parts := _scan_part_numbers(scan_context):
+    if device_name := _single_line(scan_context.device_name):
+        lines.append(f"- Rozpoznane urządzenie: {device_name}")
+    if parts := [p for p in (_single_line(x) for x in _scan_part_numbers(scan_context)) if p]:
         lines.append(f"- Odczytane oznaczenia części: {', '.join(parts)}")
-    if scan_context.summary and scan_context.summary.strip():
-        lines.append(f"- Opis ze skanu: {scan_context.summary.strip()}")
+    if summary := _single_line(scan_context.summary):
+        lines.append(f"- Opis ze skanu: {summary}")
     if not lines:
         return ""
-    return "[Kontekst ostatniego skanu VLM]\n" + "\n".join(lines)
+    return f"{SCAN_SECTION_HEADER}\n" + "\n".join(lines)
 
 
 class AssistantService:
@@ -819,8 +835,10 @@ class AssistantService:
         last_user = next((t.content for t in reversed(history) if t.role == "user"), None)
         context = await self.lookup(request, history, user_id=user_id)
         reference_text, sources = context.build_prompt_and_sources()
-        if scan_header := _format_scan_context(request.scan_context):
-            reference_text = f"{scan_header}\n\n{reference_text}".strip()
+        # Sekcja skanu przed rekordami z bazy; pusty kontekst z bazy (None) nie może trafić
+        # do promptu jako tekst "None".
+        scan_header = _format_scan_context(request.scan_context)
+        reference_text = "\n\n".join(p for p in (scan_header, reference_text) if p) or None
 
         messages = build_messages(
             request.question, history=history, reference_context=reference_text

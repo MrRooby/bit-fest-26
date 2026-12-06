@@ -23,6 +23,13 @@ from app.modules.identification.schemas import ScanType, VLMScanResult
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 _TRUNCATED_SUMMARY_FALLBACK = "Częściowy wynik analizy (odpowiedź modelu została ucięta)."
+# Ponowna próba po JSON-ie niezgodnym ze schematem: inna temperatura i wprost nazwany błąd,
+# bo identyczne żądanie przy temperaturze ~0 zwraca niemal identyczną odpowiedź.
+RETRY_MIN_TEMPERATURE = 0.3
+RETRY_USER_HINT = (
+    "Poprzednia odpowiedź nie była poprawnym JSON zgodnym ze schematem. "
+    "Zwróć wyłącznie jeden obiekt JSON ze wszystkimi wymaganymi kluczami."
+)
 
 
 def _extract_json_payload(raw_content: str) -> str:
@@ -175,11 +182,16 @@ class OpenAICompatibleVLMProvider:
         include_disable_thinking: bool = False,
         include_frequency_penalty: bool = False,
         extra_params: dict[str, Any] | None = None,
+        is_retry: bool = False,
     ) -> dict[str, Any]:
         system_prompt, user_prompt = build_prompts(scan_type)
+        temperature = self._settings.vlm_temperature
+        if is_retry:
+            user_prompt = f"{user_prompt} {RETRY_USER_HINT}"
+            temperature = max(temperature, RETRY_MIN_TEMPERATURE)
         payload: dict[str, Any] = {
             "model": self._settings.vlm_model,
-            "temperature": self._settings.vlm_temperature,
+            "temperature": temperature,
             "max_tokens": self._settings.vlm_max_tokens,
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -211,6 +223,7 @@ class OpenAICompatibleVLMProvider:
         *,
         image_b64: str,
         scan_type: ScanType,
+        is_retry: bool = False,
     ) -> dict[str, Any]:
         url = f"{self._settings.vlm_base_url.rstrip('/')}/chat/completions"
         headers = {"Content-Type": "application/json"}
@@ -234,6 +247,7 @@ class OpenAICompatibleVLMProvider:
                 include_disable_thinking=include_disable_thinking,
                 include_frequency_penalty=include_frequency_penalty,
                 extra_params=extra_params,
+                is_retry=is_retry,
             )
             response = await client.post(url, headers=headers, json=payload, timeout=timeout)
             if response.status_code == 500 and not retried_repeat_limit:
@@ -279,13 +293,16 @@ class OpenAICompatibleVLMProvider:
             raise VLMResponseParseError("Odpowiedź HTTP z serwera VLM musi być obiektem JSON.")
         return data
 
-    async def _request_and_parse(self, *, image_b64: str, scan_type: ScanType) -> VLMScanResult:
+    async def _request_and_parse(
+        self, *, image_b64: str, scan_type: ScanType, is_retry: bool = False
+    ) -> VLMScanResult:
         """Jedno wywołanie modelu: żądanie HTTP, wyciągnięcie i walidacja JSON."""
         try:
             raw_response = await self._post_completion(
                 self._get_http_client(),
                 image_b64=image_b64,
                 scan_type=scan_type,
+                is_retry=is_retry,
             )
         except httpx.TimeoutException as exc:
             raise VLMTimeoutError(
@@ -329,10 +346,10 @@ class OpenAICompatibleVLMProvider:
         await self._acquire_slot()
         try:
             last_error: VLMResponseParseError | None = None
-            for _ in range(self.MAX_PARSE_ATTEMPTS):
+            for attempt in range(self.MAX_PARSE_ATTEMPTS):
                 try:
                     parsed = await self._request_and_parse(
-                        image_b64=image_b64, scan_type=scan_type
+                        image_b64=image_b64, scan_type=scan_type, is_retry=attempt > 0
                     )
                 except VLMResponseParseError as exc:
                     last_error = exc

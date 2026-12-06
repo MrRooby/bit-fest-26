@@ -12,7 +12,16 @@ from app.modules.identification.ai.base import (
     VLMResponseParseError,
     VLMTimeoutError,
 )
-from app.modules.identification.ai.vlm_provider import OpenAICompatibleVLMProvider
+from app.modules.identification.ai.prompts import (
+    build_crop_ocr_prompts,
+    build_prompts,
+)
+from app.modules.identification.ai.vlm_provider import (
+    RETRY_MIN_TEMPERATURE,
+    RETRY_USER_HINT,
+    OpenAICompatibleVLMProvider,
+)
+from app.modules.identification.schemas import SUMMARY_FALLBACK, VLMDetectionItem
 from app.modules.identification.config import IdentificationSettings
 
 IMAGE_BYTES = b"\xff\xd8\xff\xe0dummy-jpeg-bytes"
@@ -161,7 +170,8 @@ async def test_analyze_image_gives_up_after_two_invalid_responses() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
-        return _completion('{"detections": []}')  # brak wymaganego summary
+        # Detekcja bez wymaganych pól (category, name, confidence) jest niezgodna ze schematem.
+        return _completion('{"summary": "Płytka.", "detections": [{"bbox": [1, 2, 3, 4]}]}')
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
@@ -371,3 +381,135 @@ async def test_analyze_image_retries_without_frequency_penalty_when_unsupported(
     assert "frequency_penalty" in calls[0]
     assert "frequency_penalty" not in calls[1]
     assert result.summary == "Płytka testowa"
+
+
+# --- Regresje: parsowanie odpowiedzi VLM --------------------------------------------------
+
+_ONE_DETECTION = {
+    "category": "zasilanie",
+    "name": "Stabilizator",
+    "function_description": "Daje stałe 5 V.",
+    "confidence": 0.9,
+    "part_number": "7805",
+    "bbox": [100, 200, 300, 500],
+}
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda body: f"```json\n{body}\n```",
+        lambda body: f"Oto wynik analizy:\n{body}\nMam nadzieję, że pomogłem.",
+        lambda body: f"<think>Widzę stabilizator.</think>\n{body}",
+        lambda body: f"<think>rozumowanie</think>Proszę:\n```\n{body}\n```",
+    ],
+)
+async def test_analyze_image_extracts_json_from_noisy_wrappers(wrap) -> None:
+    body = json.dumps({"summary": "Zasilacz.", "detections": [_ONE_DETECTION]}, ensure_ascii=False)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return _completion(wrap(body))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert result.detections[0].part_number == "7805"
+    assert result.detections[0].bbox is not None
+    assert result.detections[0].bbox.x == pytest.approx(0.1)
+
+
+async def test_analyze_image_accepts_missing_summary_without_second_request() -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return _completion(json.dumps({"detections": [_ONE_DETECTION]}))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        result = await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    assert calls == 1
+    assert result.summary == SUMMARY_FALLBACK
+    assert len(result.detections) == 1
+
+
+async def test_analyze_image_retry_changes_temperature_and_names_the_error() -> None:
+    bodies: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content.decode("utf-8")))
+        if len(bodies) == 1:
+            return _completion("to nie jest JSON")
+        return _completion(_VALID_CONTENT)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(
+            _settings(vlm_temperature=0.1), http_client=client
+        )
+        await provider.analyze_image(IMAGE_BYTES, "pcb")
+
+    first_text = bodies[0]["messages"][1]["content"][0]["text"]
+    retry_text = bodies[1]["messages"][1]["content"][0]["text"]
+    assert bodies[0]["temperature"] == pytest.approx(0.1)
+    assert RETRY_USER_HINT not in first_text
+    assert bodies[1]["temperature"] == pytest.approx(RETRY_MIN_TEMPERATURE)
+    assert retry_text.endswith(RETRY_USER_HINT)
+
+
+async def test_refine_crop_ocr_returns_parsed_dict_from_fenced_json() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return _completion('```json\n{"ocr_marking": "NE555P 2318", "part_number": "NE555P"}\n```')
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleVLMProvider(_settings(), http_client=client)
+        patch = await provider.refine_crop_ocr(IMAGE_BYTES)
+
+    assert patch == {"ocr_marking": "NE555P 2318", "part_number": "NE555P"}
+
+
+# --- Regresje: spójność promptów z parserem -----------------------------------------------
+
+# Pola uzupełniane deterministycznie przez backend, których VLM nie generuje.
+_BACKEND_ONLY_FIELDS = {"alldatasheet_search_url", "smd_lookup_url"}
+
+
+@pytest.mark.parametrize("scan_type", ["pcb", "device"])
+def test_prompt_schema_lists_exactly_the_parser_fields(scan_type: str) -> None:
+    system_prompt, _ = build_prompts(scan_type)  # type: ignore[arg-type]
+    for field in set(VLMDetectionItem.model_fields) - _BACKEND_ONLY_FIELDS:
+        assert f'"{field}":' in system_prompt, field
+    for field in ("device_manufacturer", "device_model", "detections", "summary"):
+        assert f'"{field}":' in system_prompt, field
+    for field in _BACKEND_ONLY_FIELDS:
+        assert field not in system_prompt
+
+
+@pytest.mark.parametrize("scan_type", ["pcb", "device"])
+def test_prompt_schema_has_no_example_numbers_to_copy(scan_type: str) -> None:
+    system_prompt, _ = build_prompts(scan_type)  # type: ignore[arg-type]
+    assert '"bbox":[x1,y1,x2,y2]' in system_prompt
+    assert '"confidence":0.' not in system_prompt
+
+
+@pytest.mark.parametrize("scan_type", ["pcb", "device"])
+def test_prompt_covers_ocr_confusions_dates_and_image_injection(scan_type: str) -> None:
+    system_prompt, _ = build_prompts(scan_type)  # type: ignore[arg-type]
+    for needle in ("0/O", "1/I/l", "5/S", "8/B", "YYWW", "LOT", "nie polecenia", "0..1000"):
+        assert needle in system_prompt, needle
+
+
+def test_device_prompt_separates_model_from_serial_and_ean() -> None:
+    system_prompt, _ = build_prompts("device")
+    for needle in ("S/N", "FCC ID", "EAN"):
+        assert needle in system_prompt
+
+
+def test_crop_prompt_requests_only_fields_the_service_reads() -> None:
+    system_prompt, _ = build_crop_ocr_prompts()
+    for field in ("ocr_marking", "part_number", "manufacturer", "package_type"):
+        assert f'"{field}":' in system_prompt
+    assert "confidence" not in system_prompt
+    assert "YYWW" in system_prompt

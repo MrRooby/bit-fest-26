@@ -17,6 +17,8 @@ type Props = {
   loading?: boolean;
   /** Większy przycisk jak „Zrób zdjęcie” na Home. */
   large?: boolean;
+  /** Mniejsza etykieta 11 px jak `.device-votes .btn` i `.catalog-actions .btn`. */
+  small?: boolean;
   /** Etykieta jest nazwą z bazy i nie jest tłumaczona. */
   raw?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -31,6 +33,7 @@ export function Button({
   disabled,
   loading,
   large,
+  small,
   raw,
   style,
   accessibilityLabel,
@@ -63,13 +66,13 @@ export function Button({
         {loading ? (
           <ActivityIndicator size="small" color={palette.text} />
         ) : Icon ? (
-          <Icon size={large ? 19 : 16} color={palette.text} />
+          <Icon size={large ? 19 : small ? 14 : 16} color={palette.text} />
         ) : null}
         <AppText
           bold
           raw={raw}
           color={palette.text}
-          style={[styles.label, large && styles.largeLabel]}
+          style={[styles.label, large && styles.largeLabel, small && styles.smallLabel]}
           numberOfLines={2}
         >
           {label}
@@ -91,6 +94,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   label: { fontSize: 13, textAlign: 'center' },
   largeLabel: { letterSpacing: 0.9 },
+  smallLabel: { fontSize: 11, lineHeight: 16 },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.55 },
 });

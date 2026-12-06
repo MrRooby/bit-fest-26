@@ -34,6 +34,11 @@ class ChatTurn(BaseModel):
         return _strip_required(value)
 
 
+# Limit długości jednego oznaczenia ze skanu. Dłuższe są przycinane, a nie odrzucane,
+# żeby starsze wersje aplikacji (wysyłające surowy nadruk) nie dostawały błędu 422.
+MAX_SCAN_PART_NUMBER_CHARS = 80
+
+
 class ScanContext(BaseModel):
     """Opcjonalny kontekst ostatniego skanu VLM przekazywany z ekranu skanera do czatu."""
 
@@ -41,6 +46,11 @@ class ScanContext(BaseModel):
     device_name: str | None = Field(default=None, max_length=200)
     part_numbers: list[str] = Field(default_factory=list, max_length=20)
     summary: str | None = Field(default=None, max_length=500)
+
+    @field_validator("part_numbers")
+    @classmethod
+    def _truncate_part_numbers(cls, value: list[str]) -> list[str]:
+        return [item.strip()[:MAX_SCAN_PART_NUMBER_CHARS] for item in value]
 
 
 class AskRequest(BaseModel):

@@ -115,11 +115,27 @@ export function verificationMeta(status?: VerificationStatus): { label: string; 
   return status ? VERIFICATION_META[status] ?? null : null;
 }
 
-/** Kontekst skanu przekazywany do czatu z AI Kaczką (`/api/assistant/ask`). */
+/** Statusy, przy których oznaczenie ze skanu trafia do czatu (bez niepewnych odczytów samego VLM). */
+const CHAT_VERIFIED: ReadonlySet<VerificationStatus> = new Set(['confirmed', 'candidate']);
+/** Limit długości jednego oznaczenia w `scan_context` (backend i tak przycina do 80). */
+const MAX_PART_NUMBER_CHARS = 80;
+
+/**
+ * Kontekst skanu przekazywany do czatu z AI Kaczką (`/api/assistant/ask`).
+ * Wysyła tylko oznaczenia `confirmed` i `candidate`; komponenty urządzenia z bazy docierają do
+ * asystenta przez `device_id`.
+ */
 export function scanContextFromResult(
   result: Pick<ScanResult, 'deviceId' | 'deviceTitle' | 'items' | 'summary'>,
 ): ScanContext {
-  const partNumbers = [...new Set(result.items.map((i) => i.detail?.trim() ?? '').filter(Boolean))].slice(0, 12);
+  const partNumbers = [
+    ...new Set(
+      result.items
+        .filter((i) => i.verification != null && CHAT_VERIFIED.has(i.verification))
+        .map((i) => i.detail?.trim().slice(0, MAX_PART_NUMBER_CHARS) ?? '')
+        .filter(Boolean),
+    ),
+  ].slice(0, 12);
   return {
     device_id: result.deviceId ?? null,
     device_name: result.deviceTitle ?? null,

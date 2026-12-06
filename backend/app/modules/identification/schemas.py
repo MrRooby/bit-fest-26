@@ -1,15 +1,20 @@
 """Schematy Pydantic v2 dla warstwy AI i kontraktu HTTP modułu identyfikacji."""
 
+import logging
 import math
 import re
 from collections.abc import Sequence
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from app.core.trust import TrustRank
 from app.modules.identification.ai.prompts import CATEGORY_HINTS
 from app.modules.identification.catalog import KnownDeviceComponent
+
+logger = logging.getLogger(__name__)
+
+SUMMARY_FALLBACK = "Wynik analizy zdjęcia (model nie podał opisu)."
 
 ScanType = Literal["pcb", "device"]
 DocSource = Literal["manufacturer", "alldatasheet", "alldatasheet_search"]
@@ -95,10 +100,16 @@ _CATEGORY_SUBSTRINGS: tuple[tuple[str, str], ...] = (
     ("układ scalon", "układ scalony"),
 )
 
-_PCB_DESIGNATOR_RE = re.compile(
-    r"^(?:[RCUDQJLXPK]\d{1,4}|(?:FB|TP|SW|LED|CON|PIN|JP|CN|IC|TR|VR|ZD)\d{1,3})$",
+# Oznaczenia montażowe z laminatu. Jedna litera + 1-2 cyfry (R1, C12, U2) to zawsze laminat;
+# jedna litera + 3-4 cyfry bywa prawdziwym oznaczeniem (C1815, D882, L293, J310), więc odrzucamy je
+# tylko dla elementów pasywnych (patrz `_sanitize_part_number`).
+_SHORT_DESIGNATOR_RE = re.compile(
+    r"^(?:[RCUDQJLXPK]\d{1,2}|[RUX]\d{3,4}|(?:FB|TP|SW|LED|CON|PIN|JP|CN|IC|TR|VR|ZD)\d{1,3})$",
     re.IGNORECASE,
 )
+_LONG_DESIGNATOR_RE = re.compile(r"^[CDQJLPK]\d{3,4}$", re.IGNORECASE)
+# Kategorie, dla których same cyfry lub litera z cyframi to wartość albo designator, a nie part number.
+_PASSIVE_CATEGORIES = frozenset({"rezystor", "kondensator", "cewka"})
 _SMD_RL_VALUE_RE = re.compile(r"^\d+[RK]\d+$", re.IGNORECASE)
 _PORT_BUS_LABELS = frozenset(
     {
@@ -124,7 +135,9 @@ _PASSIVE_VALUE_RE = re.compile(
     r"^\d+(?:[.,]\d+)?\s*(?:[uµnpkmg]?[fhvωr]|ohm|mhz|khz|hz)(?:\s+\d+(?:[.,]\d+)?v)?$",
     re.IGNORECASE,
 )
-_NUMERIC_ONLY_RE = re.compile(r"^\d+(?:\.\d+)?$")
+# Liczba z częścią ułamkową (`32.768`, `16.000`) to częstotliwość lub wartość, nigdy oznaczenie.
+_DECIMAL_NUMBER_RE = re.compile(r"^\d+[.,]\d+$")
+_NUMERIC_ONLY_RE = re.compile(r"^\d+$")
 _BRAND_ONLY_NAMES = frozenset(
     {
         "intel",
@@ -166,7 +179,12 @@ def _normalize_category(value: Any) -> Any:
     return "moduł"
 
 
-def _sanitize_part_number(value: str | None) -> str | None:
+def _sanitize_part_number(value: str | None, category: str | None = None) -> str | None:
+    """Odrzuca napisy z laminatu, wartości pasywne i same nazwy firm.
+
+    Same cyfry (`7805`, `555`, `4017`) i litera z 3-4 cyframi (`C1815`, `D882`) są prawdziwymi
+    oznaczeniami układów, więc odrzucamy je tylko dla rezystorów, kondensatorów i cewek.
+    """
     if value is None:
         return None
     cleaned = value.strip()
@@ -174,14 +192,17 @@ def _sanitize_part_number(value: str | None) -> str | None:
         return None
     upper = cleaned.upper()
     if (
-        _PCB_DESIGNATOR_RE.match(cleaned)
+        _SHORT_DESIGNATOR_RE.match(cleaned)
         or upper in _PORT_BUS_LABELS
         or _RX_TX_RE.match(cleaned)
         or _PASSIVE_VALUE_RE.match(cleaned)
         or _SMD_RL_VALUE_RE.match(cleaned)
-        or _NUMERIC_ONLY_RE.match(cleaned)
+        or _DECIMAL_NUMBER_RE.match(cleaned)
         or cleaned.casefold() in _BRAND_ONLY_NAMES
     ):
+        return None
+    is_passive = (category or "").strip().casefold() in _PASSIVE_CATEGORIES
+    if is_passive and (_NUMERIC_ONLY_RE.match(cleaned) or _LONG_DESIGNATOR_RE.match(cleaned)):
         return None
     return cleaned
 
@@ -298,10 +319,11 @@ class VLMDetectionItem(BaseModel):
     def _normalize_optional_strings(cls, value: Any) -> str | None:
         return _clean_optional_str(value)
 
-    @field_validator("part_number", mode="after")
-    @classmethod
-    def _filter_garbage_part_number(cls, value: str | None) -> str | None:
-        return _sanitize_part_number(value)
+    @model_validator(mode="after")
+    def _filter_garbage_part_number(self) -> "VLMDetectionItem":
+        # Po walidacji pól, bo filtr zależy od znormalizowanej kategorii.
+        self.part_number = _sanitize_part_number(self.part_number, self.category)
+        return self
 
     @field_validator("confidence", mode="before")
     @classmethod
@@ -320,9 +342,13 @@ class VLMDetectionItem(BaseModel):
         if value is None or isinstance(value, BBox):
             return value
         try:
-            return BBox.from_model_output(value)
+            bbox = BBox.from_model_output(value)
         except ValidationError:
-            return None
+            bbox = None
+        if bbox is None:
+            # Częsta przyczyna: model podaje piksele zamiast skali 0..1000 (np. po zmianie modelu).
+            logger.warning("Odrzucono bbox z VLM: %r", value)
+        return bbox
 
 
 class VLMScanResult(BaseModel):
@@ -331,11 +357,19 @@ class VLMScanResult(BaseModel):
     `device_manufacturer` i `device_model` odpowiadają kolumnom tabeli `devices`.
     """
 
-    summary: str = Field(min_length=1)
+    # Brak lub puste `summary` nie unieważnia poprawnych detekcji (patrz `_default_summary`).
+    summary: str = Field(default=SUMMARY_FALLBACK, min_length=1)
     device_manufacturer: str | None = None
     device_model: str | None = None
     detections: list[VLMDetectionItem] = Field(default_factory=list)
     model_used: str | None = None
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _default_summary(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return SUMMARY_FALLBACK
+        return value
 
     @field_validator("device_manufacturer", "device_model", mode="before")
     @classmethod

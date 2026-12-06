@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.modules.identification.schemas import BBox, VLMDetectionItem, VLMScanResult
+from app.modules.identification.schemas import (
+    SUMMARY_FALLBACK,
+    BBox,
+    VLMDetectionItem,
+    VLMScanResult,
+)
 
 
 def _detection(**overrides) -> VLMDetectionItem:
@@ -125,8 +130,10 @@ def test_detection_maps_categories_to_closed_dictionary(
 @pytest.mark.parametrize(
     "garbage",
     [
-        "C101",
         "R101",
+        "U201",
+        "C12",
+        "R7",
         "32.768",
         "100µF",
         "100uF 35V",
@@ -148,7 +155,103 @@ def test_detection_filters_garbage_part_numbers(garbage: str) -> None:
     assert det.part_number is None
 
 
-@pytest.mark.parametrize("valid", ["LM7805", "ATMEGA328P-PU", "2068BD", "M7"])
+@pytest.mark.parametrize(
+    "valid",
+    [
+        "LM7805",
+        "ATMEGA328P-PU",
+        "2068BD",
+        "M7",
+        # Realne oznaczenia mylone wcześniej z designatorami z laminatu lub wartościami.
+        "C1815",
+        "D882",
+        "L293",
+        "J310",
+        "7805",
+        "555",
+        "4017",
+    ],
+)
 def test_detection_keeps_valid_part_numbers(valid: str) -> None:
     det = _detection(part_number=valid)
     assert det.part_number == valid
+
+
+@pytest.mark.parametrize("category", ["tranzystor", "zasilanie", "układ scalony"])
+@pytest.mark.parametrize("marking", ["C1815", "D882", "7805", "555"])
+def test_detection_keeps_numeric_and_letter_markings_for_active_parts(
+    category: str, marking: str
+) -> None:
+    det = _detection(category=category, part_number=marking)
+    assert det.part_number == marking
+
+
+@pytest.mark.parametrize("category", ["rezystor", "kondensator", "cewka"])
+@pytest.mark.parametrize("marking", ["C101", "L102", "101", "4700", "220"])
+def test_detection_drops_designators_and_bare_numbers_for_passives(
+    category: str, marking: str
+) -> None:
+    det = _detection(category=category, part_number=marking)
+    assert det.part_number is None
+
+
+@pytest.mark.parametrize("frequency", ["32.768", "16.000", "40,000"])
+def test_detection_drops_crystal_frequencies_for_any_category(frequency: str) -> None:
+    det = _detection(category="układ scalony", part_number=frequency)
+    assert det.part_number is None
+
+
+def test_detection_keeps_raw_ocr_marking_when_part_number_is_dropped() -> None:
+    det = _detection(category="kondensator", ocr_marking="101", part_number="101")
+    assert det.ocr_marking == "101"
+    assert det.part_number is None
+
+
+@pytest.mark.parametrize("summary", [None, "", "   "])
+def test_scan_result_missing_summary_keeps_detections(summary: object) -> None:
+    payload: dict[str, object] = {
+        "detections": [
+            {
+                "category": "mikrokontroler",
+                "name": "Mikrokontroler",
+                "function_description": "Steruje płytką.",
+                "confidence": 0.9,
+                "part_number": "ATMEGA328P",
+            }
+        ]
+    }
+    if summary is not None:
+        payload["summary"] = summary
+    result = VLMScanResult.model_validate(payload)
+    assert result.summary == SUMMARY_FALLBACK
+    assert result.detections[0].part_number == "ATMEGA328P"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ([0.1, 0.2, 0.3, 0.5], (0.1, 0.2, 0.2, 0.3)),
+        ([100, 200, 300, 500], (0.1, 0.2, 0.2, 0.3)),
+        ({"x": 0.1, "y": 0.2, "w": 0.2, "h": 0.3}, (0.1, 0.2, 0.2, 0.3)),
+    ],
+)
+def test_bbox_regression_shapes_and_scales(raw: object, expected: tuple[float, ...]) -> None:
+    bbox = BBox.from_model_output(raw)
+    assert bbox is not None
+    assert (bbox.x, bbox.y, bbox.w, bbox.h) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        [1100, 200, 1280, 500],  # piksele obrazu 1280 px zamiast skali 0..1000
+        [300, 200, 100, 500],  # odwrócone x1 > x2
+    ],
+)
+def test_detection_drops_unusable_bbox_and_logs_it(
+    raw: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING", logger="app.modules.identification.schemas"):
+        det = _detection(bbox=raw)
+    assert det.bbox is None
+    assert "Odrzucono bbox" in caplog.text

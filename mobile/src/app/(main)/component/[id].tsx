@@ -1,10 +1,10 @@
 /**
  * Szczegóły komponentu z projektu (`detail()`, GUI.md ekran 4): zdjęcie z podpisem, dane, dokumentacja,
- * urządzenia, „Kto ma”, instrukcje, wycena oraz „Potwierdzam” i „Edytuj”.
+ * urządzenia, „Kto ma”, instrukcje, wycena, „Like”/„Dislike”, „Dodaj do zapasu”, „Zaproponuj zmianę” i AI Kaczka.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Megaphone, MessageCircle, PackagePlus, Pencil, ThumbsUp } from 'lucide-react-native';
+import { MessageCircle, PackagePlus, Pencil } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
@@ -20,14 +20,11 @@ import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
 import { Tag } from '@/ui/Tag';
 import { useToast } from '@/ui/Toast';
-import { TrustBadge } from '@/ui/TrustBadge';
-import { TRUST_RANK_LABELS } from '@/ui/trust';
 
-import { useComponent, useInstructionsForComponent, useVote } from '@/features/catalog/api';
+import { useComponent, useInstructionsForComponent } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
 import {
-  Actions,
-  DetailActionsGrid,
+  CatalogActions,
   DetailLine,
   DocsCard,
   PricesCard,
@@ -35,6 +32,7 @@ import {
   WhoHas,
 } from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
+import { ItemVotes } from '@/features/catalog/components/ItemVotes';
 import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
 import { useLocalImages, usePackageReady } from '@/features/offline/api';
@@ -59,7 +57,6 @@ export default function ComponentScreen() {
   const instructionsReady = usePackageReady('instructions');
   const instructions = useInstructionsForComponent(id);
   const inventory = useInventory();
-  const vote = useVote();
   const addStock = useMutation({
     mutationFn: (componentId: number) =>
       api<InventoryItem>('/api/inventory', {
@@ -91,17 +88,6 @@ export default function ComponentScreen() {
       page.items.some((item) => item.component?.id === c.id && item.quantity > 0),
     );
 
-  function confirm() {
-    if (id === null) return;
-    vote.mutate(
-      { item_type: 'component', item_id: id },
-      {
-        onSuccess: (result) => toast.show(`${t('Dziękujemy za potwierdzenie. Ranga')}: ${t(TRUST_RANK_LABELS[result.trust_rank])}`),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
   return (
     <Screen refreshing={component.isRefetching} onRefresh={() => component.refetch()}>
       {component.isPending ? <Loading /> : null}
@@ -117,7 +103,7 @@ export default function ComponentScreen() {
                 : (images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))
             }
           />
-          <TrustBadge rank={c.trust_rank} points={c.trust_points} />
+          <ItemVotes type="component" id={c.id} rank={c.trust_rank} points={c.trust_points} disabled={settings.offline} />
           <Card>
             <DetailLine label="Producent" value={c.manufacturer} />
             <DetailLine label="Oznaczenie" value={c.part_number} />
@@ -185,7 +171,7 @@ export default function ComponentScreen() {
             {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} name={c.name} />}
           </Section>
 
-          <DetailActionsGrid>
+          <CatalogActions>
             <Button
               label="Dodaj do zapasu"
               icon={PackagePlus}
@@ -193,41 +179,19 @@ export default function ComponentScreen() {
               onPress={() => addStock.mutate(c.id)}
               loading={addStock.isPending}
               disabled={settings.offline}
+              small
               style={styles.action}
             />
             <Button
-              label="Wystaw ogłoszenie"
-              icon={Megaphone}
-              variant="secondary"
-              onPress={() =>
-                router.push({
-                  pathname: '/listing/edit',
-                  params: { type: 'sell', component_id: String(c.id), title: c.name },
-                })
-              }
-              disabled={settings.offline}
-              style={styles.action}
-            />
-          </DetailActionsGrid>
-          <Actions>
-            <Button
-              label="Potwierdzam"
-              icon={ThumbsUp}
-              variant="secondary"
-              onPress={confirm}
-              disabled={settings.offline}
-              loading={vote.isPending}
-              style={styles.action}
-            />
-            <Button
-              label="Edytuj"
+              label="Zaproponuj zmianę"
               icon={Pencil}
               variant="secondary"
               onPress={() => router.push({ pathname: '/component/edit', params: { id: String(c.id) } })}
               disabled={settings.offline}
+              small
               style={styles.action}
             />
-          </Actions>
+          </CatalogActions>
           <Button
             label="Zapytaj AI Kaczkę"
             icon={MessageCircle}
@@ -245,6 +209,6 @@ export default function ComponentScreen() {
 
 const styles = StyleSheet.create({
   availability: { marginBottom: 6 },
-  action: { flex: 1, minWidth: 125 },
-  askDuck: { marginBottom: 8 },
+  action: { flex: 1, minWidth: 0, minHeight: 48, padding: 8, paddingVertical: 8, paddingHorizontal: 8 },
+  askDuck: { minHeight: 48, marginBottom: 13 },
 });

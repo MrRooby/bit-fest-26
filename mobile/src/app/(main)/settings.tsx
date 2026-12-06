@@ -62,7 +62,12 @@ export default function SettingsScreen() {
       <AppText variant="h2">Wygląd</AppText>
       <Card>
         <SettingRow icon={Palette} label="Paleta kolorów">
-          <Button label="Wybierz paletę" variant="secondary" onPress={() => setPaletteOpen((open) => !open)} />
+          <Button
+            label="Wybierz paletę"
+            variant="secondary"
+            onPress={() => setPaletteOpen((open) => !open)}
+            style={styles.rowButton}
+          />
         </SettingRow>
         {paletteOpen ? (
           <View style={styles.palettes}>
@@ -98,12 +103,13 @@ export default function SettingsScreen() {
             })}
           </View>
         ) : null}
-        <SettingRow icon={Languages} label="Język" last={!languageOpen}>
+        <SettingRow icon={Languages} label="Język" last>
           <Button
             label={LANGUAGE_NAMES[settings.language]}
             raw
             variant="secondary"
             onPress={() => setLanguageOpen((open) => !open)}
+            style={styles.rowButton}
           />
         </SettingRow>
         {languageOpen ? (
@@ -131,6 +137,7 @@ export default function SettingsScreen() {
             label={settings.offline ? 'Przejdź online' : 'Przejdź offline'}
             variant="secondary"
             onPress={() => update({ offline: !settings.offline })}
+            style={styles.rowButton}
           />
         </SettingRow>
         <AppText variant="meta" raw>
@@ -150,9 +157,10 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 13 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
   rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   rowText: { fontSize: 11 },
+  rowButton: { minHeight: 36, paddingVertical: 7, paddingHorizontal: 10 },
   palettes: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 12 },
   palette: { width: '31%', flexGrow: 1, minHeight: 82, padding: 8, paddingHorizontal: 4 },
   swatches: { flexDirection: 'row', height: 22, marginBottom: 7 },

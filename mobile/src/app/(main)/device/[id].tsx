@@ -1,10 +1,10 @@
 /**
  * Szczegóły urządzenia z projektu (`detail()`, GUI.md ekran 5): zdjęcie z podpisem, dane, nazwy handlowe,
- * EAN, dokumentacja, „Co jest w środku”, „Kto ma”, wycena oraz „Potwierdzam” i „Edytuj”.
+ * EAN, dokumentacja, „Co jest w środku”, „Kto ma”, wycena, „Like”/„Dislike”, „Dodaj do zapasu”, „Zaproponuj zmianę” i AI Kaczka.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Megaphone, MessageCircle, PackagePlus, Pencil, ThumbsUp } from 'lucide-react-native';
+import { MessageCircle, PackagePlus, Pencil } from 'lucide-react-native';
 import { StyleSheet } from 'react-native';
 
 import { describeError } from '@/api/client';
@@ -18,14 +18,11 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
-import { TrustBadge } from '@/ui/TrustBadge';
-import { TRUST_RANK_LABELS } from '@/ui/trust';
 
-import { useDevice, useVote } from '@/features/catalog/api';
+import { useDevice } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
 import {
-  Actions,
-  DetailActionsGrid,
+  CatalogActions,
   DetailLine,
   DocsCard,
   PricesCard,
@@ -33,6 +30,7 @@ import {
   WhoHas,
 } from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
+import { ItemVotes } from '@/features/catalog/components/ItemVotes';
 import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
 import { useLocalImages, usePackageReady } from '@/features/offline/api';
@@ -53,7 +51,6 @@ export default function DeviceScreen() {
   const images = useItemImages('device', id);
   const localImages = useLocalImages('device', id);
   const ready = usePackageReady('catalog');
-  const vote = useVote();
   const addStock = useMutation({
     mutationFn: (deviceId: number) =>
       api<InventoryItem>('/api/inventory', {
@@ -80,18 +77,6 @@ export default function DeviceScreen() {
 
   const d = device.data;
 
-  function confirm() {
-    if (id === null) return;
-    vote.mutate(
-      { item_type: 'device', item_id: id },
-      {
-        onSuccess: (result) =>
-          toast.show(`${t('Dziękujemy za potwierdzenie. Ranga')}: ${t(TRUST_RANK_LABELS[result.trust_rank])}`),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
   return (
     <Screen refreshing={device.isRefetching} onRefresh={() => device.refetch()}>
       {device.isPending ? <Loading /> : null}
@@ -107,7 +92,7 @@ export default function DeviceScreen() {
                 : (images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))
             }
           />
-          <TrustBadge rank={d.trust_rank} points={d.trust_points} />
+          <ItemVotes type="device" id={d.id} rank={d.trust_rank} points={d.trust_points} disabled={settings.offline} />
           <Card>
             <DetailLine label="Producent" value={d.manufacturer} />
             <DetailLine label="Model" value={d.model} />
@@ -146,7 +131,7 @@ export default function DeviceScreen() {
             {settings.offline ? <ServerOnlyNote /> : <PricesCard type="device" id={d.id} name={deviceTitle(d)} />}
           </Section>
 
-          <DetailActionsGrid>
+          <CatalogActions>
             <Button
               label="Dodaj do zapasu"
               icon={PackagePlus}
@@ -154,41 +139,19 @@ export default function DeviceScreen() {
               onPress={() => addStock.mutate(d.id)}
               loading={addStock.isPending}
               disabled={settings.offline}
+              small
               style={styles.action}
             />
             <Button
-              label="Wystaw ogłoszenie"
-              icon={Megaphone}
-              variant="secondary"
-              onPress={() =>
-                router.push({
-                  pathname: '/listing/edit',
-                  params: { type: 'sell', device_id: String(d.id), title: deviceTitle(d) },
-                })
-              }
-              disabled={settings.offline}
-              style={styles.action}
-            />
-          </DetailActionsGrid>
-          <Actions>
-            <Button
-              label="Potwierdzam"
-              icon={ThumbsUp}
-              variant="secondary"
-              onPress={confirm}
-              disabled={settings.offline}
-              loading={vote.isPending}
-              style={styles.action}
-            />
-            <Button
-              label="Edytuj"
+              label="Zaproponuj zmianę"
               icon={Pencil}
               variant="secondary"
               onPress={() => router.push({ pathname: '/device/edit', params: { id: String(d.id) } })}
               disabled={settings.offline}
+              small
               style={styles.action}
             />
-          </Actions>
+          </CatalogActions>
           <Button
             label="Zapytaj AI Kaczkę"
             icon={MessageCircle}
@@ -205,6 +168,6 @@ export default function DeviceScreen() {
 }
 
 const styles = StyleSheet.create({
-  action: { flex: 1, minWidth: 125 },
-  askDuck: { marginBottom: 8 },
+  action: { flex: 1, minWidth: 0, minHeight: 48, padding: 8, paddingVertical: 8, paddingHorizontal: 8 },
+  askDuck: { minHeight: 48, marginBottom: 13 },
 });
