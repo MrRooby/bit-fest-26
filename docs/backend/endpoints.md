@@ -90,6 +90,7 @@ InventoryItemOut: `{id, component{id, part_number, name}|null, device{id, manufa
 |---|---|---|---|---|---|
 | GET | `/api/listings` | — | Page, `type`, `component_id`, `device_id`, `active` (bez = wszystkie), `trust_rank` (minimalna) | Page[ListingOut], najnowsze pierwsze | |
 | GET | `/api/listings/map` | — | Page, `min_lat`, `max_lat`, `min_lng`, `max_lng` (wymagane) | Page[ListingOut], tylko aktywne z lokalizacją | 422 min > max |
+| GET | `/api/listings/nearby` | — | `lat`, `lng` (wymagane), `radius_km` (0–1000, domyślnie 50), `component_id`, `device_id`, `limit` (0–50, domyślnie 5) | `{radius_km, total, counts{give, sell, trade, seek}, nearest[ListingOut + distance_km]}`, tylko aktywne, od najbliższych | 422 |
 | GET | `/api/listings/{id}` | — | | ListingDetail | 404 |
 | POST | `/api/listings` | wymagany | `{type, title, description?, component_id?, device_id?, price?, latitude?, longitude?}` | 201, ListingDetail | 404 brak przedmiotu, 422 reguły |
 | PATCH | `/api/listings/{id}` | wymagany | te same pola opcjonalne; reguły sprawdzane na stanie po zmianie | ListingDetail | 403, 404, 409 sprzedane, 422 |

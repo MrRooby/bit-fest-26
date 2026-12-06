@@ -127,6 +127,7 @@ Konto `system` (autor danych startowych) jest ukryte: nie ma go w `/users`, w ra
 |---|---|---|
 | GET | `/listings` | lista z filtrami: `type`, `component_id`, `device_id`, `active`, `trust_rank` |
 | GET | `/listings/map` | ogłoszenia z lokalizacją w obszarze mapy (`min_lat`, `max_lat`, `min_lng`, `max_lng`) |
+| GET | `/listings/nearby` | aktywne ogłoszenia w promieniu od punktu (`lat`, `lng`, `radius_km`, opcjonalnie `component_id` / `device_id`): liczby według typu i najbliższe z odległością |
 | GET | `/listings/{id}` | szczegóły + usterki + zdjęcia + mediana cen przedmiotu |
 | POST | `/listings` | dodanie (punkty `listing_added`) |
 | PATCH / DELETE | `/listings/{id}` | edycja / zamknięcie przez autora |

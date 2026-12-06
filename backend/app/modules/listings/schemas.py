@@ -122,6 +122,28 @@ class ImageRef(BaseModel):
     license: str | None
 
 
+class NearbyListing(ListingOut):
+    """Ogłoszenie z odległością od punktu wyszukiwania."""
+
+    distance_km: float
+
+
+class NearbyCounts(BaseModel):
+    give: int = 0
+    sell: int = 0
+    trade: int = 0
+    seek: int = 0
+
+
+class NearbyListings(BaseModel):
+    """Aktywne ogłoszenia w promieniu od punktu: liczby według typu i najbliższe."""
+
+    radius_km: float
+    total: int
+    counts: NearbyCounts
+    nearest: list[NearbyListing]
+
+
 class ListingDetail(ListingOut):
     """Szczegóły: usterki, zdjęcia, przedmiot i mediany jego cen z `price_stats`."""
 
