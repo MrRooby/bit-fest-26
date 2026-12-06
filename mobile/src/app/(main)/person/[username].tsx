@@ -17,8 +17,10 @@ import { deviceTitle, sameUser } from '@/features/catalog/logic';
 import { usePublicInventory, usePublicProfile } from '@/features/profile/api';
 import { formatDay } from '@/features/profile/logic';
 import { ListingButton, ProfileCard } from '@/features/profile/ProfileParts';
+import { DeskProfile } from '@/desk/screens/Profile';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function PersonScreen() {
+function PhonePersonScreen() {
   const params = useLocalSearchParams<{ username: string }>();
   const username = typeof params.username === 'string' && params.username.trim() ? params.username.trim() : null;
   const router = useRouter();
@@ -101,4 +103,10 @@ export default function PersonScreen() {
       ) : null}
     </Screen>
   );
+}
+
+export default function PersonScreen() {
+  const params = useLocalSearchParams<{ username: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskProfile username={params.username ?? null} /> : <PhonePersonScreen />;
 }

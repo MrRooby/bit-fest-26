@@ -40,8 +40,10 @@ import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDat
 import { useInventory } from '@/features/stock/api';
 import { stockKeys } from '@/features/stock/logic';
 import type { InventoryItem } from '@/features/stock/types';
+import { DeskComponent } from '@/desk/screens/Component';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function ComponentScreen() {
+function PhoneComponentScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = routeId(params.id);
   const router = useRouter();
@@ -212,3 +214,9 @@ const styles = StyleSheet.create({
   action: { flex: 1, minWidth: 0, minHeight: 48, padding: 8, paddingVertical: 8, paddingHorizontal: 8 },
   askDuck: { minHeight: 48, marginBottom: 13 },
 });
+
+export default function ComponentScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskComponent id={Number(params.id)} /> : <PhoneComponentScreen />;
+}

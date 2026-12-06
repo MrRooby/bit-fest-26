@@ -12,8 +12,10 @@ import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Heading } from '@/ui/Heading';
 import { Screen } from '@/ui/Screen';
+import { DeskHome } from '@/desk/screens/Home';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function HomeScreen() {
+function PhoneHomeScreen() {
   const { colors } = useAppTheme();
   const t = useT();
   const router = useRouter();
@@ -74,3 +76,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, minWidth: 0, height: 48, fontSize: 12, padding: 0 },
   searchButton: { fontSize: 11, paddingVertical: 12 },
 });
+
+export default function HomeScreen() {
+  return useWideLayout() ? <DeskHome /> : <PhoneHomeScreen />;
+}

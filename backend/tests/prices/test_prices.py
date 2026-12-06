@@ -189,3 +189,32 @@ async def test_job_run_once_on_real_db(configured_db: str, db_session: AsyncSess
     await db_session.rollback()
     oldest = await db_session.scalar(select(func.min(PriceStat.computed_at)))
     assert oldest >= before - timedelta(seconds=1)
+
+
+async def test_price_history_lists_sales_oldest_first(
+    api_client: httpx.AsyncClient, db_session: AsyncSession
+) -> None:
+    users = await _user_ids(db_session)
+    comp_id = await _new_component(db_session, "TEST-HISTORY", users["mrrooby"])
+    now = await db_session.scalar(select(func.now()))
+    db_session.add_all([
+        Listing(user_id=users["harry"], type="sell", title="stara", component_id=comp_id, is_active=False,
+                price=Decimal("30"), sold_price=Decimal("25"), sold_at=now - timedelta(days=40)),
+        Listing(user_id=users["harry"], type="give", title="za darmo", component_id=comp_id, is_active=False,
+                sold_price=Decimal("0"), sold_at=now - timedelta(days=2)),
+        # Niesprzedane i aktywne się nie liczą.
+        Listing(user_id=users["harry"], type="sell", title="aktywna", component_id=comp_id, price=Decimal("50")),
+    ])
+    await db_session.commit()
+
+    body = (await api_client.get(f"/api/prices/component/{comp_id}/history")).json()
+    assert [(s["price"], s["listing_type"]) for s in body["sales"]] == [(25.0, "sell"), (0.0, "give")]
+    assert body["item_type"] == "component" and body["item_id"] == comp_id
+
+    recent = (await api_client.get(f"/api/prices/component/{comp_id}/history", params={"days": 30})).json()
+    assert [s["price"] for s in recent["sales"]] == [0.0]
+
+
+async def test_price_history_unknown_item_is_404(api_client: httpx.AsyncClient) -> None:
+    response = await api_client.get("/api/prices/device/999999/history")
+    assert response.status_code == 404

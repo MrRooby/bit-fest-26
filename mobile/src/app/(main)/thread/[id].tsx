@@ -16,8 +16,10 @@ import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { DeskThread } from '@/desk/screens/Thread';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function ThreadScreen() {
+function PhoneThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const threadId = Number(Array.isArray(id) ? id[0] : id);
   const router = useRouter();
@@ -102,4 +104,10 @@ export default function ThreadScreen() {
       />
     </Screen>
   );
+}
+
+export default function ThreadScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskThread id={Number(params.id)} /> : <PhoneThreadScreen />;
 }

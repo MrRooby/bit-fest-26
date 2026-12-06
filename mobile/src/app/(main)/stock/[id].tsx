@@ -25,6 +25,8 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
+import { DeskInventoryItem } from '@/desk/screens/InventoryItem';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 /** Karta „Ilość: N · Widoczność: …” z projektu. */
 function InfoCard({ item }: { item: InventoryItem }) {
@@ -160,7 +162,7 @@ function FaultsSection({ item }: { item: InventoryItem }) {
   );
 }
 
-export default function StockItemScreen() {
+function PhoneStockItemScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ id: string }>();
@@ -235,3 +237,9 @@ const styles = StyleSheet.create({
   lineText: { fontSize: 11 },
   dim: { opacity: 0.55 },
 });
+
+export default function StockItemScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskInventoryItem id={Number(params.id)} /> : <PhoneStockItemScreen />;
+}

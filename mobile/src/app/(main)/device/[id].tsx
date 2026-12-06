@@ -37,8 +37,10 @@ import { useLocalImages, usePackageReady } from '@/features/offline/api';
 import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
 import { stockKeys } from '@/features/stock/logic';
 import type { InventoryItem } from '@/features/stock/types';
+import { DeskDevice } from '@/desk/screens/Device';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function DeviceScreen() {
+function PhoneDeviceScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = routeId(params.id);
   const router = useRouter();
@@ -171,3 +173,9 @@ const styles = StyleSheet.create({
   action: { flex: 1, minWidth: 0, minHeight: 48, padding: 8, paddingVertical: 8, paddingHorizontal: 8 },
   askDuck: { minHeight: 48, marginBottom: 13 },
 });
+
+export default function DeviceScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskDevice id={Number(params.id)} /> : <PhoneDeviceScreen />;
+}

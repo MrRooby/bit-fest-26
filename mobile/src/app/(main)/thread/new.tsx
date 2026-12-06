@@ -13,8 +13,10 @@ import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { DeskNewThread } from '@/desk/screens/NewThread';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function NewThreadScreen() {
+function PhoneNewThreadScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
@@ -61,4 +63,8 @@ export default function NewThreadScreen() {
       )}
     </Screen>
   );
+}
+
+export default function NewThreadScreen() {
+  return useWideLayout() ? <DeskNewThread /> : <PhoneNewThreadScreen />;
 }

@@ -47,6 +47,8 @@ import {
 import type { ListingDetail } from '@/features/market/types';
 import { ListingMap } from '@/features/market/map/ListingMap';
 import { useListingUploads } from '@/features/market/useListingUploads';
+import { DeskListing } from '@/desk/screens/Listing';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   const { colors } = useAppTheme();
@@ -383,7 +385,7 @@ function ListingView({ listing }: { listing: ListingDetail }) {
   );
 }
 
-export default function ListingScreen() {
+function PhoneListingScreen() {
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ id: string }>();
   const id = idParam(params.id);
@@ -436,3 +438,9 @@ const styles = StyleSheet.create({
   deleteButton: { marginBottom: 13 },
   miniMap: { height: 170, marginVertical: 10, overflow: 'hidden' },
 });
+
+export default function ListingScreen() {
+  const params = useLocalSearchParams<{ id: string; with?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskListing id={Number(params.id)} withUser={params.with} /> : <PhoneListingScreen />;
+}

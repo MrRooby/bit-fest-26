@@ -8,10 +8,12 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { defaultDeskServer } from '@/desk/shell/defaultServer';
 import { LoadingDuck } from '@/duck/LoadingDuck';
+import { isWideLayout } from '@/features/desk/logic';
 import { configureCamera, startUploadQueue } from '@/modules/camera';
 import { SettingsProvider, useSettings } from '@/settings/SettingsProvider';
 import { FONT_ASSETS } from '@/theme/typography';
@@ -55,15 +57,26 @@ function CameraBridge() {
 }
 
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
-  const { settings, loaded } = useSettings();
+  const { settings, loaded, update } = useSettings();
   const theme = useAppTheme();
-  const ready = loaded && fontsReady;
+  const { width } = useWindowDimensions();
+  const wide = isWideLayout(width);
+  const ready = loaded && fontsReady && (!wide || !!settings.serverUrl);
+
+  // PC: aplikacja nie zaczyna od wyboru serwera — bez zapisanego adresu bierze domyślny.
+  useEffect(() => {
+    if (wide && loaded && !settings.serverUrl) {
+      const url = defaultDeskServer();
+      if (url) update({ serverUrl: url });
+    }
+  }, [wide, loaded, settings.serverUrl, update]);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  const configured = !!settings.serverUrl && !!settings.username;
+  // PC: przeglądanie bez wybranego użytkownika (wybór w panelu „Kto pracuje?”). Telefon bez zmian.
+  const configured = wide ? !!settings.serverUrl : !!settings.serverUrl && !!settings.username;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       {ready ? (
@@ -85,7 +98,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
+  const [fontsLoaded, fontError] = useFonts(
+    // Ikony Nerd Fonts tylko dla widoku PC (www); telefon ich nie ładuje.
+    Platform.OS === 'web' ? { ...FONT_ASSETS, NerdSymbols: require('../../assets/fonts/SymbolsNerdFont-Regular.ttf') } : FONT_ASSETS,
+  );
   const [queryClient] = useState(
     () =>
       new QueryClient({

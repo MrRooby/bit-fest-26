@@ -20,8 +20,10 @@ import { ErrorCard, Loading, LoadMore } from '@/features/catalog/components/Stat
 import { useMe, usePointHistory, usePublicProfile } from '@/features/profile/api';
 import { formatDay, pointEventLine } from '@/features/profile/logic';
 import { ListingButton, ListLine, ProfileCard } from '@/features/profile/ProfileParts';
+import { DeskProfile } from '@/desk/screens/Profile';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function ProfileScreen() {
+function PhoneProfileScreen() {
   const router = useRouter();
   const t = useT();
   const { settings } = useSettings();
@@ -105,3 +107,9 @@ const styles = StyleSheet.create({
   flat: { marginVertical: 0 },
   top: { marginTop: 12 },
 });
+
+export default function ProfileScreen() {
+  const { settings } = useSettings();
+  const wide = useWideLayout();
+  return wide ? <DeskProfile username={settings.username} /> : <PhoneProfileScreen />;
+}

@@ -30,13 +30,15 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { DeskConversations } from '@/desk/screens/Conversations';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function firstParam(value: string | string[] | undefined): string | null {
   const v = Array.isArray(value) ? value[0] : value;
   return v && v.trim() ? v : null;
 }
 
-export default function ChatScreen() {
+function PhoneChatScreen() {
   const params = useLocalSearchParams<{ listingId: string; with?: string }>();
   const listingId = Number(firstParam(params.listingId));
   const withParam = firstParam(params.with);
@@ -220,3 +222,9 @@ const styles = StyleSheet.create({
   list: { paddingVertical: 8 },
   note: { marginBottom: 6 },
 });
+
+export default function ChatScreen() {
+  const params = useLocalSearchParams<{ listingId: string; with?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskConversations listingId={Number(params.listingId)} withUser={params.with} /> : <PhoneChatScreen />;
+}

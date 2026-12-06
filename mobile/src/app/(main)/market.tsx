@@ -39,6 +39,8 @@ import {
 } from '@/features/market/logic';
 import { ListingMap } from '@/features/market/map/ListingMap';
 import type { MapPoint } from '@/features/market/map/mapHtml';
+import { DeskMarket } from '@/desk/screens/Market';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function listingsCountWord(count: number): string {
   const n = Math.abs(Math.trunc(count));
@@ -49,7 +51,7 @@ function listingsCountWord(count: number): string {
   return 'ogłoszeń';
 }
 
-export default function MarketScreen() {
+function PhoneMarketScreen() {
   const router = useRouter();
   const t = useT();
   const { colors } = useAppTheme();
@@ -236,3 +238,7 @@ const styles = StyleSheet.create({
   more: { marginTop: 6 },
   listContent: { paddingBottom: SPACE.screenBottom - 12 },
 });
+
+export default function MarketScreen() {
+  return useWideLayout() ? <DeskMarket /> : <PhoneMarketScreen />;
+}

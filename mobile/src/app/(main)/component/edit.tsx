@@ -31,6 +31,8 @@ import {
   type FieldErrors,
 } from '@/features/catalog/logic';
 import type { ComponentDetail } from '@/features/catalog/types';
+import { DeskComponentForm } from '@/desk/screens/CatalogForm';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const FIELDS: readonly { key: keyof ComponentForm; label: string; multiline?: boolean; url?: boolean }[] = [
   { key: 'name', label: 'Nazwa' },
@@ -113,7 +115,7 @@ function ComponentFormBody({ id, initial }: { id: number | null; initial: Compon
   );
 }
 
-export default function ComponentEditScreen() {
+function PhoneComponentEditScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = routeId(params.id);
   const { settings } = useSettings();
@@ -134,4 +136,10 @@ export default function ComponentEditScreen() {
       ) : null}
     </Screen>
   );
+}
+
+export default function ComponentEditScreen() {
+  const params = useLocalSearchParams<{ id?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskComponentForm id={params.id ? Number(params.id) : undefined} /> : <PhoneComponentEditScreen />;
 }

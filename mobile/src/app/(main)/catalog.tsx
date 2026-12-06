@@ -40,6 +40,8 @@ import type { CatalogType, ComponentOut, DeviceOut, InstructionSummary } from '@
 import { useDebounced } from '@/features/catalog/useDebounced';
 import { usePackageReady } from '@/features/offline/api';
 import { OfflineDataNotice, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
+import { DeskCatalog } from '@/desk/screens/Catalog';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const TYPE_OPTIONS: readonly { value: CatalogType; label: string }[] = [
   { value: 'component', label: 'Komponenty' },
@@ -64,7 +66,7 @@ function isCatalogType(value: unknown): value is CatalogType {
   return value === 'component' || value === 'device' || value === 'instruction';
 }
 
-export default function CatalogScreen() {
+function PhoneCatalogScreen() {
   const router = useRouter();
   const t = useT();
   const { colors } = useAppTheme();
@@ -257,3 +259,9 @@ const styles = StyleSheet.create({
   count: { marginTop: 8 },
   listContent: { paddingBottom: SPACE.screenBottom - 12 },
 });
+
+export default function CatalogScreen() {
+  const params = useLocalSearchParams<{ typ?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskCatalog key={params.typ ?? 'u'} initialKind={params.typ === 'komponenty' ? 'components' : 'devices'} /> : <PhoneCatalogScreen />;
+}

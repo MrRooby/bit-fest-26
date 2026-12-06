@@ -44,3 +44,19 @@ class PriceInfo(BaseModel):
     medians: Medians
     supply: Supply
     demand: Demand
+
+
+class Sale(BaseModel):
+    """Jedna sprzedaż: data zamknięcia ogłoszenia i faktyczna cena (oddane za darmo mają 0)."""
+
+    sold_at: datetime
+    price: float
+    listing_type: Literal["give", "sell", "trade", "seek"]
+
+
+class PriceHistory(BaseModel):
+    """Historia sprzedaży przedmiotu od najstarszej, do wykresu cen w czasie."""
+
+    item_type: PriceItemType
+    item_id: int
+    sales: list[Sale]

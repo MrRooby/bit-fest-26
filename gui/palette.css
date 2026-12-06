@@ -1,0 +1,34 @@
+/* Palety: osiem miejsc, z których style.css liczy wszystkie kolory.
+   Domyślna jest Nostromo; inne włącza atrybut data-palette na <html> (Ustawienia > Paleta). */
+:root {
+  --c-bg: #13151C;       /* tło */
+  --c-panel: #20232E;    /* karty */
+  --c-deep: #292D3B;     /* linie, wypełnienia */
+  --c-primary: #FF963F;  /* akcje, menu */
+  --c-text: #E2D2B9;     /* tekst */
+  --c-good: #9DC875;     /* mam, dostępne, online */
+  --c-alert: #F18373;    /* braki, usterki, błędy */
+  --c-info: #4B8AAA;     /* treść: nagłówki, linki, wykresy */
+
+  --t-sell: var(--c-primary);
+  --t-give: var(--c-good);
+  --t-seek: var(--c-info);
+  --t-trade: var(--c-alert);
+  --t-seek-ink: var(--c-bg);
+  --map-tint: var(--c-info);
+}
+
+:root[data-palette="halloween"] {
+  --c-bg: #0A0A0A;
+  --c-panel: #0A0A0A;
+  --c-deep: #3D1A3D;
+  --c-primary: #FF6700;
+  --c-text: #FFB627;
+  --c-good: #FFB627;
+  --c-alert: #9B1D20;
+  --c-info: #FFB627;
+
+  --t-seek: #3D1A3D;
+  --t-seek-ink: #FFB627;
+  --map-tint: #FFB627;
+}

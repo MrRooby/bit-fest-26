@@ -33,6 +33,8 @@ import { formatPrice, LISTING_TYPE_LABELS, routeId, sameUser } from '@/features/
 import type { MissingComponent } from '@/features/catalog/types';
 import { usePackageReady } from '@/features/offline/api';
 import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
+import { DeskInstruction } from '@/desk/screens/Instruction';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function MissingDetails({ item }: { item: MissingComponent }) {
   const router = useRouter();
@@ -63,7 +65,7 @@ function MissingDetails({ item }: { item: MissingComponent }) {
   );
 }
 
-export default function InstructionScreen() {
+function PhoneInstructionScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = routeId(params.id);
   const router = useRouter();
@@ -203,3 +205,9 @@ const styles = StyleSheet.create({
   missingLine: { marginVertical: 2 },
   action: { flex: 1, minWidth: 125 },
 });
+
+export default function InstructionScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskInstruction id={Number(params.id)} /> : <PhoneInstructionScreen />;
+}

@@ -1,9 +1,10 @@
 /** Czat z AI Kaczką (z kafelka na Home lub z kontekstem komponentu / urządzenia / skanu). */
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
 
 import { DuckChatView, type DuckChatContext } from '@/features/assistant/DuckChatView';
 import type { ScanContext } from '@/features/assistant/types';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function parsePositiveInt(raw: string | undefined): number | null {
   if (!raw) return null;
@@ -31,7 +32,7 @@ function parseScanContext(raw: string | undefined): ScanContext | null {
   }
 }
 
-export default function DuckChatScreen() {
+function PhoneDuckChatScreen() {
   const params = useLocalSearchParams<{
     component_id?: string;
     device_id?: string;
@@ -49,4 +50,8 @@ export default function DuckChatScreen() {
   }, [params.component_id, params.device_id, params.label, params.scan_context]);
 
   return <DuckChatView initialContext={initialContext} />;
+}
+
+export default function DuckChatScreen() {
+  return useWideLayout() ? <Redirect href="/" /> : <PhoneDuckChatScreen />;
 }

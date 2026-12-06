@@ -3,6 +3,7 @@
  * i paczka instrukcji w lokalnym SQLite. Stan: ostatnia aktualizacja, rozmiar, liczby rekordów;
  * „Aktualizuj” pobiera tylko zmiany od zapisanego znacznika. Na www pobieranie jest niedostępne.
  */
+import { Redirect } from 'expo-router';
 import { Check, Download, RefreshCw, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -22,6 +23,7 @@ import { ErrorCard, Loading } from '@/features/catalog/components/StateViews';
 import { OFFLINE_SUPPORTED, useOfflineStatus, useRemovePackage, useSyncPackage } from '@/features/offline/api';
 import { countsLabel, formatBytes, formatSyncDate } from '@/features/offline/logic';
 import type { PackageName, PackageState } from '@/features/offline/types';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function ImagesToggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const { colors, isLight } = useAppTheme();
@@ -88,7 +90,7 @@ function PackageCard({ title, empty, state, children }: PackageCardProps) {
   );
 }
 
-export default function DownloadsScreen() {
+function PhoneDownloadsScreen() {
   const { settings } = useSettings();
   const toast = useToast();
   const status = useOfflineStatus();
@@ -205,3 +207,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 13 },
   action: { flex: 1, minWidth: 125 },
 });
+
+export default function DownloadsScreen() {
+  return useWideLayout() ? <Redirect href="/settings" /> : <PhoneDownloadsScreen />;
+}

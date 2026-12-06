@@ -16,6 +16,7 @@ from app.modules.listings.schemas import (
     ListingOut,
     ListingType,
     ListingUpdate,
+    NearbyListings,
     SoldIn,
 )
 
@@ -58,6 +59,22 @@ async def map_listings(
     """Aktywne ogłoszenia z lokalizacją w podanym obszarze mapy."""
     return await service.map_listings(
         db, paging, min_lat=min_lat, max_lat=max_lat, min_lng=min_lng, max_lng=max_lng
+    )
+
+
+@router.get("/listings/nearby", response_model=NearbyListings)
+async def nearby_listings(
+    db: DbSession,
+    lat: Annotated[float, Query(ge=-90, le=90)],
+    lng: Annotated[float, Query(ge=-180, le=180)],
+    radius_km: Annotated[float, Query(gt=0, le=1000)] = 50,
+    component_id: int | None = None,
+    device_id: int | None = None,
+    limit: Annotated[int, Query(ge=0, le=50)] = 5,
+) -> NearbyListings:
+    """Aktywne ogłoszenia w promieniu od punktu: liczby według typu i najbliższe (z odległością)."""
+    return await service.nearby_listings(
+        db, lat=lat, lng=lng, radius_km=radius_km, component_id=component_id, device_id=device_id, limit=limit
     )
 
 

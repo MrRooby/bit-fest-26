@@ -1,5 +1,6 @@
 """Logika modułu `listings`: lista, mapa, szczegóły, zapis, sprzedaż i usterki ogłoszeń."""
 
+import math
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -21,6 +22,9 @@ from app.modules.listings.schemas import (
     ListingDetail,
     ListingOut,
     ListingUpdate,
+    NearbyCounts,
+    NearbyListing,
+    NearbyListings,
     SellerOut,
     SoldIn,
     check_listing_fields,
@@ -138,6 +142,52 @@ async def map_listings(
         Listing.longitude.between(min_lng, max_lng),
     )
     return await _page(db, stmt, paging)
+
+
+EARTH_RADIUS_KM = 6371.0
+
+
+def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Odległość po powierzchni Ziemi (wzór haversine)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
+
+
+async def nearby_listings(
+    db: AsyncSession,
+    *,
+    lat: float,
+    lng: float,
+    radius_km: float,
+    component_id: int | None = None,
+    device_id: int | None = None,
+    limit: int = 5,
+) -> NearbyListings:
+    """Aktywne ogłoszenia w promieniu: najpierw prostokąt w SQL, potem dokładna odległość."""
+    dlat = radius_km / 111.0
+    dlng = radius_km / (111.0 * max(math.cos(math.radians(lat)), 0.01))
+    stmt = _base_query().where(
+        Listing.is_active.is_(True),
+        Listing.latitude.between(lat - dlat, lat + dlat),
+        Listing.longitude.between(lng - dlng, lng + dlng),
+    )
+    if component_id is not None:
+        stmt = stmt.where(Listing.component_id == component_id)
+    if device_id is not None:
+        stmt = stmt.where(Listing.device_id == device_id)
+    found: list[NearbyListing] = []
+    for row in await db.execute(stmt):
+        out = _to_out(*row)
+        d = distance_km(lat, lng, out["latitude"], out["longitude"])
+        if d <= radius_km:
+            found.append(NearbyListing(**out, distance_km=round(d, 2)))
+    found.sort(key=lambda x: (x.distance_km, x.id))
+    counts = NearbyCounts()
+    for item in found:
+        setattr(counts, item.type, getattr(counts, item.type) + 1)
+    return NearbyListings(radius_km=radius_km, total=len(found), counts=counts, nearest=found[:limit])
 
 
 async def _get_listing(db: AsyncSession, listing_id: int, *, for_update: bool = False) -> Listing:

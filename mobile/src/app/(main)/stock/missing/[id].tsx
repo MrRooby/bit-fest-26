@@ -2,7 +2,7 @@
  * Braki instrukcji (`GET /api/instructions/{id}/missing`): czego brakuje w zapasie
  * i kto może to mieć (publiczny zapas innych osób, ogłoszenia oddam / sprzedam / wymienię).
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useMissing } from '@/features/stock/api';
@@ -18,6 +18,7 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { Tag } from '@/ui/Tag';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function MissingCard({ part }: { part: MissingComponent }) {
   const { colors } = useAppTheme();
@@ -86,7 +87,7 @@ function MissingCard({ part }: { part: MissingComponent }) {
   );
 }
 
-export default function StockMissingScreen() {
+function PhoneStockMissingScreen() {
   const router = useRouter();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ id: string }>();
@@ -149,3 +150,9 @@ const styles = StyleSheet.create({
   },
   lineText: { fontSize: 11 },
 });
+
+export default function StockMissingScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <Redirect href={`/instruction/${params.id}`} /> : <PhoneStockMissingScreen />;
+}

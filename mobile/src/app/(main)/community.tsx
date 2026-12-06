@@ -1,5 +1,5 @@
 /** Społeczność z projektu: Czat (rozmowy przy ogłoszeniach z backendu) i Forum. */
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { ChevronRight, MessageSquarePlus } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -24,10 +24,11 @@ import { Chips } from '@/ui/Chip';
 import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'chat' | 'forum';
 
-export default function CommunityScreen() {
+function PhoneCommunityScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
@@ -147,3 +148,7 @@ const styles = StyleSheet.create({
   duckAvatar: { width: 46, height: 46, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   duckText: { flex: 1, minWidth: 0 },
 });
+
+export default function CommunityScreen() {
+  return useWideLayout() ? <Redirect href="/forum" /> : <PhoneCommunityScreen />;
+}

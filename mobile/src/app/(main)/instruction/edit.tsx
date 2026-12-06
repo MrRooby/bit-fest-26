@@ -36,6 +36,8 @@ import {
   type PickedComponent,
 } from '@/features/catalog/logic';
 import type { InstructionInput, InstructionOut } from '@/features/catalog/types';
+import { DeskInstructionForm } from '@/desk/screens/InstructionForm';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Initial = { form: InstructionForm; components: PickedComponent[] };
 
@@ -148,7 +150,7 @@ function InstructionFormBody({ id, initial }: { id: number | null; initial: Init
   );
 }
 
-export default function InstructionEditScreen() {
+function PhoneInstructionEditScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const id = routeId(params.id);
   const { settings } = useSettings();
@@ -180,3 +182,9 @@ export default function InstructionEditScreen() {
 const styles = StyleSheet.create({
   content: { minHeight: 180 },
 });
+
+export default function InstructionEditScreen() {
+  const params = useLocalSearchParams<{ id?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskInstructionForm id={routeId(params.id)} /> : <PhoneInstructionEditScreen />;
+}

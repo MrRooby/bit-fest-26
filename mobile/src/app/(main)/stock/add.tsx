@@ -19,13 +19,15 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
+import { DeskInventoryAdd } from '@/desk/screens/InventoryAdd';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const KINDS = [
   { value: 'component', label: 'Komponent' },
   { value: 'device', label: 'Urządzenie' },
 ] as const;
 
-export default function StockAddScreen() {
+function PhoneStockAddScreen() {
   const router = useRouter();
   const toast = useToast();
   const { settings } = useSettings();
@@ -107,3 +109,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   toggle: { marginTop: 12 },
 });
+
+export default function StockAddScreen() {
+  return useWideLayout() ? <DeskInventoryAdd /> : <PhoneStockAddScreen />;
+}

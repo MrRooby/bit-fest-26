@@ -20,6 +20,8 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
+import { DeskInventory } from '@/desk/screens/Inventory';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'items' | 'make';
 
@@ -41,7 +43,7 @@ function countWord(count: number, one: string, few: string, many: string): strin
   return many;
 }
 
-export default function StockScreen() {
+function PhoneStockScreen() {
   const router = useRouter();
   const t = useT();
   const toast = useToast();
@@ -196,3 +198,7 @@ const styles = StyleSheet.create({
   count: { marginTop: 8 },
   listContent: { paddingBottom: SPACE.screenBottom - 12 },
 });
+
+export default function StockScreen() {
+  return useWideLayout() ? <DeskInventory /> : <PhoneStockScreen />;
+}

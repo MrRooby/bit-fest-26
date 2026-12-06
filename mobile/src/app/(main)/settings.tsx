@@ -13,6 +13,8 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { Screen } from '@/ui/Screen';
+import { DeskSettings } from '@/desk/screens/Settings';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type IconType = ComponentType<{ size?: number; color?: string }>;
 
@@ -48,7 +50,7 @@ function ListButton({ label, onPress, last, raw }: { label: string; onPress: () 
   );
 }
 
-export default function SettingsScreen() {
+function PhoneSettingsScreen() {
   const { colors } = useAppTheme();
   const router = useRouter();
   const { settings, update } = useSettings();
@@ -170,3 +172,7 @@ const styles = StyleSheet.create({
   listButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
   listText: { fontSize: 11 },
 });
+
+export default function SettingsScreen() {
+  return useWideLayout() ? <DeskSettings /> : <PhoneSettingsScreen />;
+}

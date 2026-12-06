@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { normalizeServerUrl } from '@/api/client';
+import { DEFAULT_DESK_PALETTE, parseDeskPalette, type DeskPaletteSetting } from '@/desk/theme/palette';
 import { DEFAULT_LANGUAGE, isLanguage, type Language } from '@/i18n/translate';
 import { DEFAULT_THEME, isThemeId, type ThemeId } from '@/theme/themes';
 
@@ -23,6 +24,8 @@ export type Settings = {
   language: Language;
   /** Ręcznie włączony tryb offline: ekrany wymagające serwera pokazują komunikat. */
   offline: boolean;
+  /** Paleta widoku na PC (gotowy zestaw i własne poprawki kolorów). */
+  deskPalette: DeskPaletteSetting;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: DEFAULT_THEME,
   language: DEFAULT_LANGUAGE,
   offline: false,
+  deskPalette: DEFAULT_DESK_PALETTE,
 };
 
 function optionalString(value: unknown): string | null {
@@ -54,6 +58,7 @@ export function parseSettings(raw: string | null): Settings {
     theme: isThemeId(d.theme) ? d.theme : DEFAULT_THEME,
     language: isLanguage(d.language) ? d.language : DEFAULT_LANGUAGE,
     offline: d.offline === true,
+    deskPalette: parseDeskPalette(d.deskPalette),
   };
 }
 
