@@ -648,36 +648,38 @@
           reset() { t = 0; },
           step(dt) {
             t += dt; if (t >= TOTAL) return { done: true, say: '' };
-            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', lensX = duckX + 66, lensY = 176, sparkle = 0, bubble = '', say = 'Obejrzyjmy luty pod lupą...';
+            const lensR = 23, RIGID_REACH = 52;
+            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', handleAng = 0.25, sparkle = 0, bubble = '', say = 'Obejrzyjmy luty pod lupą...';
             if (t < 2.0) {
-              const p = easeOut(t / 2.0); duckX = lerp(-68, 114, p);
+              const p = easeOut(t / 2.0); duckX = lerp(-68, 134, p);
               const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3;
-              sprite = STROLLS[Math.floor(t * 5) % 4]; lensX = duckX + 66; lensY = 170 - Math.abs(Math.sin(stp)) * 3;
+              sprite = STROLLS[Math.floor(t * 5) % 4]; handleAng = -0.15 + Math.sin(stp) * 0.08;
             } else if (t < 7.6) {
-              const it = t - 2.0; duckX = 114; const sweep = Math.sin(it * 1.45);
-              lensX = 198 + sweep * 36; lensY = 202 + Math.cos(it * 2.1) * 7; duckRot = 5 + sweep * 4; duckY = BOX_DUCK_Y + 3;
-              sprite = 'ws_reach_right';
-              if (Math.abs(lensX - 223) < 16) { sparkle = 1; bubble = 'ATMEGA328P!'; say = 'O! Złote styki i oryginalny ATMEGA328P!'; }
+              const it = t - 2.0, sweep = Math.sin(it * 1.45);
+              duckX = 138 + sweep * 30; duckY = BOX_DUCK_Y + 3 - Math.abs(Math.sin(it * 2.9)) * 2.5; duckRot = 5 + sweep * 4;
+              handleAng = 0.56 + Math.cos(it * 2.1) * 0.14; sprite = 'ws_reach_right';
+              const lx = duckX + 34 + Math.cos(handleAng) * RIGID_REACH;
+              if (Math.abs(lx - 223) < 18) { sparkle = 1; bubble = 'ATMEGA328P!'; say = 'O! Złote styki i oryginalny ATMEGA328P!'; }
               else say = 'Skanuję ścieżki i luty na płytce...';
             } else if (t < 9.2) {
-              const ct = t - 7.6; duckX = 114; lensX = 223; lensY = 196; sparkle = 0.6 + 0.4 * Math.sin(ct * 14);
+              const ct = t - 7.6; duckX = 148; handleAng = 0.54; sparkle = 0.6 + 0.4 * Math.sin(ct * 14);
               sprite = Math.floor(ct * 5) % 2 === 0 ? 'coffee_happy_0' : 'coffee_happy_1'; bubble = 'ZŁOTO! KWA!'; say = 'Stan kolekcjonerski — zero zimnych lutów!';
             } else {
-              const p = easeInOut(clamp((t - 9.2) / 2.1, 0, 1)); duckX = lerp(114, BOX_CW + 72, p);
+              const p = easeInOut(clamp((t - 9.2) / 2.1, 0, 1)); duckX = lerp(148, BOX_CW + 72, p);
               const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = 3 + Math.sin(stp) * 3;
-              sprite = STROLLS[Math.floor(t * 5) % 4]; lensX = duckX + 66; lensY = 172; say = 'Wracam po kolejną płytkę...';
+              sprite = STROLLS[Math.floor(t * 5) % 4]; handleAng = -0.1 + Math.sin(stp) * 0.08; say = 'Wracam po kolejną płytkę...';
             }
+            const gripX = duckX + 34, gripY = duckY + 24, ux = Math.cos(handleAng), uy = Math.sin(handleAng);
+            const lensX = gripX + ux * RIGID_REACH, lensY = gripY + uy * RIGID_REACH;
             drawBoard();
             drawBoxShadow(duckX, 54, 0.34);
             drawBoxDuck(sprite, duckX, duckY, duckRot);
-            const handleEndX = duckX + 34, handleEndY = duckY + 26;
-            const lensR = 23;
             ctx.save(); ctx.beginPath(); ctx.arc(lensX, lensY, lensR, 0, Math.PI * 2); ctx.clip();
             ctx.fillStyle = '#0f131f'; ctx.fillRect(lensX - lensR, lensY - lensR, lensR * 2, lensR * 2);
             ctx.translate(lensX, lensY); ctx.scale(2.2, 2.2); ctx.translate(-lensX, -lensY);
             drawBoard(); ctx.restore();
             ctx.strokeStyle = '#6e471a'; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(lensX - 15, lensY + 15); ctx.lineTo(handleEndX - 10, handleEndY + 8); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(lensX - ux * lensR, lensY - uy * lensR); ctx.lineTo(gripX, gripY); ctx.stroke();
             ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 3.8; ctx.beginPath(); ctx.arc(lensX, lensY, lensR, 0, Math.PI * 2); ctx.stroke();
             ctx.strokeStyle = 'rgba(220, 245, 255, 0.52)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(lensX, lensY, lensR - 5, -Math.PI * 0.82, -Math.PI * 0.42); ctx.stroke();
             if (sparkle > 0.1) { ctx.fillStyle = `rgba(255, 240, 145, ${sparkle})`; ctx.beginPath(); ctx.arc(lensX + 10, lensY - 10, 4 * sparkle, 0, Math.PI * 2); ctx.fill(); }

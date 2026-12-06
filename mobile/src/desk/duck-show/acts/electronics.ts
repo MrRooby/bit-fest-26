@@ -289,35 +289,36 @@ export function createMagnifierAct(): DuckAct {
       t += dt;
       if (t >= TOTAL) return { done: true, hud: { hideIdleDuck: true } };
 
+      const lensR = 23;
+      const RIGID_REACH = 52; // stała sztywna odległość od uchwytu w skrzydle do środka soczewki (trzonek = 29px, zero rozciągania!)
       let duckX = -68;
       let duckY = BOX_DUCK_Y;
       let duckRot = 0;
       let sprite: ShowSpriteKey = 'basket_stroll_0';
-      let lensX = duckX + 66;
-      let lensY = 176;
+      let handleAng = 0.25; // kąt sztywnej lupy względem uchwytu w skrzydełku
       let sparkle = 0;
       let bubble = '';
       let say = 'Obejrzyjmy luty pod lupą...';
 
       if (t < 2.0) {
         const p = easeOut(t / 2.0);
-        duckX = lerp(-68, 114, p);
+        duckX = lerp(-68, 134, p);
         const stp = t * 8.5;
         duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5;
         duckRot = Math.sin(stp) * 3;
         sprite = STROLLS[Math.floor(t * 5) % 4];
-        lensX = duckX + 66;
-        lensY = 170 - Math.abs(Math.sin(stp)) * 3;
+        handleAng = -0.15 + Math.sin(stp) * 0.08;
       } else if (t < 7.6) {
         const it = t - 2.0;
-        duckX = 114;
         const sweep = Math.sin(it * 1.45);
-        lensX = 198 + sweep * 36;
-        lensY = 202 + Math.cos(it * 2.1) * 7;
+        // Kaczka płynnie przestępuje i przechyla się razem ze sztywną lupą (stała długość trzonka!)
+        duckX = 138 + sweep * 30;
+        duckY = BOX_DUCK_Y + 3 - Math.abs(Math.sin(it * 2.9)) * 2.5;
         duckRot = 5 + sweep * 4;
-        duckY = BOX_DUCK_Y + 3;
+        handleAng = 0.56 + Math.cos(it * 2.1) * 0.14;
         sprite = 'ws_reach_right';
-        if (Math.abs(lensX - 223) < 16) {
+        const lx = duckX + 34 + Math.cos(handleAng) * RIGID_REACH;
+        if (Math.abs(lx - 223) < 18) {
           sparkle = 1;
           bubble = 'ATMEGA328P!';
           say = 'O! Złote styki i oryginalny ATMEGA328P!';
@@ -326,39 +327,40 @@ export function createMagnifierAct(): DuckAct {
         }
       } else if (t < 9.2) {
         const ct = t - 7.6;
-        duckX = 114;
-        lensX = 223;
-        lensY = 196;
+        duckX = 148;
+        handleAng = 0.54;
         sparkle = 0.6 + 0.4 * Math.sin(ct * 14);
         sprite = Math.floor(ct * 5) % 2 === 0 ? 'coffee_happy_0' : 'coffee_happy_1';
         bubble = 'ZŁOTO! KWA!';
         say = 'Stan kolekcjonerski — zero zimnych lutów!';
       } else {
         const p = easeInOut(clamp((t - 9.2) / 2.1, 0, 1));
-        duckX = lerp(114, BOX_CW + 72, p);
+        duckX = lerp(148, BOX_CW + 72, p);
         const stp = t * 8.5;
         duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5;
         duckRot = 3 + Math.sin(stp) * 3;
         sprite = STROLLS[Math.floor(t * 5) % 4];
-        lensX = duckX + 66;
-        lensY = 172;
+        handleAng = -0.1 + Math.sin(stp) * 0.08;
         say = 'Wracam po kolejną płytkę...';
       }
+
+      const gripX = duckX + 34;
+      const gripY = duckY + 24;
+      const ux = Math.cos(handleAng);
+      const uy = Math.sin(handleAng);
+      const lensX = gripX + ux * RIGID_REACH;
+      const lensY = gripY + uy * RIGID_REACH;
 
       beginBoxStage(ctx, layout);
 
       // 1. Płytka PCB na stole
       drawBoard(ctx);
 
-      // 2. Kaczka 3D (jej prawdziwe prawe 3D skrzydło trzyma rączkę lupy!)
+      // 2. Kaczka 3D (jej prawdziwe prawe 3D skrzydło trzyma sztywną rączkę lupy!)
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
 
-      const handleEndX = duckX + 34;
-      const handleEndY = duckY + 26;
-
       // 3. Prawdziwe optyczne powiększenie 2.2× wewnątrz soczewki!
-      const lensR = 23;
       ctx.save();
       ctx.beginPath();
       ctx.arc(lensX, lensY, lensR, 0, Math.PI * 2);
@@ -371,16 +373,15 @@ export function createMagnifierAct(): DuckAct {
       drawBoard(ctx);
       ctx.restore();
 
-      // 4. Mosiężna oprawa, rączka i refleks na szkle
+      // 4. Sztywny trzonek o stałej długości (29px) + mosiężna oprawa i refleks na szkle
       ctx.save();
       ctx.strokeStyle = '#6e471a';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(lensX - 15, lensY + 15);
-      ctx.lineTo(handleEndX - 10, handleEndY + 8);
+      ctx.moveTo(lensX - ux * lensR, lensY - uy * lensR);
+      ctx.lineTo(gripX, gripY);
       ctx.stroke();
-
       ctx.strokeStyle = '#d9a441';
       ctx.lineWidth = 3.8;
       ctx.beginPath();
