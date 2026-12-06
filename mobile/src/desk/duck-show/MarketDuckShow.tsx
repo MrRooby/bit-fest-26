@@ -43,11 +43,10 @@ export function resolveDeskScreen(pathname: string): DeskScreenKind {
 }
 
 const PLAYLISTS: Record<DeskScreenKind, readonly ActId[]> = {
-  // Market: tablet z mini-apką -> koszyk -> kawa FLIP (na dolnym ogłoszeniu) -> reszta 10 nowych + spawanie (bez pożaru!)
+  // Market: tablet z mini-apką -> koszyk -> reszta 10 nowych + spawanie (kawa WYŁĄCZNIE pod klawiszem 6!)
   market: [
     'tablet',
     'basket',
-    'coffee',
     'magnifier',
     'magnet',
     'juggle',
@@ -288,12 +287,35 @@ export function MarketDuckShow({
     preloadDuckShowSprites();
     const playlist = PLAYLISTS[screen];
     const acts: DuckAct[] = playlist.map(createActById);
+    const manualCoffeeAct = createCoffeeAct();
+    let playingManualCoffee = false;
     let actIdx = 0;
     let inTransition = true;
     let pauseLeft = 0.2;
     let rafId = 0;
     let lastTs: number | null = null;
     let lastHudSig = '';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tgt = e.target;
+      if (
+        tgt instanceof HTMLElement &&
+        (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '6') {
+        e.preventDefault();
+        const layout = measureDeskLayout('market') ?? measureDeskLayout(screen);
+        if (layout) {
+          playingManualCoffee = true;
+          inTransition = false;
+          manualCoffeeAct.reset(layout);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
 
     const emitHud = (hud: DuckHudState | null) => {
       const sig = hud
@@ -310,7 +332,7 @@ export function MarketDuckShow({
       lastTs = ts;
 
       const canvas = canvasRef.current;
-      const layout = measureDeskLayout(screen);
+      const layout = playingManualCoffee ? measureDeskLayout('market') ?? measureDeskLayout(screen) : measureDeskLayout(screen);
 
       if (canvas && layout) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -325,7 +347,17 @@ export function MarketDuckShow({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, layout.vw, layout.vh);
 
-          if (inTransition) {
+          if (playingManualCoffee) {
+            const res = manualCoffeeAct.step(dt, ctx, layout);
+            if (res.done) {
+              playingManualCoffee = false;
+              inTransition = true;
+              pauseLeft = BETWEEN_ACTS_PAUSE_SEC;
+              emitHud(TRANSITION_HUD);
+            } else {
+              emitHud(res.hud);
+            }
+          } else if (inTransition) {
             // Ukryj statyczną kaczkę w krótkiej przerwie poza kadrem, żeby nigdy nie „respiła się” na środku!
             emitHud(TRANSITION_HUD);
             pauseLeft -= dt;
@@ -355,6 +387,7 @@ export function MarketDuckShow({
     rafId = window.requestAnimationFrame(tick);
 
     return () => {
+      window.removeEventListener('keydown', onKeyDown);
       window.cancelAnimationFrame(rafId);
       hudCbRef.current(null);
     };
