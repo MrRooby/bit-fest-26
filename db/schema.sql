@@ -220,7 +220,7 @@ CREATE TABLE content_votes (
 
 CREATE TABLE images (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    item_type   ENUM('component', 'device', 'listing', 'instruction') NOT NULL,
+    item_type   ENUM('component', 'device', 'listing', 'instruction', 'user') NOT NULL,
     item_id     BIGINT UNSIGNED NOT NULL,
     data        MEDIUMBLOB NOT NULL,
     mime_type   VARCHAR(50) NOT NULL,

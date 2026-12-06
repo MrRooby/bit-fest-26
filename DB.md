@@ -311,7 +311,7 @@ Zdjęcia przechowywane bezpośrednio w bazie. Dzięki temu cała zawartość ser
 | Kolumna | Typ | Uwagi |
 |---|---|---|
 | `id` | BIGINT UNSIGNED | PK |
-| `item_type` | ENUM(`component`, `device`, `listing`, `instruction`) | czego dotyczy zdjęcie |
+| `item_type` | ENUM(`component`, `device`, `listing`, `instruction`, `user`) | czego dotyczy zdjęcie; `user` to zdjęcie profilowe |
 | `item_id` | BIGINT UNSIGNED | id rekordu |
 | `data` | MEDIUMBLOB | plik zdjęcia, do 16 MB |
 | `mime_type` | VARCHAR(50) | np. `image/jpeg` |
@@ -322,6 +322,8 @@ Zdjęcia przechowywane bezpośrednio w bazie. Dzięki temu cała zawartość ser
 | `created_at`, `updated_at`, `deleted_at` | DATETIME | do synchronizacji paczek |
 
 Indeks: `(item_type, item_id)`.
+
+Zdjęcie profilowe: `item_type = 'user'`, `item_id` = `users.id`; aktualne jest najnowsze. Na bazie sprzed tej zmiany raz uruchomić `db/add_user_images.sql`.
 
 `max_allowed_packet` w MariaDB musi być większy niż największe zdjęcie (ustawiane w `docker-compose.yml`). Backend powinien zmniejszać zdjęcia przed zapisem, żeby baza i paczki nie puchły.
 
