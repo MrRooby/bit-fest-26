@@ -69,6 +69,12 @@ async def test_upload_strips_exif_and_serves_file(api_client, db_session) -> Non
     cached = await api_client.get(meta["url"], headers={"If-None-Match": file.headers["etag"]})
     assert cached.status_code == 304
 
+    # Adres z aktualną wersją jest niezmienny; bez wersji klient sprawdza plik po dobie.
+    assert "immutable" in file.headers["cache-control"]
+    plain = await api_client.get(f"/api/images/{meta['id']}")
+    assert plain.status_code == 200
+    assert "immutable" not in plain.headers["cache-control"]
+
 
 async def test_upload_resizes_large_image(api_client, db_session) -> None:
     buf = BytesIO()
