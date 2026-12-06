@@ -17,6 +17,8 @@ import { Screen } from '@/ui/Screen';
 import { ErrorCard, Loading, LoadMore } from '@/features/catalog/components/StateViews';
 import { useLeaderboard, type LeaderboardEntry } from '@/features/profile/api';
 import { formatNumber, isMe, levelLabel } from '@/features/profile/logic';
+import { DeskRanking } from '@/desk/screens/Ranking';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 function Row({ entry, me, last, onPress }: { entry: LeaderboardEntry; me: boolean; last: boolean; onPress: () => void }) {
   const { colors } = useAppTheme();
@@ -47,7 +49,7 @@ function Row({ entry, me, last, onPress }: { entry: LeaderboardEntry; me: boolea
   );
 }
 
-export default function LeaderboardScreen() {
+function PhoneLeaderboardScreen() {
   const router = useRouter();
   const t = useT();
   const { settings } = useSettings();
@@ -98,3 +100,7 @@ const styles = StyleSheet.create({
   nick: { fontSize: 12 },
   points: { fontSize: 11 },
 });
+
+export default function LeaderboardScreen() {
+  return useWideLayout() ? <DeskRanking /> : <PhoneLeaderboardScreen />;
+}
