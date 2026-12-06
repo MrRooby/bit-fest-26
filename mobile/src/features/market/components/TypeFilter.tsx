@@ -1,5 +1,5 @@
 /**
- * Filtr typu ogłoszeń: jedna rozwijana lista typów („wszystkie” / sprzedam / oddam / szukam / wymienię).
+ * Filtr typu ogłoszeń: jedna rozwijana lista typów („Wszystkie” / Sprzedam / Oddam / Szukam / Wymienię).
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -7,7 +7,7 @@ import { FILTER_TYPES, LISTING_TYPE_LABELS, type TypeFilter as TypeFilterValue }
 import { Select } from './Select';
 
 const TYPE_OPTIONS: readonly { value: TypeFilterValue; label: string }[] = [
-  { value: 'all', label: 'wszystkie' },
+  { value: 'all', label: 'Wszystkie' },
   ...FILTER_TYPES.map((type) => ({ value: type, label: LISTING_TYPE_LABELS[type] })),
 ];
 

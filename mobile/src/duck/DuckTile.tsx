@@ -43,7 +43,7 @@ export function DuckTile({ onPress }: Props) {
         style={[styles.tile, { borderColor: colors.accent }]}
       >
         <Animated.View style={breath}>
-          <DuckSprite frames={TILE_FRAMES} frame={frame} size={150} />
+          <DuckSprite frames={TILE_FRAMES} frame={frame} size={205} />
         </Animated.View>
         <AppText bold color={colors.accent} style={styles.title}>
           AI Kaczka
@@ -59,12 +59,13 @@ export function DuckTile({ onPress }: Props) {
 const styles = StyleSheet.create({
   pressable: { width: '100%' },
   tile: {
-    minHeight: 260,
+    minHeight: 310,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    padding: 24,
+    gap: 10,
+    paddingVertical: 20,
+    paddingHorizontal: 24,
   },
   title: { fontSize: 19 },
   subtitle: { fontSize: 11, textAlign: 'center' },

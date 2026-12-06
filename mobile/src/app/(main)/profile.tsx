@@ -6,10 +6,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Trophy } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Me } from '@/api/types';
 import { useT } from '@/i18n/useT';
+import { deletePhoto, pickFromGallery, uploadImage, type ApiError as CameraApiError } from '@/modules/camera';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -19,8 +21,11 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { Tag } from '@/ui/Tag';
+import { useToast } from '@/ui/Toast';
+import { UserAvatar } from '@/ui/UserAvatar';
 
 import { ErrorCard, Loading, LoadMore } from '@/features/catalog/components/StateViews';
+import { marketKeys } from '@/features/market/api';
 import { profileKeys, useLeaderboard, useMe, usePointHistory, usePublicProfile } from '@/features/profile/api';
 import { formatDay, formatNumber, isMe, levelLabel, levelPointsLine, pointEventLine } from '@/features/profile/logic';
 import { CollapsibleSection, ListingButton, ListLine, ProfileCard } from '@/features/profile/ProfileParts';
@@ -58,15 +63,65 @@ function ProfileDetailsSection({ user }: { user: Me }) {
   );
 }
 
+function uploadErrorText(error: CameraApiError): string {
+  if (error.message) return error.message;
+  switch (error.kind) {
+    case 'too_large':
+      return 'Zdjęcie jest za duże.';
+    case 'unsupported':
+      return 'Nieobsługiwany format zdjęcia.';
+    case 'timeout':
+      return 'Przekroczono czas wysyłania zdjęcia.';
+    case 'network':
+    case 'no_server':
+      return 'Brak połączenia z serwerem.';
+    case 'unauthorized':
+      return 'Najpierw wybierz użytkownika.';
+    default:
+      return 'Nie udało się wysłać zdjęcia.';
+  }
+}
+
 function PhoneProfileScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const t = useT();
+  const toast = useToast();
   const { colors } = useAppTheme();
   const { settings } = useSettings();
   const me = useMe();
   const board = useLeaderboard();
   const profile = usePublicProfile(settings.username);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  async function changeAvatar(currentUser: Me) {
+    if (uploadingAvatar) return;
+    const res = await pickFromGallery({ bucket: 'pending_uploads' });
+    if (res.kind !== 'ok') {
+      if (res.kind === 'error') {
+        toast.show(res.message || t('Nie udało się wybrać zdjęcia.'), { tone: 'error', raw: true });
+      }
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const uploaded = await uploadImage(res.photo, 'user', currentUser.id);
+      if (uploaded.ok) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: profileKeys.all }),
+          queryClient.invalidateQueries({ queryKey: marketKeys.users }),
+          queryClient.invalidateQueries({ queryKey: ['users'] }),
+          queryClient.invalidateQueries({ queryKey: ['images'] }),
+        ]);
+        toast.show('Zdjęcie profilowe zostało zaktualizowane.');
+      } else {
+        toast.show(uploadErrorText(uploaded.error), { tone: 'error', raw: true });
+      }
+    } finally {
+      deletePhoto(res.photo.uri);
+      setUploadingAvatar(false);
+    }
+  }
 
   if (settings.offline || !settings.username) {
     return (
@@ -110,7 +165,14 @@ function PhoneProfileScreen() {
       <Heading title="Mój profil" />
       {me.isPending ? <Loading /> : null}
       {me.isError ? <ErrorCard error={me.error} onRetry={() => me.refetch()} /> : null}
-      {user ? <ProfileCard username={user.username} /> : null}
+      {user ? (
+        <ProfileCard
+          username={user.username}
+          avatarUrl={user.avatar_url}
+          onEditAvatar={() => void changeAvatar(user)}
+          uploadingAvatar={uploadingAvatar}
+        />
+      ) : null}
 
       <View style={styles.sectionHeader}>
         <AppText variant="h2" accessibilityRole="header" style={styles.sectionHeading}>
@@ -146,6 +208,7 @@ function PhoneProfileScreen() {
                 <AppText raw bold color={colors.accent} style={styles.rankPos}>
                   {`#${entry.position}`}
                 </AppText>
+                <UserAvatar username={entry.username} avatarUrl={entry.avatar_url} size={28} />
                 <AppText raw bold={mine} color={mine ? colors.accent : colors.text} numberOfLines={1} style={styles.rankName}>
                   {entry.username}
                 </AppText>

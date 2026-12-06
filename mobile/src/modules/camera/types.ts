@@ -79,7 +79,7 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
 export type ScanType = 'pcb' | 'device';
 export type TrustRank = 'new' | 'confirmed' | 'trusted' | 'verified';
 export type VerificationStatus = 'confirmed' | 'candidate' | 'visual_only' | 'generic';
-export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction';
+export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction' | 'user';
 
 export type ComponentCandidate = {
   id: number;

@@ -1,8 +1,9 @@
-/** Dwupoziomowy wybierak kategorii (grupa ogólna -> kategoria szczegółowa) w formie chipów. */
+/** Dwupoziomowy wybierak kategorii (grupa ogólna -> kategoria szczegółowa) w formie chipów lub rozwijanych list. */
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Chip } from '@/ui/Chip';
 
+import { Dropdown, type DropdownOption } from './Dropdown';
 import type { CategoryGroup } from '../types';
 
 type Props = {
@@ -17,54 +18,84 @@ export function CategoryPicker({ groups, group, category, onChange }: Props) {
 
   const selectedGroup = group ? groups.find((g) => g.name === group) : undefined;
   const showSubcategories = !!selectedGroup && selectedGroup.categories.length > 1;
+  const groupOptions: DropdownOption<string>[] = [
+    { value: '', label: 'Wszystkie' },
+    ...groups.map((g) => ({ value: g.name, label: g.name, raw: true })),
+  ];
+  const subOptions: DropdownOption<string>[] = showSubcategories
+    ? [
+        { value: '', label: 'Wszystkie w grupie' },
+        ...selectedGroup.categories.map((cat) => ({ value: cat, label: cat, raw: true })),
+      ]
+    : [];
 
   return (
     <View style={styles.wrap}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
-        style={styles.scroll}
-      >
-        <Chip
-          label="Wszystkie"
-          active={!group && !category}
-          onPress={() => onChange({ group: '', category: '' })}
+      {groupOptions.length > 3 ? (
+        <Dropdown
+          compact
+          label="Kategoria"
+          value={group}
+          options={groupOptions}
+          onChange={(nextGroup) => onChange({ group: nextGroup, category: '' })}
         />
-        {groups.map((g) => (
-          <Chip
-            key={g.name}
-            label={g.name}
-            raw
-            active={group === g.name}
-            onPress={() => onChange({ group: g.name, category: '' })}
-          />
-        ))}
-      </ScrollView>
-
-      {showSubcategories ? (
+      ) : (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.row}
-          style={styles.subScroll}
+          style={styles.scroll}
         >
           <Chip
-            label="Wszystkie w grupie"
-            raw
-            active={!category}
-            onPress={() => onChange({ group: selectedGroup.name, category: '' })}
+            label="Wszystkie"
+            active={!group && !category}
+            onPress={() => onChange({ group: '', category: '' })}
           />
-          {selectedGroup.categories.map((cat) => (
+          {groups.map((g) => (
             <Chip
-              key={cat}
-              label={cat}
+              key={g.name}
+              label={g.name}
               raw
-              active={category === cat}
-              onPress={() => onChange({ group: selectedGroup.name, category: cat })}
+              active={group === g.name}
+              onPress={() => onChange({ group: g.name, category: '' })}
             />
           ))}
         </ScrollView>
+      )}
+
+      {showSubcategories ? (
+        subOptions.length > 3 ? (
+          <Dropdown
+            compact
+            label="Podkategoria"
+            value={category}
+            options={subOptions}
+            onChange={(nextCat) => onChange({ group: selectedGroup.name, category: nextCat })}
+          />
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.row}
+            style={styles.subScroll}
+          >
+            <Chip
+              label="Wszystkie w grupie"
+              raw
+              active={!category}
+              onPress={() => onChange({ group: selectedGroup.name, category: '' })}
+            />
+            {selectedGroup.categories.map((cat) => (
+              <Chip
+                key={cat}
+                label={cat}
+                raw
+                active={category === cat}
+                onPress={() => onChange({ group: selectedGroup.name, category: cat })}
+              />
+            ))}
+          </ScrollView>
+        )
       ) : null}
     </View>
   );

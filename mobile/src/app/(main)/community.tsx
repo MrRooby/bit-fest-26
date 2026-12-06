@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { DuckChatter } from '@/duck/DuckChatter';
+import { Dropdown, type DropdownOption } from '@/features/catalog/components/Dropdown';
 import { useDebounced } from '@/features/catalog/useDebounced';
 import {
   useConversations,
@@ -45,6 +46,10 @@ function PhoneCommunityScreen() {
   const threads = useThreads({ tag, q: search, sort }, mode === 'forum');
   const popularTags = useForumTags(mode === 'forum');
   const tagOptions = filterTags((popularTags.data ?? []).map((t) => t.tag), tag);
+  const tagDropdownOptions: DropdownOption<string>[] = [
+    { value: '', label: 'Wszystkie' },
+    ...tagOptions.map((item) => ({ value: item, label: `#${item}`, raw: true })),
+  ];
   const filtered = !!search || !!tag || sort === 'unanswered';
   const unread = useUnreadCount();
 
@@ -130,18 +135,28 @@ function PhoneCommunityScreen() {
             returnKeyType="search"
             accessibilityLabel="Szukaj wątku"
           />
-          <Chips options={THREAD_SORTS} value={sort} onChange={setSort} />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tagScroll}
-            contentContainerStyle={styles.tagRow}
-          >
-            <Chip label="Wszystkie" active={!tag} onPress={() => setTag(null)} />
-            {tagOptions.map((t) => (
-              <Chip key={t} raw label={`#${t}`} active={tag === t} onPress={() => setTag(tag === t ? null : t)} />
-            ))}
-          </ScrollView>
+          <Dropdown compact label="Sortowanie" value={sort} options={THREAD_SORTS} onChange={setSort} />
+          {tagDropdownOptions.length > 3 ? (
+            <Dropdown
+              compact
+              label="Tag"
+              value={tag ?? ''}
+              options={tagDropdownOptions}
+              onChange={(v) => setTag(v || null)}
+            />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tagScroll}
+              contentContainerStyle={styles.tagRow}
+            >
+              <Chip label="Wszystkie" active={!tag} onPress={() => setTag(null)} />
+              {tagOptions.map((t) => (
+                <Chip key={t} raw label={`#${t}`} active={tag === t} onPress={() => setTag(tag === t ? null : t)} />
+              ))}
+            </ScrollView>
+          )}
           <LoadState loading={threads.isPending} error={threads.error} onRetry={refresh} />
           {threads.isSuccess && threads.data.items.length === 0 ? (
             <AppText variant="p">

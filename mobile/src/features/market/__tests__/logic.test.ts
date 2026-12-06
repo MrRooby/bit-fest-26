@@ -1,14 +1,19 @@
 import {
+  ITEM_KIND_OPTIONS,
+  LISTING_STATUS_LABELS,
+  LISTING_TYPE_LABELS,
   buildListingPayload,
   buildSoldPayload,
   buyerCandidates,
   canMarkSold,
+  duckValuationEstimate,
   filterListings,
   formatCoordinates,
   formatDate,
   formatPrice,
   idParam,
   listingPriceLabel,
+  listingRightColumn,
   listingStatus,
   numberToField,
   parseFaultsParam,
@@ -39,11 +44,62 @@ describe('ceny', () => {
 
   it('pokazuje cenę według typu', () => {
     expect(listingPriceLabel({ type: 'sell', price: 450, sold_price: null })).toBe('450 zł');
-    expect(listingPriceLabel({ type: 'sell', price: null, sold_price: null })).toBe('—');
-    expect(listingPriceLabel({ type: 'give', price: null, sold_price: null })).toBe('0 zł');
-    expect(listingPriceLabel({ type: 'seek', price: null, sold_price: null })).toBe('—');
-    expect(listingPriceLabel({ type: 'trade', price: null, sold_price: null })).toBe('Wymiana');
+    expect(listingPriceLabel({ type: 'sell', price: null, sold_price: null })).toBe('Sprzedam');
+    expect(listingPriceLabel({ type: 'give', price: null, sold_price: null })).toBe('Oddam');
+    expect(listingPriceLabel({ type: 'seek', price: null, sold_price: null })).toBe('Szukam');
+    expect(listingPriceLabel({ type: 'trade', price: null, sold_price: null })).toBe('Wymienię');
     expect(listingPriceLabel({ type: 'sell', price: 450, sold_price: 400 })).toBe('400 zł');
+    expect(listingPriceLabel({ type: 'give', price: null, sold_price: 0 })).toBe('0 zł');
+  });
+
+  it('wylicza prawą kolumnę i wielkie etykiety', () => {
+    expect(listingRightColumn({ type: 'sell', price: 450, sold_price: null })).toEqual({
+      text: '450 zł',
+      isPrice: true,
+      tone: 'accent',
+    });
+    expect(listingRightColumn({ type: 'sell', price: 450, sold_price: 400 })).toEqual({
+      text: '400 zł',
+      isPrice: true,
+      tone: 'accent',
+    });
+    expect(listingRightColumn({ type: 'sell', price: null, sold_price: null })).toEqual({
+      text: 'Sprzedam',
+      isPrice: false,
+      tone: 'accent',
+    });
+    expect(listingRightColumn({ type: 'give', price: null, sold_price: null })).toEqual({
+      text: 'Oddam',
+      isPrice: false,
+      tone: 'green',
+    });
+    expect(listingRightColumn({ type: 'seek', price: null, sold_price: null })).toEqual({
+      text: 'Szukam',
+      isPrice: false,
+      tone: 'info',
+    });
+    expect(listingRightColumn({ type: 'trade', price: null, sold_price: null })).toEqual({
+      text: 'Wymienię',
+      isPrice: false,
+      tone: 'red',
+    });
+    expect(LISTING_TYPE_LABELS).toEqual({
+      give: 'Oddam',
+      seek: 'Szukam',
+      sell: 'Sprzedam',
+      trade: 'Wymienię',
+    });
+    expect(ITEM_KIND_OPTIONS).toEqual([
+      { value: 'all', label: 'Wszystkie' },
+      { value: 'component', label: 'Komponent' },
+      { value: 'device', label: 'Urządzenie' },
+    ]);
+    expect(LISTING_STATUS_LABELS).toEqual({
+      active: 'Aktywne',
+      sold: 'Sprzedane',
+      given: 'Oddane',
+      closed: 'Zamknięte',
+    });
   });
 
   it('czyta cenę z przecinkiem i odrzuca błędną', () => {
@@ -201,5 +257,11 @@ describe('splitDuckValuation', () => {
   it('bez fragmentu z worka zwraca null i cały opis', () => {
     expect(splitDuckValuation('Zwykły opis.')).toEqual({ valuation: null, rest: 'Zwykły opis.' });
     expect(splitDuckValuation(null)).toEqual({ valuation: null, rest: '' });
+  });
+
+  it('sumuje szacowaną wartość wyceny AI Kaczki', () => {
+    expect(duckValuationEstimate(description)).toBe(405);
+    expect(duckValuationEstimate('Zwykły opis.')).toBeNull();
+    expect(duckValuationEstimate(null)).toBeNull();
   });
 });

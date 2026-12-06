@@ -10,6 +10,7 @@ import {
   formatPrice,
   groupForCategory,
   imageCredit,
+  LISTING_TYPE_LABELS,
   matchesCategoryFilter,
   mergeCategoryTrees,
   nextOffset,
@@ -262,5 +263,16 @@ describe('dwupoziomowa taksonomia kategorii', () => {
     expect(matchesCategoryFilter('device', 'laptop', 'Komputery i peryferia', '')).toBe(true);
     expect(matchesCategoryFilter('device', 'laptop', 'Komputery i peryferia', 'router')).toBe(false);
     expect(matchesCategoryFilter('device', null, 'Inne', '')).toBe(true);
+  });
+});
+
+describe('LISTING_TYPE_LABELS', () => {
+  it('używa wielkich liter dla typów ogłoszeń', () => {
+    expect(LISTING_TYPE_LABELS).toEqual({
+      give: 'Oddam',
+      seek: 'Szukam',
+      sell: 'Sprzedam',
+      trade: 'Wymienię',
+    });
   });
 });

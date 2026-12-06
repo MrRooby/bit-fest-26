@@ -6,7 +6,7 @@ import { useSettings } from '@/settings/SettingsProvider';
 import type { Page } from './types';
 import { useApi } from './useApi';
 
-export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction';
+export type ImageItemType = 'component' | 'device' | 'listing' | 'instruction' | 'user';
 
 export type ImageMeta = {
   id: number;

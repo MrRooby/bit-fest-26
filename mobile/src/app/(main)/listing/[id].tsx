@@ -3,7 +3,6 @@
  * opis, cena z medianą przedmiotu, lokalizacja, usterki, wystawiający, przedmiot w katalogu.
  * Pod typem i rangą „Automatyczna wycena AI Kaczki”, w ich linii po prawej łapki w górę / w dół.
  * Dla innych: „Napisz” na całą szerokość. Dla autora: edycja, sprzedaż/oddanie, usterki, na dole „Usuń ogłoszenie”.
- * Przy „szukam” nie ma wyceny.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ThumbsDown, ThumbsUp, X } from 'lucide-react-native';
@@ -224,7 +223,7 @@ function ListingView({ listing }: { listing: ListingDetail }) {
           />
         </View>
       </View>
-      {listing.type !== 'seek' ? <ListingValuation item={listing.item} valuation={valuation} /> : null}
+      <ListingValuation item={listing.item} valuation={valuation} />
       <ListingPhotos key={listing.id} listing={listing} />
       {uploads.pending || uploads.failed ? (
         <AppText variant="meta">

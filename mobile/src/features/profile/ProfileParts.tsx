@@ -12,11 +12,12 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Card } from '@/ui/Card';
 import { Tag } from '@/ui/Tag';
+import { UserAvatar } from '@/ui/UserAvatar';
 
 import { formatPrice, LISTING_TYPE_LABELS } from '@/features/catalog/logic';
 
 import type { PublicListing } from './api';
-import { initial, levelLabel, levelPointsLine } from './logic';
+import { levelLabel, levelPointsLine } from './logic';
 
 /** Linia `.listline`: tekst 11 px z dolną kreską. */
 export function ListLine({ children, raw, last, compact }: { children: string; raw?: boolean; last?: boolean; compact?: boolean }) {
@@ -37,6 +38,9 @@ export function ListLine({ children, raw, last, compact }: { children: string; r
 
 type ProfileCardProps = {
   username: string;
+  avatarUrl?: string | null;
+  onEditAvatar?: () => void;
+  uploadingAvatar?: boolean;
   /** Opcjonalny krótki podtytuł pod nickiem. */
   subtitle?: string;
   level?: number;
@@ -47,20 +51,35 @@ type ProfileCardProps = {
   children?: ReactNode;
 };
 
-export function ProfileCard({ username, subtitle, level, points, details, children }: ProfileCardProps) {
+export function ProfileCard({
+  username,
+  avatarUrl,
+  onEditAvatar,
+  uploadingAvatar,
+  subtitle,
+  level,
+  points,
+  details,
+  children,
+}: ProfileCardProps) {
   const { colors } = useAppTheme();
+  const t = useT();
   const hasLevel = level != null && points != null;
   const hasExtra = hasLevel || !!children;
-  const hasInfoLines = !!subtitle || (details != null && details.length > 0);
+  const hasInfoLines = !!subtitle || (details != null && details.length > 0) || !!onEditAvatar;
 
   return (
     <Card>
       <View style={styles.head}>
-        <View style={[styles.avatar, { borderColor: colors.accent, backgroundColor: colors.highlight }]}>
-          <AppText raw color={colors.accent} style={styles.letter}>
-            {initial(username)}
-          </AppText>
-        </View>
+        <UserAvatar
+          username={username}
+          avatarUrl={avatarUrl}
+          size={60}
+          onPress={onEditAvatar}
+          loading={uploadingAvatar}
+          showEditBadge={!!onEditAvatar}
+          accessibilityLabel={onEditAvatar ? t('Zmień zdjęcie') : username}
+        />
         <View style={styles.info}>
           <AppText raw bold style={[styles.name, !hasInfoLines && styles.nameOnly]}>
             {username}
@@ -75,6 +94,20 @@ export function ProfileCard({ username, subtitle, level, points, details, childr
               {line}
             </ListLine>
           ))}
+          {onEditAvatar ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('Zmień zdjęcie')}
+              disabled={uploadingAvatar}
+              onPress={onEditAvatar}
+              hitSlop={6}
+              style={({ pressed }) => [styles.editLink, pressed && styles.collapsePressed]}
+            >
+              <AppText variant="meta" color={colors.accent} style={styles.editLinkText}>
+                Zmień zdjęcie
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
       </View>
       {hasExtra ? <View style={[styles.divider, { borderTopColor: colors.line }]} /> : null}
@@ -135,12 +168,12 @@ export function ListingButton({ listing, onPress }: { listing: PublicListing; on
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 56, height: 56, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  letter: { fontSize: 24, lineHeight: 30 },
   info: { flex: 1, minWidth: 0 },
   name: { fontSize: 16, lineHeight: 22, marginBottom: 4 },
   nameOnly: { marginBottom: 0 },
   subtitle: { marginTop: 2 },
+  editLink: { alignSelf: 'flex-start' },
+  editLinkText: { marginTop: 2 },
   line: { paddingVertical: 10 },
   compactLine: { paddingVertical: 4 },
   lineText: { fontSize: 11, lineHeight: 17 },

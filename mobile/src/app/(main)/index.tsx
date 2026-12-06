@@ -29,7 +29,7 @@ function PhoneHomeScreen() {
 
   return (
     <Screen>
-      <Heading title="Witaj w warsztacie" />
+      <Heading title="Witaj w HardAware" />
       <View
         style={[
           styles.search,

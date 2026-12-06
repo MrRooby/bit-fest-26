@@ -16,6 +16,7 @@ export type UserSummary = {
   username: string;
   points: number;
   level: number;
+  avatar_url?: string | null;
 };
 
 export type Me = UserSummary & {

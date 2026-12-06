@@ -58,6 +58,7 @@ function PhonePersonScreen() {
         <>
           <ProfileCard
             username={person.username}
+            avatarUrl={person.avatar_url}
             level={person.level}
             points={person.points}
             details={[`${t('Konto od')}: ${formatDay(person.created_at)}`]}
