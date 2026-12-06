@@ -228,17 +228,13 @@
       cursor: none;
     }
     .curtain-white.open { display: flex; }
-    .curtain-white-bg {
-      position: absolute;
-      inset: 0;
-      background: #ffffff;
-    }
     #curtain-rays {
       position: absolute;
       inset: 0;
       width: 100vw;
       height: 100vh;
       pointer-events: none;
+      z-index: 1;
     }
     .curtain-white-word {
       position: relative;
@@ -249,7 +245,7 @@
       letter-spacing: -0.042em;
       line-height: 1;
       color: #0e0e10;
-      text-shadow: 0 0 42px rgba(255, 255, 255, 0.85);
+      text-shadow: 0 0 28px rgba(255, 250, 238, 0.45);
       user-select: none;
       opacity: 0;
       transform: scale(0.965) translateY(10px);
@@ -260,7 +256,6 @@
 <body>
   <div class="curtain-black" id="curtain-black" aria-label="Czarny ekran"></div>
   <div class="curtain-white" id="curtain-white" aria-label="Biały ekran — świadomość">
-    <div class="curtain-white-bg" id="curtain-white-bg"></div>
     <canvas id="curtain-rays"></canvas>
     <span class="curtain-white-word" id="curtain-white-word">świadomość</span>
   </div>
@@ -1169,125 +1164,235 @@
 
       const curtainBlack = document.getElementById('curtain-black');
       const curtainWhite = document.getElementById('curtain-white');
-      const curtainWhiteBg = document.getElementById('curtain-white-bg');
       const curtainWord = document.getElementById('curtain-white-word');
       const curtainCanvas = document.getElementById('curtain-rays');
-      const curtainCtx = curtainCanvas.getContext('2d');
+      const bgImgEl = document.querySelector('.bg-screenshot');
+      const duckWidgetEl = document.querySelector('.duck-widget');
       let curtainMode = null;
       let curtainRaf = 0;
 
-      const RAYS = Array.from({ length: 18 }, (_, i) => ({
-        baseAngle: (i / 18) * Math.PI * 2 + (i % 2 === 0 ? 0.08 : -0.05),
-        width: 0.055 + ((i * 37) % 10) * 0.011,
-        length: 0.78 + ((i * 53) % 10) * 0.045,
-        speed: 0.32 + ((i * 19) % 7) * 0.07,
-        phase: i * 1.37,
-        warm: i % 3 !== 0,
-        strength: 0.55 + ((i * 29) % 10) * 0.045,
-      }));
       function smoothstep(e0, e1, x) {
         const u = clamp((x - e0) / (e1 - e0), 0, 1);
         return u * u * (3 - 2 * u);
       }
-      function renderGodRaysAndLens(vw, vh, t, rayPower, whiteAlpha) {
-        curtainCtx.clearRect(0, 0, vw, vh);
-        if (rayPower <= 0.002) return;
-        const cx = vw * 0.5 + Math.sin(t * 0.35) * vw * 0.018;
-        const cy = vh * 0.46 + Math.cos(t * 0.28) * vh * 0.012;
-        const maxR = Math.hypot(vw, vh) * 0.78;
 
-        if (whiteAlpha > 0.02) {
-          const cd = rayPower * whiteAlpha * 0.34;
-          const vig = curtainCtx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR * 0.96);
-          vig.addColorStop(0, 'rgba(255, 252, 244, 0)');
-          vig.addColorStop(0.52, `rgba(218, 224, 238, ${cd * 0.55})`);
-          vig.addColorStop(1, `rgba(176, 188, 212, ${cd})`);
-          curtainCtx.fillStyle = vig;
-          curtainCtx.fillRect(0, 0, vw, vh);
+      const VERT_GL = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+          gl_Position = vec4(aPos, 0.0, 1.0);
         }
+      `;
+      const FRAG_GL = `
+        precision highp float;
+        varying vec2 vUv;
+        uniform sampler2D uAppTex;
+        uniform sampler2D uWordTex;
+        uniform vec2 uRes;
+        uniform float uTime;
+        uniform float uWhiteAlpha;
+        uniform float uRayPower;
+        uniform float uWordVis;
+        uniform vec4 uWordRect;
 
-        curtainCtx.save();
-        curtainCtx.globalCompositeOperation = whiteAlpha > 0.55 ? 'source-over' : 'lighter';
-        for (const r of RAYS) {
-          const sh = 0.52 + 0.48 * Math.sin(t * r.speed + r.phase);
-          const ang = r.baseAngle + Math.sin(t * 0.16 + r.phase) * 0.045;
-          const hw = r.width * (0.85 + 0.3 * sh);
-          const len = maxR * r.length;
-          const alpha = rayPower * r.strength * sh * (whiteAlpha > 0.5 ? 0.38 : 0.28);
-          curtainCtx.save();
-          curtainCtx.translate(cx, cy);
-          curtainCtx.rotate(ang);
-          const grad = curtainCtx.createLinearGradient(0, 0, len, 0);
-          if (r.warm) {
-            grad.addColorStop(0, `rgba(255, 250, 232, ${Math.min(0.95, alpha * 1.7)})`);
-            grad.addColorStop(0.32, `rgba(255, 232, 182, ${alpha * 0.95})`);
-            grad.addColorStop(0.7, `rgba(255, 214, 152, ${alpha * 0.34})`);
-            grad.addColorStop(1, 'rgba(255, 214, 152, 0)');
-          } else {
-            grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.6)})`);
-            grad.addColorStop(0.35, `rgba(210, 238, 255, ${alpha * 0.85})`);
-            grad.addColorStop(0.72, `rgba(175, 220, 255, ${alpha * 0.28})`);
-            grad.addColorStop(1, 'rgba(175, 220, 255, 0)');
+        float ign(vec2 p) {
+          return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+        }
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                     mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float fbmClouds(vec2 p) {
+          float v = 0.0, amp = 0.52;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 5; i++) { v += amp * vnoise(p); p = rot * p * 2.03 + vec2(17.1, 31.7); amp *= 0.5; }
+          return v;
+        }
+        vec3 sampleAppHDR(vec2 uv) {
+          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
+          vec3 c = texture2D(uAppTex, uv).rgb;
+          float peak = max(c.r, max(c.g, c.b));
+          float luma = dot(c, vec3(0.299, 0.587, 0.114));
+          float mask = smoothstep(0.30, 0.84, max(luma, peak * 0.84));
+          return c * mask * (0.95 + 2.35 * mask * mask);
+        }
+        float wordBacklightSource(vec2 uv, float clouds) {
+          vec2 d = (uv - uWordRect.xy) / max(uWordRect.zw, vec2(0.02));
+          vec2 q = abs(d) - vec2(0.76, 0.42);
+          float boxDist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+          return (1.0 - smoothstep(-0.18, 0.42, boxDist)) * (0.58 + 0.72 * smoothstep(0.26, 0.78, clouds));
+        }
+        void main() {
+          vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+          float jitter = ign(gl_FragCoord.xy + fract(uTime * 13.7) * 97.0);
+          float clouds = fbmClouds(vUv * aspect * 2.65 + vec2(uTime * 0.038, -uTime * 0.019));
+          float fineClouds = fbmClouds(vUv * aspect * 6.2 - vec2(uTime * 0.055, uTime * 0.024));
+          vec3 totalRays = vec3(0.0);
+
+          if (uRayPower > 0.001) {
+            if (uWordVis > 0.005) {
+              vec2 sunW = vec2(uWordRect.x + sin(uTime * 0.36) * uWordRect.z * 0.34,
+                               uWordRect.y - uWordRect.w * 0.52 + cos(uTime * 0.24) * 0.018);
+              vec2 deltaW = (sunW - vUv) * 0.86 / 84.0;
+              vec2 coordW = vUv + deltaW * jitter;
+              float decayW = 1.0, accumW = 0.0;
+              for (int i = 0; i < 84; i++) {
+                coordW += deltaW;
+                if (coordW.x >= 0.0 && coordW.x <= 1.0 && coordW.y >= 0.0 && coordW.y <= 1.0) {
+                  float occ = texture2D(uWordTex, coordW).r * uWordVis;
+                  float cLoc = fbmClouds(coordW * aspect * 4.4 + vec2(uTime * 0.05, -uTime * 0.02));
+                  accumW += wordBacklightSource(coordW, cLoc) * (1.0 - occ) * decayW;
+                }
+                decayW *= 0.974;
+              }
+              vec3 warmSun = mix(vec3(0.90, 0.95, 1.00), vec3(1.00, 0.96, 0.88), smoothstep(0.3, 0.75, clouds));
+              totalRays += warmSun * (accumW / 84.0) * uWordVis * 2.55;
+            }
+
+            vec2 roomFocus = vec2(0.53 + sin(uTime * 0.25) * 0.025, 0.55 + cos(uTime * 0.19) * 0.02);
+            vec2 toEdge = vUv - roomFocus;
+            vec3 appIn = vec3(0.0); float decIn = 1.0;
+            vec2 stepIn = toEdge * 0.72 / 56.0, pIn = vUv + stepIn * jitter;
+            for (int i = 0; i < 56; i++) {
+              pIn += stepIn;
+              float wb = 1.0 - texture2D(uWordTex, clamp(pIn, 0.0, 1.0)).r * uWordVis * 0.82;
+              appIn += sampleAppHDR(pIn) * wb * decIn; decIn *= 0.962;
+            }
+            appIn /= 56.0;
+
+            vec3 appOut = vec3(0.0); float decOut = 1.0;
+            vec2 stepOut = (vec2(-0.04, -0.16) - toEdge * 0.24) / 28.0, pOut = vUv + stepOut * jitter;
+            for (int j = 0; j < 28; j++) { pOut += stepOut; appOut += sampleAppHDR(pOut) * decOut; decOut *= 0.945; }
+            appOut /= 28.0;
+
+            vec3 mie = vec3(0.0);
+            for (int k = 0; k < 12; k++) {
+              float fk = float(k), ang = fk * 2.399963 + jitter * 0.5, rad = 0.008 + fk * 0.0075;
+              mie += sampleAppHDR(vUv + vec2(cos(ang), sin(ang)) * rad / aspect) * (1.0 - fk / 14.0);
+            }
+            mie /= 6.5;
+
+            vec3 anam = vec3(0.0);
+            for (int m = -5; m <= 5; m++) {
+              float fm = float(m), dx = (fm + (jitter - 0.5) * 0.6) * 0.022;
+              anam += sampleAppHDR(vUv + vec2(dx, 0.0)) * vec3(0.86, 0.95, 1.08) * exp(-abs(fm) * 0.52);
+            }
+            anam /= 6.8;
+
+            float mist = 0.72 + 0.56 * smoothstep(0.22, 0.82, mix(clouds, fineClouds, 0.45));
+            totalRays += ((appIn * 1.65 + appOut * 1.05) * mist + mie * 0.62 + anam * 0.34) * (0.68 + 0.52 * (1.0 - uWhiteAlpha * 0.45));
           }
-          curtainCtx.fillStyle = grad;
-          curtainCtx.beginPath();
-          curtainCtx.moveTo(0, -4);
-          curtainCtx.lineTo(len, -len * Math.tan(hw));
-          curtainCtx.lineTo(len, len * Math.tan(hw));
-          curtainCtx.lineTo(0, 4);
-          curtainCtx.closePath();
-          curtainCtx.fill();
-          curtainCtx.restore();
+
+          vec3 mappedRays = 1.0 - exp(-totalRays * uRayPower * 1.42);
+          float cloudShadow = 1.0 - smoothstep(0.25, 0.85, clouds * 0.7 + fineClouds * 0.3);
+          vec3 overcast = mix(vec3(0.88, 0.91, 0.96), vec3(0.76, 0.81, 0.90), cloudShadow);
+          vec3 onWhite = clamp(mix(vec3(1.0), overcast, uRayPower * 0.42) + mappedRays * 0.92, 0.0, 1.0);
+
+          float rayAlpha = clamp(max(mappedRays.r, max(mappedRays.g, mappedRays.b)) * 0.88, 0.0, 1.0);
+          float outAlpha = clamp(uWhiteAlpha + (1.0 - uWhiteAlpha) * rayAlpha, 0.0, 1.0);
+          vec3 outRgb = min(mix(mappedRays * 0.94, onWhite, uWhiteAlpha), vec3(outAlpha));
+          gl_FragColor = vec4(outRgb, outAlpha);
         }
+      `;
 
-        curtainCtx.globalCompositeOperation = 'lighter';
-        const bloomR = maxR * (0.48 + 0.16 * rayPower);
-        const core = curtainCtx.createRadialGradient(cx, cy, 4, cx, cy, bloomR);
-        core.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, rayPower * 0.95)})`);
-        core.addColorStop(0.18, `rgba(255, 246, 222, ${rayPower * 0.68})`);
-        core.addColorStop(0.45, `rgba(255, 224, 175, ${rayPower * 0.26})`);
-        core.addColorStop(0.76, `rgba(180, 222, 255, ${rayPower * 0.1})`);
-        core.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        curtainCtx.fillStyle = core;
-        curtainCtx.beginPath();
-        curtainCtx.arc(cx, cy, bloomR, 0, Math.PI * 2);
-        curtainCtx.fill();
+      let glPipe = null;
+      const appOff = document.createElement('canvas');
+      const appOffCtx = appOff.getContext('2d');
+      const wordOff = document.createElement('canvas');
+      const wordOffCtx = wordOff.getContext('2d');
+      let canSampleBgImg = null;
 
-        const sw = vw * (0.42 + 0.18 * rayPower), sh = Math.max(24, vh * 0.055) * (0.7 + 0.3 * rayPower);
-        const sg = curtainCtx.createLinearGradient(cx - sw, cy, cx + sw, cy);
-        sg.addColorStop(0, 'rgba(160, 215, 255, 0)');
-        sg.addColorStop(0.28, `rgba(210, 236, 255, ${rayPower * 0.24})`);
-        sg.addColorStop(0.46, `rgba(255, 244, 218, ${rayPower * 0.58})`);
-        sg.addColorStop(0.5, `rgba(255, 255, 255, ${rayPower * 0.9})`);
-        sg.addColorStop(0.54, `rgba(255, 244, 218, ${rayPower * 0.58})`);
-        sg.addColorStop(0.72, `rgba(210, 236, 255, ${rayPower * 0.24})`);
-        sg.addColorStop(1, 'rgba(160, 215, 255, 0)');
-        curtainCtx.fillStyle = sg;
-        curtainCtx.beginPath();
-        curtainCtx.ellipse(cx, cy, sw, sh * 0.45, 0, 0, Math.PI * 2);
-        curtainCtx.fill();
+      function checkClean(source) {
+        try {
+          const tc = document.createElement('canvas'); tc.width = 1; tc.height = 1;
+          const tctx = tc.getContext('2d'); tctx.drawImage(source, 0, 0, 1, 1); tctx.getImageData(0, 0, 1, 1);
+          return true;
+        } catch { return false; }
+      }
 
-        const ghosts = [
-          { pos: -0.34, r: 0.055, col: '255, 218, 162', a: 0.22 },
-          { pos: -0.18, r: 0.024, col: '185, 230, 255', a: 0.3 },
-          { pos: 0.22, r: 0.038, col: '255, 236, 198', a: 0.26 },
-          { pos: 0.42, r: 0.072, col: '175, 222, 255', a: 0.18 },
-          { pos: 0.62, r: 0.03, col: '255, 210, 175', a: 0.16 },
-        ];
-        for (const g of ghosts) {
-          const gx = cx + vw * 0.28 * g.pos, gy = cy + vh * 0.16 * g.pos;
-          const gr = Math.min(vw, vh) * g.r * (0.85 + 0.15 * Math.sin(t * 1.4 + g.pos * 9));
-          const gg = curtainCtx.createRadialGradient(gx, gy, gr * 0.1, gx, gy, gr);
-          gg.addColorStop(0, `rgba(${g.col}, ${rayPower * g.a * 0.4})`);
-          gg.addColorStop(0.72, `rgba(${g.col}, ${rayPower * g.a})`);
-          gg.addColorStop(0.92, `rgba(255, 255, 255, ${rayPower * g.a * 0.85})`);
-          gg.addColorStop(1, `rgba(${g.col}, 0)`);
-          curtainCtx.fillStyle = gg;
-          curtainCtx.beginPath();
-          curtainCtx.arc(gx, gy, gr, 0, Math.PI * 2);
-          curtainCtx.fill();
+      function initCurtainGL() {
+        if (glPipe) return glPipe;
+        const gl = curtainCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true }) ||
+                   curtainCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true });
+        if (!gl) return null;
+        const mk = (tp, s) => { const sh = gl.createShader(tp); gl.shaderSource(sh, s); gl.compileShader(sh); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
+        const vs = mk(gl.VERTEX_SHADER, VERT_GL), fs = mk(gl.FRAGMENT_SHADER, FRAG_GL);
+        if (!vs || !fs) return null;
+        const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+        gl.useProgram(prog);
+        const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+        const mkTex = (u) => {
+          const tx = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, tx);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          return tx;
+        };
+        const appTex = mkTex(0), wordTex = mkTex(1);
+        gl.uniform1i(gl.getUniformLocation(prog, 'uAppTex'), 0);
+        gl.uniform1i(gl.getUniformLocation(prog, 'uWordTex'), 1);
+        glPipe = {
+          gl, prog, appTex, wordTex,
+          uRes: gl.getUniformLocation(prog, 'uRes'),
+          uTime: gl.getUniformLocation(prog, 'uTime'),
+          uWhiteAlpha: gl.getUniformLocation(prog, 'uWhiteAlpha'),
+          uRayPower: gl.getUniformLocation(prog, 'uRayPower'),
+          uWordVis: gl.getUniformLocation(prog, 'uWordVis'),
+          uWordRect: gl.getUniformLocation(prog, 'uWordRect'),
+        };
+        return glPipe;
+      }
+
+      function paintDemoAppBright(w, h, vw, vh) {
+        const sx = w / Math.max(1, vw), sy = h / Math.max(1, vh);
+        appOffCtx.fillStyle = '#000000';
+        appOffCtx.fillRect(0, 0, w, h);
+        const fr = frameEl.getBoundingClientRect();
+        const zoomed = frameEl.classList.contains('zoomed');
+        if (canSampleBgImg === null && bgImgEl && bgImgEl.complete) canSampleBgImg = checkClean(bgImgEl);
+        if (canSampleBgImg && bgImgEl) {
+          appOffCtx.save();
+          appOffCtx.globalAlpha = zoomed ? 0.35 : 1.0;
+          appOffCtx.drawImage(bgImgEl, fr.left * sx, fr.top * sy, fr.width * sx, fr.height * sy);
+          appOffCtx.restore();
+          if (checkClean(canvas)) {
+            const cr = canvas.getBoundingClientRect();
+            appOffCtx.drawImage(canvas, cr.left * sx, cr.top * sy, cr.width * sx, cr.height * sy);
+          }
+        } else {
+          // Dokładna mapa jasnych zdjęć i przycisków na market_bg.jpg dla trybu file://
+          const mul = zoomed ? 0.38 : 1.0;
+          const addBox = (nx, ny, nw, nh, col) => {
+            appOffCtx.fillStyle = col;
+            appOffCtx.fillRect((fr.left + fr.width * nx) * sx, (fr.top + fr.height * ny) * sy, fr.width * nw * sx, fr.height * nh * sy);
+          };
+          addBox(0.016, 0.186, 0.146, 0.168, `rgba(244, 242, 236, ${0.95 * mul})`); // Zdjęcie białego routera TP-Link
+          addBox(0.068, 0.292, 0.062, 0.026, `rgba(255, 186, 52, ${0.98 * mul})`);  // Żółte porty LAN
+          addBox(0.016, 0.368, 0.146, 0.168, `rgba(218, 178, 134, ${0.86 * mul})`); // Zdjęcie Tube Screamer
+          addBox(0.032, 0.408, 0.032, 0.095, `rgba(92, 224, 172, ${0.92 * mul})`);  // Zielony efekt gitarowy
+          addBox(0.758, 0.088, 0.060, 0.038, `rgba(217, 122, 50, ${0.94 * mul})`);  // Przycisk +WYSTAW
+          addBox(0.840, 0.180, 0.152, 0.062, `rgba(217, 122, 50, ${0.94 * mul})`);  // Zakładka MARKET
+          addBox(0.015, 0.092, 0.072, 0.032, `rgba(214, 198, 255, ${0.85 * mul})`); // Nagłówek MARKET
+          addBox(0.015, 0.018, 0.058, 0.024, `rgba(217, 122, 50, ${0.85 * mul})`);  // BIMITY
+          if (duckWidgetEl) {
+            const dr = duckWidgetEl.getBoundingClientRect();
+            const gx = (dr.left + dr.width * 0.5) * sx, gy = (dr.top + dr.height * 0.56) * sy, gr = Math.min(dr.width * sx, dr.height * sy) * 0.38;
+            const g = appOffCtx.createRadialGradient(gx, gy, gr * 0.1, gx, gy, gr);
+            g.addColorStop(0, 'rgba(255, 252, 244, 0.96)'); g.addColorStop(0.6, 'rgba(255, 215, 160, 0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+            appOffCtx.fillStyle = g; appOffCtx.fillRect(dr.left * sx, dr.top * sy, dr.width * sx, dr.height * sy);
+          }
         }
-        curtainCtx.restore();
       }
 
       function setCurtain(nextMode) {
@@ -1296,28 +1401,66 @@
         curtainBlack.classList.toggle('open', curtainMode === 'black');
         curtainWhite.classList.toggle('open', curtainMode === 'white');
         if (curtainMode === 'white') {
+          const pipe = initCurtainGL();
           const startTs = performance.now();
           const TOTAL_SEC = 11.4;
+          let fc = 0;
           const stepWhite = (now) => {
             const t = (now - startTs) / 1000;
             const vw = window.innerWidth, vh = window.innerHeight;
-            const whiteAlpha = 1 - smoothstep(7.2, 10.2, t);
-            curtainWhiteBg.style.opacity = whiteAlpha.toFixed(4);
-            const wordIn = easeOut(clamp((t - 1.8) / 1.6, 0, 1));
-            const wordOut = 1 - easeOut(clamp((t - 6.6) / 1.6, 0, 1));
-            const wordVis = t < 5.0 ? wordIn : wordOut;
+            fc++;
+            const whiteAlpha = 1 - smoothstep(7.0, 10.0, t);
+            const wordIn = easeOut(clamp((t - 1.5) / 1.4, 0, 1));
+            const wordOut = 1 - easeOut(clamp((t - 6.5) / 1.4, 0, 1));
+            const wordVis = t < 4.8 ? wordIn : wordOut;
             const wordBlur = (1 - wordVis) * 12;
             const wordScale = 0.965 + 0.035 * wordVis;
-            const wordY = t < 5.0 ? (1 - wordVis) * 10 : -(1 - wordVis) * 8;
+            const wordY = t < 4.8 ? (1 - wordVis) * 10 : -(1 - wordVis) * 8;
+            const rayPower = smoothstep(4.5, 6.8, t) * (1 - smoothstep(8.8, TOTAL_SEC, t));
+
             curtainWord.style.opacity = wordVis.toFixed(4);
             curtainWord.style.transform = `scale(${wordScale.toFixed(4)}) translateY(${wordY.toFixed(2)}px)`;
             curtainWord.style.filter = `blur(${wordBlur.toFixed(2)}px)`;
-            const rayPower = smoothstep(4.8, 7.2, t) * (1 - smoothstep(8.6, TOTAL_SEC, t));
-            const dpr = Math.min(2, window.devicePixelRatio || 1);
-            const tw = Math.round(vw * dpr), th = Math.round(vh * dpr);
-            if (curtainCanvas.width !== tw || curtainCanvas.height !== th) { curtainCanvas.width = tw; curtainCanvas.height = th; }
-            curtainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            renderGodRaysAndLens(vw, vh, t, rayPower, whiteAlpha);
+            curtainWord.style.textShadow = `0 0 ${Math.round(22 + 38 * rayPower)}px rgba(255, 250, 238, ${(0.35 + 0.65 * rayPower).toFixed(3)})`;
+
+            if (pipe) {
+              const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+              const glW = Math.max(2, Math.round(vw * dpr)), glH = Math.max(2, Math.round(vh * dpr));
+              if (curtainCanvas.width !== glW || curtainCanvas.height !== glH) { curtainCanvas.width = glW; curtainCanvas.height = glH; }
+              const tw = Math.max(2, Math.round(vw * 0.5)), th = Math.max(2, Math.round(vh * 0.5));
+              const resized = appOff.width !== tw || appOff.height !== th;
+              if (resized) { appOff.width = tw; appOff.height = th; wordOff.width = tw; wordOff.height = th; }
+              const gl = pipe.gl;
+
+              if (resized || fc === 1 || (rayPower > 0.002 && fc % 3 === 0)) {
+                paintDemoAppBright(tw, th, vw, vh);
+                gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pipe.appTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, appOff);
+              }
+
+              let wr = [0.5, 0.5, 0.32, 0.08];
+              if (rayPower > 0.002 && wordVis > 0.005) {
+                const st = window.getComputedStyle(curtainWord);
+                const r = curtainWord.getBoundingClientRect();
+                wr = [(r.left + r.width * 0.5) / vw, (r.top + r.height * 0.5) / vh, Math.max(0.08, r.width * 0.5 / vw), Math.max(0.03, r.height * 0.5 / vh)];
+                wordOffCtx.clearRect(0, 0, tw, th);
+                wordOffCtx.save(); wordOffCtx.scale(tw / vw, th / vh); wordOffCtx.translate(vw * 0.5, vh * 0.5 + wordY); wordOffCtx.scale(wordScale, wordScale);
+                wordOffCtx.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`; wordOffCtx.textAlign = 'center'; wordOffCtx.textBaseline = 'middle';
+                wordOffCtx.fillStyle = '#ffffff'; wordOffCtx.fillText('świadomość', 0, 0); wordOffCtx.restore();
+                gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pipe.wordTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wordOff);
+              } else if (fc === 1) {
+                wordOffCtx.clearRect(0, 0, tw, th);
+                gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pipe.wordTex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, wordOff);
+              }
+
+              gl.viewport(0, 0, glW, glH); gl.useProgram(pipe.prog);
+              gl.uniform2f(pipe.uRes, glW, glH); gl.uniform1f(pipe.uTime, t);
+              gl.uniform1f(pipe.uWhiteAlpha, whiteAlpha); gl.uniform1f(pipe.uRayPower, rayPower);
+              gl.uniform1f(pipe.uWordVis, wordVis); gl.uniform4f(pipe.uWordRect, wr[0], wr[1], wr[2], wr[3]);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
             if (t >= TOTAL_SEC) { setCurtain('white'); return; }
             curtainRaf = requestAnimationFrame(stepWhite);
           };
