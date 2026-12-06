@@ -14,6 +14,8 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
+import { DeskInventory } from '@/desk/screens/Inventory';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Mode = 'items' | 'make';
 
@@ -89,7 +91,7 @@ function BuildableList() {
   );
 }
 
-export default function StockScreen() {
+function PhoneStockScreen() {
   const { settings } = useSettings();
   const [mode, setMode] = useState<Mode>('items');
   const inventory = useInventory();
@@ -123,4 +125,8 @@ export default function StockScreen() {
       )}
     </Screen>
   );
+}
+
+export default function StockScreen() {
+  return useWideLayout() ? <DeskInventory /> : <PhoneStockScreen />;
 }
