@@ -24,6 +24,8 @@ import {
   type ListingForm,
 } from '@/features/market/logic';
 import type { ListingDetail } from '@/features/market/types';
+import { DeskSellForm } from '@/desk/screens/SellForm';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 type Params = {
   id?: string;
@@ -91,7 +93,7 @@ function CreateNew({ params }: { params: Params }) {
   return <ListingFormView listingId={null} initial={initial} initialFaults={parseFaultsParam(params.faults)} />;
 }
 
-export default function ListingEditScreen() {
+function PhoneListingEditScreen() {
   const { settings } = useSettings();
   const params = useLocalSearchParams<Params>();
   const id = idParam(params.id);
@@ -102,4 +104,15 @@ export default function ListingEditScreen() {
       {settings.offline ? <OfflineNotice /> : id == null ? <CreateNew params={params} /> : <EditExisting id={id} />}
     </Screen>
   );
+}
+
+export default function ListingEditScreen() {
+  const params = useLocalSearchParams<Params & { stock?: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskSellForm id={num(params.id)} type={params.type} componentId={num(params.component_id)} deviceId={num(params.device_id)} title={params.title} stockId={num(params.stock)} /> : <PhoneListingEditScreen />;
+}
+
+function num(v: string | undefined): number | undefined {
+  const n = v ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : undefined;
 }

@@ -22,8 +22,9 @@ type Props = {
 export function Photo({ type, id, fallback, icon = 'chip', style, credit, iconSize = 34 }: Props) {
   const c = useDesk();
   const { settings } = useSettings();
-  const main = useItemImages(type, id);
-  const alt = useItemImages(fallback?.type ?? type, main.data && main.data.items.length === 0 ? fallback?.id : null);
+  const main = useItemImages(type, id || null);
+  const noMain = !id || main.isError || (main.data != null && main.data.items.length === 0);
+  const alt = useItemImages(fallback?.type ?? type, noMain ? fallback?.id || null : null);
   const img = main.data?.items[0] ?? alt.data?.items[0];
   const uri = img ? imageUri(settings.serverUrl, img) : null;
   return (
