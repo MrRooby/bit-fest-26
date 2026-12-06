@@ -1,18 +1,22 @@
 /** Zakładki dolnej nawigacji z projektu (kolejność jak w `#bottom-nav`; ikony w BottomBar). */
+import type { Tone } from '@/theme/tones';
+
 export type TabId = 'catalog' | 'stock' | 'market' | 'community' | 'profile';
 
 export type TabDef = {
   id: TabId;
   label: string;
   href: '/catalog' | '/stock' | '/market' | '/community' | '/profile';
+  /** Kolor aktywnej zakładki z palety. */
+  tone: Tone;
 };
 
 export const TABS: readonly TabDef[] = [
-  { id: 'catalog', label: 'Katalog', href: '/catalog' },
-  { id: 'stock', label: 'Zapas', href: '/stock' },
-  { id: 'market', label: 'Market', href: '/market' },
-  { id: 'community', label: 'Społeczność', href: '/community' },
-  { id: 'profile', label: 'Profil', href: '/profile' },
+  { id: 'catalog', label: 'Katalog', href: '/catalog', tone: 'accent' },
+  { id: 'stock', label: 'Asortyment', href: '/stock', tone: 'green' },
+  { id: 'market', label: 'Market', href: '/market', tone: 'info' },
+  { id: 'community', label: 'Społeczność', href: '/community', tone: 'red' },
+  { id: 'profile', label: 'Profil', href: '/profile', tone: 'text' },
 ];
 
 const SEGMENT_TO_TAB = new Map<string, TabId>([

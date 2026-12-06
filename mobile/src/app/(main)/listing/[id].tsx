@@ -1,10 +1,12 @@
 /**
  * Szczegóły ogłoszenia (GUI.md ekran 16, projekt `listingDetail()`): zdjęcia z atrybucją, typ,
  * opis, cena z medianą przedmiotu, lokalizacja, usterki, wystawiający, przedmiot w katalogu.
- * Dla innych: „Potwierdzam” i „Napisz”. Dla autora: edycja, zamknięcie, sprzedaż/oddanie, usterki.
+ * Pod typem i rangą „Automatyczna wycena AI Kaczki”, w ich linii po prawej łapki w górę / w dół.
+ * Dla innych: „Napisz” na całą szerokość. Dla autora: edycja, sprzedaż/oddanie, usterki, na dole „Usuń ogłoszenie”.
+ * Przy „szukam” nie ma wyceny.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { ThumbsDown, ThumbsUp, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -17,6 +19,7 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
+import { IconButton } from '@/ui/IconButton';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { Tag } from '@/ui/Tag';
@@ -25,6 +28,7 @@ import { TrustBadge } from '@/ui/TrustBadge';
 
 import { useAddFault, useCloseListing, useDeleteFault, useListing, useVoteListing } from '@/features/market/api';
 import { ListingPhotos } from '@/features/market/components/ListingPhotos';
+import { ListingValuation } from '@/features/market/components/ListingValuation';
 import { ErrorCard, Loading } from '@/features/market/components/QueryState';
 import {
   LISTING_STATUS_LABELS,
@@ -38,6 +42,7 @@ import {
   listingStatus,
   medianLabel,
   soldActionLabel,
+  splitDuckValuation,
 } from '@/features/market/logic';
 import type { ListingDetail } from '@/features/market/types';
 import { ListingMap } from '@/features/market/map/ListingMap';
@@ -143,40 +148,81 @@ function ListingView({ listing }: { listing: ListingDetail }) {
   const close = useCloseListing();
   const uploads = useListingUploads(listing.id);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [thumb, setThumb] = useState<'up' | 'down' | null>(null);
 
   const isAuthor = listing.seller.username === settings.username;
   const status = listingStatus(listing);
   const open = status === 'active';
 
-  async function onVote() {
+  /** Łapka w górę to głos zaufania (`/api/votes`, przełącznik); łapka w dół zostaje lokalnie. */
+  async function toggleVote(): Promise<boolean | null> {
     try {
       const result = await vote.mutateAsync(listing.id);
-      toast.show(`Potwierdzono ogłoszenie (+${result.weight} pkt zaufania).`);
+      if (result.voted) toast.show(`Potwierdzono ogłoszenie (+${result.weight} pkt zaufania).`);
+      return result.voted;
     } catch (error) {
       toast.show(describeError(error));
+      return null;
     }
+  }
+
+  async function onThumbUp() {
+    const voted = await toggleVote();
+    if (voted !== null) setThumb(voted ? 'up' : null);
+  }
+
+  async function onThumbDown() {
+    if (thumb === 'up') {
+      const voted = await toggleVote();
+      if (voted !== null) setThumb(voted ? 'up' : 'down');
+      return;
+    }
+    setThumb(thumb === 'down' ? null : 'down');
   }
 
   async function onClose() {
     try {
       await close.mutateAsync(listing.id);
       setConfirmClose(false);
-      toast.show('Ogłoszenie zamknięte.');
+      toast.show('Ogłoszenie usunięte.');
+      if (router.canGoBack()) router.back();
     } catch (error) {
       toast.show(describeError(error));
     }
   }
 
   const id = String(listing.id);
+  const { valuation, rest: description } = splitDuckValuation(listing.description);
 
   return (
     <>
       <Heading title={listing.title} raw />
-      <View style={styles.tags}>
-        <Tag label={LISTING_TYPE_LABELS[listing.type]} />
-        <TrustBadge rank={listing.trust_rank} points={listing.trust_points} />
-        {status !== 'active' ? <Tag label={LISTING_STATUS_LABELS[status]} tone="warn" /> : null}
+      <View style={styles.tagsLine}>
+        <View style={styles.tags}>
+          <Tag label={LISTING_TYPE_LABELS[listing.type]} />
+          <TrustBadge rank={listing.trust_rank} points={listing.trust_points} />
+          {status !== 'active' ? <Tag label={LISTING_STATUS_LABELS[status]} tone="warn" /> : null}
+        </View>
+        <View style={styles.thumbs}>
+          <IconButton
+            icon={ThumbsUp}
+            label="Łapka w górę"
+            tone="green"
+            selected={thumb === 'up'}
+            disabled={isAuthor || vote.isPending}
+            onPress={() => void onThumbUp()}
+          />
+          <IconButton
+            icon={ThumbsDown}
+            label="Łapka w dół"
+            tone="red"
+            selected={thumb === 'down'}
+            disabled={isAuthor || vote.isPending}
+            onPress={() => void onThumbDown()}
+          />
+        </View>
       </View>
+      {listing.type !== 'seek' ? <ListingValuation item={listing.item} valuation={valuation} /> : null}
       <ListingPhotos key={listing.id} listing={listing} />
       {uploads.pending || uploads.failed ? (
         <AppText variant="meta">
@@ -187,9 +233,9 @@ function ListingView({ listing }: { listing: ListingDetail }) {
       ) : null}
 
       <Card>
-        {listing.description ? (
+        {description ? (
           <AppText raw variant="p" style={styles.description}>
-            {listing.description}
+            {description}
           </AppText>
         ) : null}
         <Line label="Cena">
@@ -286,17 +332,6 @@ function ListingView({ listing }: { listing: ListingDetail }) {
         </Card>
       ) : null}
 
-      {confirmClose ? (
-        <Card notice>
-          <AppText bold>Zamknąć ogłoszenie?</AppText>
-          <AppText variant="p">Zamknięte ogłoszenie zniknie z Marketu. Nie da się go ponownie otworzyć.</AppText>
-          <View style={styles.actions}>
-            <Button label="Tak, zamknij" onPress={() => void onClose()} loading={close.isPending} style={styles.action} />
-            <Button label="Anuluj" variant="muted" onPress={() => setConfirmClose(false)} style={styles.action} />
-          </View>
-        </Card>
-      ) : null}
-
       <View style={styles.actions}>
         {isAuthor ? (
           <>
@@ -307,9 +342,6 @@ function ListingView({ listing }: { listing: ListingDetail }) {
                 style={styles.action}
                 onPress={() => router.push({ pathname: '/listing/edit', params: { id } })}
               />
-            ) : null}
-            {open ? (
-              <Button label="Zamknij" variant="secondary" style={styles.action} onPress={() => setConfirmClose(true)} />
             ) : null}
             {canMarkSold(listing) ? (
               <Button
@@ -324,21 +356,29 @@ function ListingView({ listing }: { listing: ListingDetail }) {
         ) : (
           <>
             <Button
-              label="Potwierdzam"
-              variant="secondary"
-              style={styles.action}
-              loading={vote.isPending}
-              onPress={() => void onVote()}
-            />
-            <Button
               label="Napisz"
               variant="secondary"
-              style={styles.action}
+              style={styles.fullWidth}
               onPress={() => router.push({ pathname: '/chat/[listingId]', params: { listingId: id } })}
             />
           </>
         )}
       </View>
+
+      {isAuthor && open ? (
+        confirmClose ? (
+          <Card notice>
+            <AppText bold>Usunąć ogłoszenie?</AppText>
+            <AppText variant="p">Usunięte ogłoszenie zniknie z Marketu. Nie da się go przywrócić.</AppText>
+            <View style={styles.actions}>
+              <Button label="Tak, usuń" onPress={() => void onClose()} loading={close.isPending} style={styles.action} />
+              <Button label="Anuluj" variant="muted" onPress={() => setConfirmClose(false)} style={styles.action} />
+            </View>
+          </Card>
+        ) : (
+          <Button label="Usuń ogłoszenie" variant="secondary" onPress={() => setConfirmClose(true)} style={styles.deleteButton} />
+        )
+      ) : null}
     </>
   );
 }
@@ -380,7 +420,9 @@ export default function ListingScreen() {
 }
 
 const styles = StyleSheet.create({
-  tags: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 4 },
+  tagsLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  tags: { flex: 1, flexDirection: 'row', flexWrap: 'wrap' },
+  thumbs: { flexDirection: 'row', gap: 7 },
   description: { marginTop: 0 },
   listline: { paddingVertical: 10, borderBottomWidth: 1 },
   lineText: { fontSize: 11 },
@@ -390,5 +432,7 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
   action: { flexGrow: 1, flexBasis: 125 },
+  fullWidth: { flexBasis: '100%', flexGrow: 1 },
+  deleteButton: { marginBottom: 13 },
   miniMap: { height: 170, marginVertical: 10, overflow: 'hidden' },
 });

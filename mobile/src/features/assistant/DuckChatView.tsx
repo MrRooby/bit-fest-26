@@ -8,7 +8,6 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { describeError } from '@/api/client';
 import { DuckChatter, type ChatterMode } from '@/duck/DuckChatter';
-import { useKeyboardInset } from '@/features/community/useKeyboardInset';
 import { useSettings } from '@/settings/SettingsProvider';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
@@ -33,6 +32,7 @@ import {
   type AskFailure,
 } from './logic';
 import type { AskRequest, ChatMessage, ScanContext } from './types';
+import { useComposeLift } from './useComposeLift';
 
 export type DuckChatContext = {
   componentId?: number | null;
@@ -44,7 +44,7 @@ export type DuckChatContext = {
 const STARTER_PROMPTS = [
   'Co warto odzyskać z zasilacza ATX?',
   'Jak sprawdzić tranzystor MOSFET?',
-  'Co mogę zrobić z mojego zapasu?',
+  'Co mogę zrobić z mojego asortymentu?',
 ] as const;
 
 type Failure = { failure: AskFailure; question: string };
@@ -150,11 +150,11 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
   const controller = useRef<AbortController | null>(null);
   const talkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { ref: keyboardRef, onLayout: onKeyboardLayout, inset: keyboardInset } = useKeyboardInset();
+  const composeLift = useComposeLift();
 
   const maxChars = status.data?.max_question_chars || DEFAULT_MAX_QUESTION_CHARS;
   const enabled = status.data?.enabled === true;
-  const compactHeader = keyboardInset > 0 || messages.length > 1;
+  const compactHeader = composeLift.lift > 0 || messages.length > 1;
 
   const clearTimers = useCallback(() => {
     if (talkTimer.current) clearTimeout(talkTimer.current);
@@ -315,7 +315,7 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
 
   return (
     <Screen fixed>
-      <View ref={keyboardRef} onLayout={onKeyboardLayout} style={[styles.flex, { paddingBottom: keyboardInset }]}>
+      <View style={[styles.flex, { paddingBottom: composeLift.lift }]}>
         <ChatHeader mode={mode} status={statusText} compact={compactHeader} onReset={reset} />
         {context ? <ContextBanner context={context} onDismiss={() => setDismissedContext(initialContext)} /> : null}
         <FlatList<ChatMessage>
@@ -381,6 +381,8 @@ export function DuckChatView({ initialContext = null }: { initialContext?: DuckC
           sending={sending}
           disabled={!enabled}
           maxChars={maxChars}
+          onFocus={composeLift.onFocus}
+          onBlur={composeLift.onBlur}
         />
       </View>
     </Screen>

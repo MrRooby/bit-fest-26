@@ -70,7 +70,7 @@ export default function PersonScreen() {
           ))}
 
           <AppText variant="h2" accessibilityRole="header">
-            Publiczny zapas
+            Publiczny asortyment
           </AppText>
           {inventory.isPending ? <Loading /> : null}
           {inventory.isError ? <ErrorCard error={inventory.error} onRetry={() => inventory.refetch()} /> : null}

@@ -1,6 +1,7 @@
 /** Lewy pasek zakładek w szerokim układzie: te same zakładki co dolna nawigacja, pionowo. */
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { toneColor } from '@/theme/tones';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
@@ -19,7 +20,7 @@ export function SideBar({ tabs, width }: { tabs: ActiveTab; width: number }) {
     >
       {TABS.map((tab) => {
         const isActive = tab.id === active;
-        const color = isActive ? colors.accent : colors.muted;
+        const color = isActive ? toneColor(colors, tab.tone) : colors.muted;
         const Icon = TAB_ICONS[tab.id];
         return (
           <Pressable
@@ -29,7 +30,7 @@ export function SideBar({ tabs, width }: { tabs: ActiveTab; width: number }) {
             onPress={() => select(tab)}
             style={({ pressed }) => [
               styles.button,
-              { borderBottomColor: colors.line, borderLeftColor: isActive ? colors.accent : 'transparent' },
+              { borderBottomColor: colors.line, borderLeftColor: isActive ? color : 'transparent' },
               isActive && { backgroundColor: colors.highlight },
               pressed && !isActive && { opacity: 0.7 },
             ]}

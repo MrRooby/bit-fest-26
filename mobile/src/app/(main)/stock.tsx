@@ -24,8 +24,8 @@ import { useToast } from '@/ui/Toast';
 type Mode = 'items' | 'make';
 
 const MODES = [
-  { value: 'items', label: 'Mój zapas' },
-  { value: 'make', label: 'Co mogę zrobić' },
+  { value: 'items', label: 'Mój asortyment' },
+  { value: 'make', label: 'Kraftowanie' },
 ] as const;
 
 type StockListItem =
@@ -70,9 +70,9 @@ export default function StockScreen() {
 
   const heading =
     mode === 'items' ? (
-      <Heading title="Mój zapas" description="Części luzem i całe urządzenia." />
+      <Heading title="Mój asortyment" description="Części luzem i całe urządzenia." />
     ) : (
-      <Heading title="Co mogę zrobić" description="Instrukcje według dostępnych części, także z urządzeń." />
+      <Heading title="Kraftowanie" description="Instrukcje według dostępnych części, także z urządzeń." />
     );
 
   if (settings.offline) {
@@ -158,8 +158,8 @@ export default function StockScreen() {
             <EmptyNotice
               text={
                 mode === 'items'
-                  ? 'Zapas jest pusty. Dodaj części luzem albo całe urządzenia.'
-                  : 'Żadna instrukcja nie korzysta jeszcze z części z Twojego zapasu.'
+                  ? 'Asortyment jest pusty. Dodaj części luzem albo całe urządzenia.'
+                  : 'Żadna instrukcja nie korzysta jeszcze z części z Twojego asortymentu.'
               }
             />
           ) : undefined

@@ -14,6 +14,7 @@ import { TrustBadge } from '@/ui/TrustBadge';
 import {
   LISTING_STATUS_LABELS,
   LISTING_TYPE_LABELS,
+  LISTING_TYPE_TONES,
   formatCoordinates,
   listingPriceLabel,
   listingStatus,
@@ -47,6 +48,7 @@ export function ListingCard({ listing, showLocation }: Props) {
     <ItemCard
       title={listing.title}
       meta={t(LISTING_TYPE_LABELS[listing.type])}
+      metaTone={LISTING_TYPE_TONES[listing.type]}
       extra={extra}
       imageUri={image ? imageUri(settings.serverUrl, image) : null}
       onPress={() => router.push({ pathname: '/listing/[id]', params: { id: String(listing.id) } })}

@@ -143,7 +143,7 @@ export function DeskPanel({ width }: { width: number }) {
           </AppText>
           <View style={styles.kpiGrid}>
             <Kpi label="Ogłoszenia" value={offline ? '—' : kpiText(listings.data?.total)} />
-            <Kpi label="Mój zapas" value={offline ? '—' : kpiText(inventory.data?.total)} />
+            <Kpi label="Mój asortyment" value={offline ? '—' : kpiText(inventory.data?.total)} />
           </View>
           <View style={styles.actions}>
             <Action label="AI Kaczka (czat)" icon={MessageCircle} href="/duck-chat" highlight />

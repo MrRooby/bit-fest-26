@@ -56,7 +56,7 @@ export const EN_WORDS: Record<string, string> = {
   'Tuptanie': 'Waddling',
 
   'Katalog': 'Catalog',
-  'Zapas': 'Stock',
+  'Asortyment': 'Inventory',
   'Market': 'Marketplace',
   'Społeczność': 'Community',
 
@@ -80,7 +80,7 @@ export const EN_WORDS: Record<string, string> = {
   'Dodaj komponent': 'Add component',
   'Dodaj urządzenie': 'Add device',
   'Nowa instrukcja': 'New guide',
-  'Dodaj do zapasu': 'Add to stock',
+  'Dodaj do asortymentu': 'Add to inventory',
   'Wystaw ogłoszenie': 'Post a listing',
   'Dodaj ogłoszenie': 'Add listing',
   'Rodzaj przedmiotu': 'Item type',
@@ -126,8 +126,8 @@ export const EN_WORDS: Record<string, string> = {
   'Występuje w urządzeniach': 'Found in devices',
   'Co jest w środku': "What's inside",
 
-  'Mój zapas': 'My stock',
-  'Co mogę zrobić': 'What can I make',
+  'Mój asortyment': 'My inventory',
+  'Kraftowanie': 'Crafting',
   'Dodaj pozycję': 'Add item',
   'Ilość': 'Quantity',
   'Usterki': 'Faults',

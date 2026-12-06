@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { toneColor } from '@/theme/tones';
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
@@ -38,7 +39,7 @@ export function BottomBar({ tabs }: { tabs: ActiveTab }) {
     >
       {TABS.map((tab) => {
         const isActive = tab.id === active;
-        const color = isActive ? colors.accent : colors.muted;
+        const color = isActive ? toneColor(colors, tab.tone) : colors.muted;
         const Icon = TAB_ICONS[tab.id];
         return (
           <Pressable

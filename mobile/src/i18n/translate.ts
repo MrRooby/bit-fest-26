@@ -35,9 +35,27 @@ function isWordChar(char: string | undefined): boolean {
   return char.toLowerCase() !== char.toUpperCase() || (char >= '0' && char <= '9');
 }
 
-function matchCase(source: string, translated: string): string {
+function isUpper(char: string): boolean {
+  return char !== char.toLocaleLowerCase('pl') && char === char.toLocaleUpperCase('pl');
+}
+
+function isLower(char: string): boolean {
+  return char !== char.toLocaleUpperCase('pl') && char === char.toLocaleLowerCase('pl');
+}
+
+/**
+ * Wielkość liter jak w tekście źródłowym: CAŁE WIELKIE, a dla pierwszej litery
+ * „Słowo” → „Słowo” i „słowo” → „słowo”, nawet gdy wpis w słowniku ma inną wielkość.
+ */
+function matchCase(source: string, entry: Entry): string {
+  const translated = entry.translated;
   const hasLetters = source.toLowerCase() !== source.toUpperCase();
-  if (hasLetters && source === source.toUpperCase()) return translated.toUpperCase();
+  if (hasLetters && source.length > 1 && source === source.toUpperCase()) return translated.toUpperCase();
+  const first = translated.charAt(0);
+  if (isUpper(source.charAt(0)) && isLower(first)) return first.toLocaleUpperCase('pl') + translated.slice(1);
+  if (isLower(source.charAt(0)) && isUpper(entry.source.charAt(0)) && isUpper(first)) {
+    return first.toLocaleLowerCase('pl') + translated.slice(1);
+  }
   return translated;
 }
 
@@ -85,7 +103,7 @@ export function translate(text: string, language: Language): string {
       }
     }
     if (matched) {
-      out += matchCase(text.slice(i, i + matched.lower.length), matched.translated);
+      out += matchCase(text.slice(i, i + matched.lower.length), matched);
       i += matched.lower.length;
     } else {
       out += text[i];

@@ -172,7 +172,7 @@ export default function StockItemScreen() {
   if (settings.offline) {
     return (
       <Screen>
-        <Heading title="Pozycja zapasu" />
+        <Heading title="Pozycja asortymentu" />
         <OfflineNotice />
       </Screen>
     );
@@ -181,7 +181,7 @@ export default function StockItemScreen() {
   if (!item) {
     return (
       <Screen>
-        <Heading title="Pozycja zapasu" />
+        <Heading title="Pozycja asortymentu" />
         {query.isError ? <LoadError error={query.error} onRetry={() => query.refetch()} /> : <Loading />}
       </Screen>
     );

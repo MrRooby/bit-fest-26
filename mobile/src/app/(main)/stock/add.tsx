@@ -46,7 +46,7 @@ export default function StockAddScreen() {
     if (!picked || quantity === null) return;
     create.mutate(createBody(picked, quantity, isPublic), {
       onSuccess: (item) => {
-        toast.show('Pozycja dodana do zapasu.');
+        toast.show('Pozycja dodana do asortymentu.');
         router.replace(`/stock/${item.id}`);
       },
       onError: (error) => toast.show(describeError(error)),
@@ -88,7 +88,7 @@ export default function StockAddScreen() {
           </View>
           <View style={styles.actions}>
             <Button
-              label="Dodaj do zapasu"
+              label="Dodaj do asortymentu"
               disabled={!picked || quantity === null}
               loading={create.isPending}
               onPress={submit}

@@ -23,8 +23,21 @@ describe('translate', () => {
 
   it('przy niepasującej dłuższej frazie próbuje krótszej', () => {
     // „Dodaj komponent” pasuje do „Dodaj komponentów” tylko jako prefiks słowa, więc nie;
-    // wtedy samo „Dodaj” powinno się przetłumaczyć.
-    expect(translate('Dodaj komponentów', 'szl')).toBe('Przidej komponentów');
+    // wtedy „Dodaj” i „komponentów” tłumaczą się osobno.
+    expect(translate('Dodaj komponentów', 'szl')).toBe('Przidej kōmpōnyntōw');
+  });
+
+  it('tłumaczy pojedyncze słowa w dowolnym zdaniu i dopasowuje wielką literę', () => {
+    expect(translate('Usuń ogłoszenie', 'szl')).toBe('Wyciep ôgłoszynie');
+    expect(translate('Nie znaleziono.', 'szl')).toBe('Niy znŏleziono.');
+    expect(translate('Brak połączenia z serwerem.', 'szl')).toBe('Niy ma połōnczynia z serwerem.');
+    expect(translate('Coś poszło nie tak.', 'szl')).toBe('Cosik poszło niy tak.');
+    expect(translate('Tak, usuń', 'szl')).toBe('Ja, wyciep');
+  });
+
+  it('wpis z wielkiej litery w środku zdania pisze małą', () => {
+    // „Dodaj” jest w słowniku wielką literą.
+    expect(translate('Kliknij dodaj', 'szl')).toBe('Kliknij przidej');
   });
 
   it('zachowuje wielkie litery', () => {

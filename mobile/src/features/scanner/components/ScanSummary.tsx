@@ -163,7 +163,7 @@ export function ScanSummary({ result, onNewScan }: Props) {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: stockKeys.all });
-      toast.show('Dodano do zapasu.');
+      toast.show('Dodano do asortymentu.');
     },
     onError: (error) => {
       toast.show(describeError(error), { tone: 'error', raw: true });
@@ -295,7 +295,7 @@ export function ScanSummary({ result, onNewScan }: Props) {
         {!empty ? <Button label="Utwórz ogłoszenie" icon={Megaphone} large onPress={createListing} style={styles.cta} /> : null}
         {canAddStock ? (
           <Button
-            label="Dodaj do zapasu"
+            label="Dodaj do asortymentu"
             icon={PackagePlus}
             variant="secondary"
             loading={addStock.isPending}

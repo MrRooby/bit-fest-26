@@ -66,7 +66,7 @@ export function useInventoryItem(id: number) {
         const found = page.items.find((item) => item.id === id);
         if (found) return found;
         const next = nextOffset(page);
-        if (next === undefined) throw new ApiError(404, 'Nie znaleziono pozycji zapasu.');
+        if (next === undefined) throw new ApiError(404, 'Nie znaleziono pozycji asortymentu.');
         offset = next;
       }
     },

@@ -1,7 +1,12 @@
-/** Przyciski z projektu: `.btn` (akcent), `.btn.secondary` (obrys), `.btn.muted` (szary). */
+/**
+ * Przyciski z projektu: `.btn` (wypełniony), `.btn.secondary` (obrys), `.btn.muted` (szary).
+ * Kolor z palety według przeznaczenia (`buttonTone`): usuwanie czerwone,
+ * rozmowa i AI w czwartym kolorze, reszta w akcencie. `tone` nadpisuje ten wybór.
+ */
 import type { ComponentType } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { buttonTone, toneColor, type Tone } from '@/theme/tones';
 import { useAppTheme } from '@/theme/useAppTheme';
 
 import { AppText } from './AppText';
@@ -23,6 +28,8 @@ type Props = {
   raw?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** Kolor z palety; domyślnie wg etykiety. */
+  tone?: Tone;
 };
 
 export function Button({
@@ -37,11 +44,13 @@ export function Button({
   raw,
   style,
   accessibilityLabel,
+  tone,
 }: Props) {
   const { colors } = useAppTheme();
+  const color = toneColor(colors, tone ?? buttonTone(label));
   const palette = {
-    primary: { bg: colors.accent, border: colors.accent, text: colors.onAccent },
-    secondary: { bg: 'transparent', border: colors.accent, text: colors.accent },
+    primary: { bg: color, border: color, text: colors.onAccent },
+    secondary: { bg: 'transparent', border: color, text: color },
     muted: { bg: colors.panel2, border: colors.line, text: colors.text },
   }[variant];
   const inactive = disabled || loading;

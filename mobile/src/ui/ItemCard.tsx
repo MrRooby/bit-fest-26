@@ -6,6 +6,7 @@ import { ImageOff } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { toneColor, type Tone } from '@/theme/tones';
 import { useAppTheme } from '@/theme/useAppTheme';
 
 import { AppText } from './AppText';
@@ -23,12 +24,16 @@ type Props = {
   raw?: boolean;
   /** Bez miniatury (np. lista rozmów). */
   noImage?: boolean;
+  /** Kolor obramowania karty z palety. */
+  tone?: Tone;
+  /** Kolor metadanych z palety (np. typ ogłoszenia). */
+  metaTone?: Tone;
 };
 
-export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = true, noImage }: Props) {
+export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = true, noImage, tone, metaTone }: Props) {
   const { colors } = useAppTheme();
   return (
-    <Card onPress={onPress} accessibilityLabel={title}>
+    <Card onPress={onPress} accessibilityLabel={title} tone={tone}>
       <View style={styles.row}>
         {noImage ? null : imageUri ? (
           <Image source={{ uri: imageUri }} style={[styles.thumb, { borderColor: colors.line }]} resizeMode="cover" />
@@ -42,7 +47,7 @@ export function ItemCard({ title, meta, extra, imageUri, onPress, tags, raw = tr
             {title}
           </AppText>
           {meta ? (
-            <AppText variant="meta" raw={raw} numberOfLines={2}>
+            <AppText variant="meta" raw={raw} numberOfLines={2} color={metaTone ? toneColor(colors, metaTone) : undefined}>
               {meta}
             </AppText>
           ) : null}

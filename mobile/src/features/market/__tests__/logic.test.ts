@@ -13,6 +13,7 @@ import {
   numberToField,
   parseFaultsParam,
   parseLocation,
+  splitDuckValuation,
   parsePrice,
   pickMedian,
   type ListingForm,
@@ -176,5 +177,29 @@ describe('sprzedaż i oddanie', () => {
   it('lista kupujących bez siebie, z rozmówcami na początku', () => {
     expect(buyerCandidates(['ala', 'bob', 'me', 'cezary'], '', 'me', ['cezary'])).toEqual(['cezary', 'ala', 'bob']);
     expect(buyerCandidates(['ala', 'Bob'], 'bo', null)).toEqual(['Bob']);
+  });
+});
+
+describe('splitDuckValuation', () => {
+  const description = [
+    'Automatyczna wycena AI Kaczki.',
+    'Wykryte komponenty: Karta GPU Dual-Fan (~280 zł), RAM DDR4 2x8 GB (~110 zł), Kabel SATA (~15 zł).',
+    'Wszystkie 3 podzespoły z wgranego zdjęcia zostały wycenione i spakowanych do worka.',
+  ].join('\n');
+
+  it('wyciąga listę komponentów z cenami i podsumowanie, a resztę opisu zostawia', () => {
+    const { valuation, rest } = splitDuckValuation(`${description}\nStan dobry.`);
+    expect(valuation?.items).toEqual([
+      { name: 'Karta GPU Dual-Fan', price: '~280 zł' },
+      { name: 'RAM DDR4 2x8 GB', price: '~110 zł' },
+      { name: 'Kabel SATA', price: '~15 zł' },
+    ]);
+    expect(valuation?.summary).toBe('Wszystkie 3 podzespoły z wgranego zdjęcia zostały wycenione i spakowanych do worka.');
+    expect(rest).toBe('Stan dobry.');
+  });
+
+  it('bez fragmentu z worka zwraca null i cały opis', () => {
+    expect(splitDuckValuation('Zwykły opis.')).toEqual({ valuation: null, rest: 'Zwykły opis.' });
+    expect(splitDuckValuation(null)).toEqual({ valuation: null, rest: '' });
   });
 });
