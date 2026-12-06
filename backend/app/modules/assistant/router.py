@@ -1,5 +1,6 @@
 """Router FastAPI oraz helpery cyklu życia dla modułu asystenta Q&A (LLM)."""
 
+import asyncio
 from collections import deque
 import logging
 import math
@@ -9,9 +10,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, Header, Request, status
 from fastapi.responses import JSONResponse
 
+from app.core.knowledge_index import (
+    KnowledgeIndex,
+    KnowledgeIndexSettings,
+    MariaDBKnowledgeSource,
+    create_embedding_provider,
+    get_knowledge_index_settings,
+)
 from app.modules.assistant.config import AssistantSettings, get_assistant_settings
 from app.modules.assistant.errors import map_assistant_error
-from app.modules.assistant.knowledge import AssistantKnowledgeLookup, InventoryKnowledgeLookup
+from app.modules.assistant.indexed_knowledge import create_indexed_lookup
+from app.modules.assistant.knowledge import (
+    AssistantKnowledgeLookup,
+    InventoryKnowledgeLookup,
+    RecordsByIdLookup,
+)
 from app.modules.assistant.mariadb_knowledge import MariaDBKnowledgeLookup
 from app.modules.assistant.schemas import AskRequest, AskResponse, StatusResponse
 from app.modules.assistant.service import AssistantService, create_assistant_service
@@ -86,15 +99,47 @@ def _check_rate_limit(request: Request, limit_per_minute: int) -> int | None:
     return None
 
 
+def create_knowledge_index(
+    base: MariaDBKnowledgeLookup,
+    settings: KnowledgeIndexSettings | None = None,
+) -> KnowledgeIndex:
+    """Indeks wiedzy na puli połączeń bazowego lookupu (bez drugiej puli do MariaDB)."""
+    resolved = settings or get_knowledge_index_settings()
+    return KnowledgeIndex(
+        resolved,
+        MariaDBKnowledgeSource(base.get_pool),
+        create_embedding_provider(resolved),
+    )
+
+
+def _start_index(index: KnowledgeIndex) -> None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        logger.warning("Brak działającej pętli asyncio: indeks wiedzy nie zostanie uruchomiony.")
+        return
+    index.start()
+
+
 def setup_assistant(
     app: FastAPI,
     *,
     settings: AssistantSettings | None = None,
     knowledge: AssistantKnowledgeLookup | None = None,
     service: AssistantService | None = None,
+    knowledge_index: KnowledgeIndex | None = None,
+    index_settings: KnowledgeIndexSettings | None = None,
 ) -> None:
-    """Rejestruje singleton serwisu asystenta oraz warstwę wiedzy w `app.state`."""
+    """Rejestruje singleton serwisu asystenta oraz warstwę wiedzy w `app.state`.
+
+    Wstrzyknięte `knowledge` / `service` (testy) są używane bez zmian. W przeciwnym razie,
+    gdy jest `DATABASE_URL`, powstaje lookup MariaDB podpięty pod wspólny indeks wiedzy
+    (`knowledge_index` z argumentu, z `app.state.knowledge_index` albo nowy, gdy asystent
+    jest włączony). Warstwa B działa tylko przy `RAG_ENABLED=true`.
+    """
     resolved_settings = settings or get_assistant_settings()
+    resolved_index: KnowledgeIndex | None = None
+    owns_index = False
 
     if service is not None:
         owns_service = False
@@ -107,8 +152,19 @@ def setup_assistant(
             resolved_knowledge = knowledge
             owns_knowledge = False
         elif db_url := (resolved_settings.database_url or "").strip():
-            resolved_knowledge = MariaDBKnowledgeLookup.from_url(db_url)
+            base = MariaDBKnowledgeLookup.from_url(db_url)
+            resolved_knowledge = base
             owns_knowledge = True
+            resolved_index = knowledge_index or getattr(app.state, "knowledge_index", None)
+            can_index = isinstance(base, RecordsByIdLookup) and callable(
+                getattr(base, "get_pool", None)
+            )
+            if resolved_index is None and resolved_settings.assistant_enabled and can_index:
+                resolved_index = create_knowledge_index(base, index_settings)
+                owns_index = True
+                _start_index(resolved_index)
+            if resolved_index is not None and isinstance(base, RecordsByIdLookup):
+                resolved_knowledge = create_indexed_lookup(base, resolved_index)
         else:
             resolved_knowledge = None
             owns_knowledge = False
@@ -120,22 +176,32 @@ def setup_assistant(
     app.state.assistant_owns_service = owns_service
     app.state.assistant_knowledge = resolved_knowledge
     app.state.assistant_owns_knowledge = owns_knowledge
+    app.state.assistant_owns_knowledge_index = owns_index
+    if owns_index:
+        app.state.knowledge_index = resolved_index
     app.state.assistant_rate_limiter = {}
 
 
 async def shutdown_assistant(app: FastAPI) -> None:
-    """Zwalnia zasoby serwisu asystenta oraz warstwy wiedzy przy zamykaniu aplikacji."""
+    """Zwalnia zasoby serwisu asystenta, indeksu wiedzy i warstwy wiedzy."""
     service: AssistantService | None = getattr(app.state, "assistant_service", None)
     owns_service: bool = getattr(app.state, "assistant_owns_service", True)
     knowledge = getattr(app.state, "assistant_knowledge", None)
     owns_knowledge: bool = getattr(app.state, "assistant_owns_knowledge", True)
+    owns_index: bool = getattr(app.state, "assistant_owns_knowledge_index", False)
+    index: KnowledgeIndex | None = getattr(app.state, "knowledge_index", None)
 
     try:
         if service is not None and owns_service:
             await service.aclose()
     finally:
-        if knowledge is not None and owns_knowledge and hasattr(knowledge, "aclose"):
-            await knowledge.aclose()
+        try:
+            if index is not None and owns_index:
+                await index.aclose()
+                app.state.knowledge_index = None
+        finally:
+            if knowledge is not None and owns_knowledge and hasattr(knowledge, "aclose"):
+                await knowledge.aclose()
 
 
 def get_assistant_service(request: Request) -> AssistantService:
@@ -151,6 +217,7 @@ def get_assistant_service(request: Request) -> AssistantService:
 @router.get(
     "/status",
     response_model=StatusResponse,
+    response_model_exclude_none=True,
     summary="Status asystenta Q&A",
 )
 async def get_assistant_status(

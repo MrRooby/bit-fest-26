@@ -36,6 +36,7 @@ Krótki przewodnik po `backend/` dla agentów, które mają w nim pracować. Opi
 | prices | `modules/prices` | `/api/prices`, zadanie w tle `jobs.py` |
 | images | `modules/images` | `/api/images` |
 | sync | `modules/sync` | `/api/sync` |
+| notifications | `modules/notifications` | `/api/notifications` |
 | identification | `modules/identification` | `/api/identification` (moduł AI Kamila, opis w `docs/vlm/`) |
 | assistant | `modules/assistant` | brak `router.py`, endpointy nie są podpięte (opis planu w `docs/llm/`) |
 

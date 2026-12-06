@@ -39,7 +39,7 @@ services:
       VLM_MAX_CONCURRENCY: ${VLM_MAX_CONCURRENCY:-1}
       VLM_QUEUE_TIMEOUT_SECONDS: ${VLM_QUEUE_TIMEOUT_SECONDS:-30}
       VLM_TEMPERATURE: ${VLM_TEMPERATURE:-0.1}
-      VLM_MAX_TOKENS: ${VLM_MAX_TOKENS:-1500}
+      VLM_MAX_TOKENS: ${VLM_MAX_TOKENS:-3000}
       VLM_DISABLE_THINKING: ${VLM_DISABLE_THINKING:-true}
       VLM_FALLBACK_BASE_URL: ${VLM_FALLBACK_BASE_URL:-}
       VLM_FALLBACK_API_KEY: ${VLM_FALLBACK_API_KEY:-}
@@ -60,6 +60,23 @@ services:
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1200}
       LLM_ENABLE_THINKING: ${LLM_ENABLE_THINKING:-false}
       ASSISTANT_RATE_LIMIT_PER_MINUTE: ${ASSISTANT_RATE_LIMIT_PER_MINUTE:-30}
+      # Wspólny indeks wiedzy (Warstwa A zawsze; Warstwa B z embeddingami przy RAG_ENABLED=true).
+      RAG_ENABLED: ${RAG_ENABLED:-false}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://ollama:11434/v1}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
+      EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-30}
+      EMBEDDING_QUERY_PREFIX: ${EMBEDDING_QUERY_PREFIX:-}
+      EMBEDDING_DOCUMENT_PREFIX: ${EMBEDDING_DOCUMENT_PREFIX:-}
+      RAG_INDEX_PATH: ${RAG_INDEX_PATH:-/app/data/rag_index.npz}
+      RAG_REFRESH_SECONDS: ${RAG_REFRESH_SECONDS:-300}
+      RAG_TOP_K: ${RAG_TOP_K:-20}
+      RAG_MIN_SIMILARITY: ${RAG_MIN_SIMILARITY:-0.45}
+    volumes:
+      # Plik indeksu wektorowego przeżywa restart. Można podłożyć gotowy plik z
+      # `uv run python scripts/build_rag_index.py --out data/rag_index.npz` (katalog backend/data).
+      - ./backend/data:/app/data
     healthcheck:
       test:
         [

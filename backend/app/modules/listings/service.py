@@ -1,5 +1,6 @@
 """Logika modułu `listings`: lista, mapa, szczegóły, zapis, sprzedaż i usterki ogłoszeń."""
 
+import math
 from decimal import Decimal
 
 from fastapi import HTTPException, status
@@ -11,6 +12,7 @@ from app.core.models import Component, Device, Fault, Image, Listing, User
 from app.core.pagination import Page, PageParams
 from app.core.points import award, level_for
 from app.core.trust import TRUST_RANK_THRESHOLDS, TrustRank, trust_rank
+from app.modules.images.service import image_url
 from app.modules.listings.schemas import (
     FaultCreate,
     FaultOut,
@@ -20,6 +22,9 @@ from app.modules.listings.schemas import (
     ListingDetail,
     ListingOut,
     ListingUpdate,
+    NearbyCounts,
+    NearbyListing,
+    NearbyListings,
     SellerOut,
     SoldIn,
     check_listing_fields,
@@ -139,6 +144,52 @@ async def map_listings(
     return await _page(db, stmt, paging)
 
 
+EARTH_RADIUS_KM = 6371.0
+
+
+def distance_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Odległość po powierzchni Ziemi (wzór haversine)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(h)))
+
+
+async def nearby_listings(
+    db: AsyncSession,
+    *,
+    lat: float,
+    lng: float,
+    radius_km: float,
+    component_id: int | None = None,
+    device_id: int | None = None,
+    limit: int = 5,
+) -> NearbyListings:
+    """Aktywne ogłoszenia w promieniu: najpierw prostokąt w SQL, potem dokładna odległość."""
+    dlat = radius_km / 111.0
+    dlng = radius_km / (111.0 * max(math.cos(math.radians(lat)), 0.01))
+    stmt = _base_query().where(
+        Listing.is_active.is_(True),
+        Listing.latitude.between(lat - dlat, lat + dlat),
+        Listing.longitude.between(lng - dlng, lng + dlng),
+    )
+    if component_id is not None:
+        stmt = stmt.where(Listing.component_id == component_id)
+    if device_id is not None:
+        stmt = stmt.where(Listing.device_id == device_id)
+    found: list[NearbyListing] = []
+    for row in await db.execute(stmt):
+        out = _to_out(*row)
+        d = distance_km(lat, lng, out["latitude"], out["longitude"])
+        if d <= radius_km:
+            found.append(NearbyListing(**out, distance_km=round(d, 2)))
+    found.sort(key=lambda x: (x.distance_km, x.id))
+    counts = NearbyCounts()
+    for item in found:
+        setattr(counts, item.type, getattr(counts, item.type) + 1)
+    return NearbyListings(radius_km=radius_km, total=len(found), counts=counts, nearest=found[:limit])
+
+
 async def _get_listing(db: AsyncSession, listing_id: int, *, for_update: bool = False) -> Listing:
     stmt = select(Listing).where(Listing.id == listing_id)
     if for_update:
@@ -173,7 +224,7 @@ async def get_listing_detail(db: AsyncSession, listing_id: int) -> ListingDetail
         select(Fault).where(Fault.listing_id == listing.id).order_by(Fault.created_at, Fault.id)
     )
     images = await db.execute(
-        select(Image.id, Image.mime_type, Image.source_url, Image.author, Image.license)
+        select(Image.id, Image.mime_type, Image.source_url, Image.author, Image.license, Image.updated_at)
         .where(Image.item_type == "listing", Image.item_id == listing.id, Image.deleted_at.is_(None))
         .order_by(Image.id)
     )
@@ -182,8 +233,14 @@ async def get_listing_detail(db: AsyncSession, listing_id: int) -> ListingDetail
         item=item,
         medians=medians,
         faults=[_fault_out(f) for f in faults],
-        images=[ImageRef(**img._mapping) for img in images],
+        images=[_image_ref(img) for img in images],
     )
+
+
+def _image_ref(row) -> ImageRef:
+    values = dict(row._mapping)
+    updated_at = values.pop("updated_at")
+    return ImageRef(**values, url=image_url(values["id"], updated_at))
 
 
 def _fault_out(fault: Fault) -> FaultOut:

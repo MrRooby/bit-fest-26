@@ -113,13 +113,37 @@ class FaultOut(BaseModel):
 
 
 class ImageRef(BaseModel):
-    """Zdjęcie ogłoszenia (plik pod `/api/images/{id}`) z atrybucją."""
+    """Zdjęcie ogłoszenia (plik pod `url`) z atrybucją."""
 
     id: int
     mime_type: str
     source_url: str | None
     author: str | None
     license: str | None
+    # Ścieżka do pobrania pliku (`GET /api/images/{id}?v=…`).
+    url: str
+
+
+class NearbyListing(ListingOut):
+    """Ogłoszenie z odległością od punktu wyszukiwania."""
+
+    distance_km: float
+
+
+class NearbyCounts(BaseModel):
+    give: int = 0
+    sell: int = 0
+    trade: int = 0
+    seek: int = 0
+
+
+class NearbyListings(BaseModel):
+    """Aktywne ogłoszenia w promieniu od punktu: liczby według typu i najbliższe."""
+
+    radius_km: float
+    total: int
+    counts: NearbyCounts
+    nearest: list[NearbyListing]
 
 
 class ListingDetail(ListingOut):

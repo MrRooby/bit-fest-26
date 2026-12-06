@@ -21,5 +21,5 @@ class ImageMeta(BaseModel):
     source_url: str | None
     uploaded_by: str
     created_at: datetime
-    # Ścieżka do pobrania pliku (`GET /api/images/{id}`).
+    # Ścieżka do pobrania pliku (`GET /api/images/{id}?v=…`, `v` zmienia się po resecie bazy).
     url: str

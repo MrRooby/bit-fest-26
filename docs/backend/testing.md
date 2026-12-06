@@ -34,7 +34,7 @@ Testy API działają na prawdziwej MariaDB (mediany używają `MEDIAN()` z Maria
 | `api_client` | test | `httpx.AsyncClient` z `ASGITransport` na `create_app()`, `base_url="http://test"` |
 | `db_session` | test | sesja SQLAlchemy na tej samej bazie, do sprawdzania stanu |
 
-- Seedy `seed_images.sql` i `seed_photos.sql` nie są wgrywane w testach.
+- Seedy `seed_photos.sql` i `seed_listing_photos.sql` nie są wgrywane w testach.
 - Użytkownicy z seedów: `mrrooby`, `harry`, `salaan`, `samara_morgaan`, `awrness`, `arcy_morderca` (oraz ukryty `system`).
 - Nagłówek: `headers={"X-User": "mrrooby"}`. W plikach testów zwykle stałe `MRROOBY = {"X-User": "mrrooby"}`.
 - Testy w jednym pliku dzielą bazę, a kolejność nie jest gwarantowana jako izolacja. Twórz własne dane w teście albo sprawdzaj zmiany względne (np. „punkty wzrosły o 5”), a nie stany absolutne.

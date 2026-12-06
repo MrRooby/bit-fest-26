@@ -123,6 +123,17 @@ async def list_components(
     return await _page(db, query.order_by(Component.id), paging, ComponentOut)
 
 
+async def component_categories(db: AsyncSession) -> list[str]:
+    """Kategorie komponentów w katalogu (bez usuniętych i pustych), alfabetycznie."""
+    rows = await db.scalars(
+        select(Component.category)
+        .where(Component.deleted_at.is_(None), Component.category.is_not(None), Component.category != "")
+        .distinct()
+        .order_by(Component.category)
+    )
+    return list(rows)
+
+
 async def component_detail(db: AsyncSession, component_id: int) -> ComponentDetail:
     component = await _get_component(db, component_id)
     rows = await db.execute(

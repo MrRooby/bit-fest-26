@@ -17,6 +17,7 @@ from app.modules.assistant.knowledge import (
     MissingComponentInfo,
     UserInventoryItemInfo,
     UserInventorySummary,
+    clean_stems,
     normalize_term,
 )
 from app.modules.identification.mariadb_catalog import parse_mariadb_url
@@ -34,6 +35,22 @@ _NORM_MODEL = _norm_sql("d.model")
 _NORM_MFG_MODEL = _norm_sql("CONCAT(d.manufacturer, d.model)")
 _NORM_TN = _norm_sql("COALESCE(tn.trade_name, '')")
 
+
+def _stem_sql(column_expr: str) -> str:
+    """Rdzeń jako podciąg kolumny bez wielkości liter (parametr: rdzeń)."""
+    return f"INSTR(LOWER(COALESCE({column_expr}, '')), %s) > 0"
+
+
+def _any_stem_sql(columns: Sequence[str], stems: Sequence[str]) -> tuple[str, list[Any]]:
+    """`(kol1 ~ s1 OR kol2 ~ s1 OR ...)` dla wszystkich rdzeni; pusty warunek to FALSE."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    for stem in stems:
+        for column in columns:
+            clauses.append(_stem_sql(column))
+            params.append(stem)
+    return ("(" + " OR ".join(clauses) + ")" if clauses else "FALSE"), params
+
 _SELECT_COMPONENT_BY_ID_SQL = (
     "SELECT id, part_number, name, manufacturer, category, description, "
     "manufacturer_doc_url, alldatasheet_url, trust_points "
@@ -48,6 +65,25 @@ _SELECT_DEVICE_BY_ID_SQL = (
     "FROM devices "
     "WHERE deleted_at IS NULL AND id = %s "
     "LIMIT 1"
+)
+
+_SELECT_COMPONENTS_BY_IDS_SQL = (
+    "SELECT id, part_number, name, manufacturer, category, description, "
+    "manufacturer_doc_url, alldatasheet_url, trust_points "
+    "FROM components "
+    "WHERE deleted_at IS NULL AND id IN ({placeholders})"
+)
+
+_SELECT_DEVICES_BY_IDS_SQL = (
+    "SELECT id, manufacturer, model, category, description, "
+    "manufacturer_doc_url, trust_points "
+    "FROM devices "
+    "WHERE deleted_at IS NULL AND id IN ({placeholders})"
+)
+
+_SELECT_INSTRUCTIONS_BY_IDS_SQL = (
+    "SELECT id, title, content FROM instructions "
+    "WHERE deleted_at IS NULL AND id IN ({placeholders})"
 )
 
 _SELECT_DEVICE_TRADE_NAMES_SQL = (
@@ -68,16 +104,11 @@ _SELECT_DEVICE_COMPONENTS_SQL = (
     "ORDER BY c.trust_points DESC, c.id ASC"
 )
 
-_SELECT_INSTRUCTIONS_BY_COMPONENTS_SQL = (
-    "SELECT DISTINCT i.id, i.title, i.content "
-    "FROM instructions i "
-    "INNER JOIN instruction_components ic "
-    "ON ic.instruction_id = i.id AND ic.deleted_at IS NULL "
-    "INNER JOIN components c "
-    "ON c.id = ic.component_id AND c.deleted_at IS NULL "
-    "WHERE i.deleted_at IS NULL AND ic.component_id IN ({placeholders}) "
-    "ORDER BY i.id ASC "
-    "LIMIT %s"
+_INSTRUCTION_HAS_COMPONENT_SQL = (
+    "EXISTS (SELECT 1 FROM instruction_components ic "
+    "INNER JOIN components c ON c.id = ic.component_id AND c.deleted_at IS NULL "
+    "WHERE ic.instruction_id = i.id AND ic.deleted_at IS NULL "
+    "AND ic.component_id IN ({placeholders}))"
 )
 
 _SELECT_INSTRUCTION_COMPONENTS_SQL = (
@@ -167,6 +198,10 @@ def _placeholders(count: int) -> str:
     return ", ".join(["%s"] * count)
 
 
+def _unique_ids(ids: Sequence[int]) -> list[int]:
+    return list(dict.fromkeys(int(i) for i in ids))
+
+
 def _dedupe_normalized_terms(terms: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(norm for t in terms if (norm := normalize_term(t))))
 
@@ -233,6 +268,10 @@ class MariaDBKnowledgeLookup:
     ) -> "MariaDBKnowledgeLookup":
         """Tworzy instancję `MariaDBKnowledgeLookup` z URL-a połączenia MariaDB."""
         return cls(dsn=dsn, minsize=minsize, maxsize=maxsize)
+
+    async def get_pool(self) -> aiomysql.Pool:
+        """Pula połączeń (współdzielona z indeksem wiedzy, żeby nie otwierać drugiej)."""
+        return await self._get_pool()
 
     async def _get_pool(self) -> aiomysql.Pool:
         if self._closed:
@@ -315,30 +354,102 @@ class MariaDBKnowledgeLookup:
                 trade_names_by_dev, components_by_dev = await self._load_device_relations(cur, [did])
         return _row_to_device_info(row, trade_names_by_dev[did], components_by_dev[did])
 
-    async def search_components(self, terms: Sequence[str], limit: int) -> list[ComponentInfo]:
-        """Wyszukuje komponenty po znormalizowanym `part_number` / `name` oraz prefiksie."""
-        keys = _dedupe_normalized_terms(terms)
-        if not keys or limit <= 0:
+    async def get_components_by_ids(self, ids: Sequence[int]) -> list[ComponentInfo]:
+        """Aktywne komponenty po `PRIMARY KEY`, w kolejności podanych ID."""
+        wanted = _unique_ids(ids)
+        if not wanted:
             return []
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    _SELECT_COMPONENTS_BY_IDS_SQL.format(placeholders=_placeholders(len(wanted))),
+                    tuple(wanted),
+                )
+                rows = await cur.fetchall()
+        by_id = {int(r["id"]): _row_to_component_info(r) for r in rows}
+        return [by_id[i] for i in wanted if i in by_id]
 
-        exact_sql = " OR ".join(f"{_NORM_PART} = %s" for _ in keys)
-        direct_sql = " OR ".join(
-            f"(INSTR({_NORM_PART}, %s) > 0 OR INSTR({_NORM_NAME}, %s) > 0)" for _ in keys
-        )
-        prefix_sql = " OR ".join(
-            f"(CHAR_LENGTH({_NORM_PART}) >= %s AND LEFT(%s, CHAR_LENGTH({_NORM_PART})) = {_NORM_PART})"
-            for _ in keys
-        )
+    async def get_devices_by_ids(self, ids: Sequence[int]) -> list[DeviceInfo]:
+        """Aktywne urządzenia po `PRIMARY KEY` z nazwami handlowymi i BOM-em."""
+        wanted = _unique_ids(ids)
+        if not wanted:
+            return []
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    _SELECT_DEVICES_BY_IDS_SQL.format(placeholders=_placeholders(len(wanted))),
+                    tuple(wanted),
+                )
+                rows = await cur.fetchall()
+                if not rows:
+                    return []
+                found = [int(r["id"]) for r in rows]
+                trade_names_by_dev, components_by_dev = await self._load_device_relations(
+                    cur, found
+                )
+        by_id = {
+            int(r["id"]): _row_to_device_info(
+                r, trade_names_by_dev[int(r["id"])], components_by_dev[int(r["id"])]
+            )
+            for r in rows
+        }
+        return [by_id[i] for i in wanted if i in by_id]
 
-        sql = (
-            "SELECT id, part_number, name, manufacturer, category, description, "
-            "manufacturer_doc_url, alldatasheet_url, trust_points "
-            "FROM components "
-            f"WHERE deleted_at IS NULL AND (({direct_sql}) OR ({prefix_sql})) "
-            f"ORDER BY CASE WHEN ({exact_sql}) THEN 0 WHEN ({direct_sql}) THEN 1 ELSE 2 END ASC, "
-            "trust_points DESC, id ASC "
-            "LIMIT %s"
-        )
+    async def get_instructions_by_ids(self, ids: Sequence[int]) -> list[InstructionInfo]:
+        """Aktywne instrukcje po `PRIMARY KEY` z ID wymaganych komponentów."""
+        wanted = _unique_ids(ids)
+        if not wanted:
+            return []
+        ph = _placeholders(len(wanted))
+        pool = await self._get_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(_SELECT_INSTRUCTIONS_BY_IDS_SQL.format(placeholders=ph), tuple(wanted))
+                rows = await cur.fetchall()
+                if not rows:
+                    return []
+                found = [int(r["id"]) for r in rows]
+                await cur.execute(
+                    _SELECT_INSTRUCTION_COMPONENTS_SQL.format(
+                        placeholders=_placeholders(len(found))
+                    ),
+                    tuple(found),
+                )
+                comp_rows = await cur.fetchall()
+        comp_ids_by_instr: dict[int, list[int]] = defaultdict(list)
+        for row in comp_rows:
+            comp_ids_by_instr[int(row["instruction_id"])].append(int(row["component_id"]))
+        by_id = {
+            int(r["id"]): InstructionInfo(
+                id=int(r["id"]),
+                title=r["title"],
+                content=r["content"],
+                component_ids=comp_ids_by_instr[int(r["id"])],
+            )
+            for r in rows
+        }
+        return [by_id[i] for i in wanted if i in by_id]
+
+    async def search_components(
+        self,
+        terms: Sequence[str],
+        limit: int,
+        *,
+        stems: Sequence[str] = (),
+        categories: Sequence[str] = (),
+    ) -> list[ComponentInfo]:
+        """Wyszukuje komponenty po numerze części / nazwie, a potem po kategorii i rdzeniach.
+
+        Kolejność: dokładny `part_number`, podciąg `part_number`/`name`, prefiks numeru,
+        kategoria lub rdzeń w `category`/`name`, rdzeń w `description`.
+        """
+        keys = _dedupe_normalized_terms(terms)
+        words = clean_stems(stems)
+        wanted_categories = clean_stems(categories)
+        if (not keys and not words and not wanted_categories) or limit <= 0:
+            return []
 
         direct_params: list[Any] = []
         for k in keys:
@@ -346,12 +457,53 @@ class MariaDBKnowledgeLookup:
         prefix_params: list[Any] = []
         for k in keys:
             prefix_params.extend((MIN_NAME_MATCH_CHARS, k))
+
+        exact_sql = " OR ".join(f"{_NORM_PART} = %s" for _ in keys) or "FALSE"
+        direct_sql = (
+            " OR ".join(
+                f"(INSTR({_NORM_PART}, %s) > 0 OR INSTR({_NORM_NAME}, %s) > 0)" for _ in keys
+            )
+            or "FALSE"
+        )
+        prefix_sql = (
+            " OR ".join(
+                f"(CHAR_LENGTH({_NORM_PART}) >= %s "
+                f"AND LEFT(%s, CHAR_LENGTH({_NORM_PART})) = {_NORM_PART})"
+                for _ in keys
+            )
+            or "FALSE"
+        )
+        category_sql = (
+            f"LOWER(COALESCE(category, '')) IN ({_placeholders(len(wanted_categories))})"
+            if wanted_categories
+            else "FALSE"
+        )
+        stem_name_sql, stem_name_params = _any_stem_sql(("category", "name"), words)
+        stem_desc_sql, stem_desc_params = _any_stem_sql(("description",), words)
+        word_sql = f"({category_sql} OR {stem_name_sql})"
+        word_params = [*wanted_categories, *stem_name_params]
+
+        sql = (
+            "SELECT id, part_number, name, manufacturer, category, description, "
+            "manufacturer_doc_url, alldatasheet_url, trust_points "
+            "FROM components "
+            f"WHERE deleted_at IS NULL AND (({direct_sql}) OR ({prefix_sql}) "
+            f"OR {word_sql} OR {stem_desc_sql}) "
+            f"ORDER BY CASE WHEN ({exact_sql}) THEN 0 WHEN ({direct_sql}) THEN 1 "
+            f"WHEN ({prefix_sql}) THEN 2 WHEN {word_sql} THEN 3 ELSE 4 END ASC, "
+            "trust_points DESC, id ASC "
+            "LIMIT %s"
+        )
         params = tuple(
             [
                 *direct_params,
                 *prefix_params,
+                *word_params,
+                *stem_desc_params,
                 *keys,
                 *direct_params,
+                *prefix_params,
+                *word_params,
                 int(limit),
             ]
         )
@@ -364,20 +516,42 @@ class MariaDBKnowledgeLookup:
         return [_row_to_component_info(row) for row in rows]
 
     async def search_devices(
-        self, terms: Sequence[str], limit: int, *, text: str = ""
+        self, terms: Sequence[str], limit: int, *, text: str = "", stems: Sequence[str] = ()
     ) -> list[DeviceInfo]:
-        """Wyszukuje urządzenia po terminach lub wystąpieniu nazwy w `text` (najdłuższe pierwsze)."""
+        """Wyszukuje urządzenia po terminach, wystąpieniu nazwy w `text` i rdzeniach słów.
+
+        Kolejność: najdłuższa nazwa z `text`, terminy, rdzeń w kategorii/nazwach, rdzeń w opisie.
+        """
         keys = _dedupe_normalized_terms(terms)
+        words = clean_stems(stems)
         haystack = normalize_term(text)
         use_haystack = len(haystack) >= MIN_NAME_MATCH_CHARS
-        if (not keys and not use_haystack) or limit <= 0:
+        if (not keys and not use_haystack and not words) or limit <= 0:
             return []
 
         where_clauses: list[str] = []
         where_params: list[Any] = []
+        key_clauses: list[str] = []
+        key_params: list[Any] = []
         for k in keys:
-            where_clauses.append(f"(INSTR({_NORM_MODEL}, %s) > 0 OR INSTR({_NORM_TN}, %s) > 0)")
-            where_params.extend((k, k))
+            key_clauses.append(f"(INSTR({_NORM_MODEL}, %s) > 0 OR INSTR({_NORM_TN}, %s) > 0)")
+            key_params.extend((k, k))
+        where_clauses.extend(key_clauses)
+        where_params.extend(key_params)
+
+        stem_name_sql, stem_name_params = _any_stem_sql(
+            ("d.category", "d.manufacturer", "d.model", "tn.trade_name"), words
+        )
+        stem_desc_sql, stem_desc_params = _any_stem_sql(("d.description",), words)
+        if words:
+            where_clauses.extend((stem_name_sql, stem_desc_sql))
+            where_params.extend((*stem_name_params, *stem_desc_params))
+        key_sql = " OR ".join(key_clauses) or "FALSE"
+        hit_tier_expr = (
+            f"MIN(CASE WHEN ({key_sql}) THEN 0 WHEN {stem_name_sql} THEN 1 "
+            f"WHEN {stem_desc_sql} THEN 2 ELSE 0 END) AS hit_tier"
+        )
+        tier_params = [*key_params, *stem_name_params, *stem_desc_params]
 
         select_params: list[Any] = []
         if use_haystack:
@@ -424,16 +598,16 @@ class MariaDBKnowledgeLookup:
         where_sql = " OR ".join(where_clauses)
         sql = (
             "SELECT d.id, d.manufacturer, d.model, d.category, d.description, "
-            f"d.manufacturer_doc_url, d.trust_points, {match_len_expr} "
+            f"d.manufacturer_doc_url, d.trust_points, {match_len_expr}, {hit_tier_expr} "
             "FROM devices d "
             "LEFT JOIN device_trade_names tn ON tn.device_id = d.id AND tn.deleted_at IS NULL "
             f"WHERE d.deleted_at IS NULL AND ({where_sql}) "
             "GROUP BY d.id, d.manufacturer, d.model, d.category, d.description, "
             "d.manufacturer_doc_url, d.trust_points "
-            "ORDER BY match_len DESC, d.trust_points DESC, d.id ASC "
+            "ORDER BY match_len DESC, hit_tier ASC, d.trust_points DESC, d.id ASC "
             "LIMIT %s"
         )
-        params = tuple([*select_params, *where_params, int(limit)])
+        params = tuple([*select_params, *tier_params, *where_params, int(limit)])
 
         pool = await self._get_pool()
         async with pool.acquire() as conn:
@@ -457,18 +631,35 @@ class MariaDBKnowledgeLookup:
         ]
 
     async def find_instructions(
-        self, component_ids: Sequence[int], limit: int
+        self, component_ids: Sequence[int], limit: int, *, stems: Sequence[str] = ()
     ) -> list[InstructionInfo]:
-        """Zwraca aktywne instrukcje wymagające któregoś z podanych komponentów."""
+        """Zwraca aktywne instrukcje wymagające któregoś z komponentów albo z rdzeniem
+        w tytule lub treści (najpierw po komponentach, potem tytuł, potem treść)."""
         ids = list(dict.fromkeys(int(cid) for cid in component_ids))
-        if not ids or limit <= 0:
+        words = clean_stems(stems)
+        if (not ids and not words) or limit <= 0:
             return []
 
-        sql = _SELECT_INSTRUCTIONS_BY_COMPONENTS_SQL.format(placeholders=_placeholders(len(ids)))
+        has_component_sql = (
+            _INSTRUCTION_HAS_COMPONENT_SQL.format(placeholders=_placeholders(len(ids)))
+            if ids
+            else "FALSE"
+        )
+        title_sql, title_params = _any_stem_sql(("i.title",), words)
+        content_sql, content_params = _any_stem_sql(("i.content",), words)
+        sql = (
+            "SELECT i.id, i.title, i.content "
+            "FROM instructions i "
+            f"WHERE i.deleted_at IS NULL AND ({has_component_sql} OR {title_sql} OR {content_sql}) "
+            f"ORDER BY CASE WHEN {has_component_sql} THEN 0 WHEN {title_sql} THEN 1 ELSE 2 END ASC, "
+            "i.id ASC "
+            "LIMIT %s"
+        )
+        params = (*ids, *title_params, *content_params, *ids, *title_params, int(limit))
         pool = await self._get_pool()
         async with pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
-                await cur.execute(sql, (*ids, int(limit)))
+                await cur.execute(sql, params)
                 instr_rows = await cur.fetchall()
                 if not instr_rows:
                     return []

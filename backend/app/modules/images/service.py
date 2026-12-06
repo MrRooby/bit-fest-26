@@ -107,6 +107,11 @@ async def upload_image(
     return await get_meta(db, image.id)
 
 
+def image_url(image_id: int, updated_at: datetime) -> str:
+    """Adres pliku z wersją: po resecie bazy to samo id dostaje inny adres, więc cache klienta go nie pomyli."""
+    return f"/api/images/{image_id}?v={int(updated_at.timestamp())}"
+
+
 def _meta_query():
     return select(
         Image.id,
@@ -119,12 +124,14 @@ def _meta_query():
         Image.source_url,
         User.username.label("uploaded_by"),
         Image.created_at,
+        Image.updated_at,
     ).join(User, User.id == Image.uploaded_by).where(Image.deleted_at.is_(None))
 
 
 def _meta(row) -> ImageMeta:
     values = dict(row._mapping)
-    return ImageMeta(**values, url=f"/api/images/{values['id']}")
+    updated_at = values.pop("updated_at")
+    return ImageMeta(**values, url=image_url(values["id"], updated_at))
 
 
 async def get_meta(db: AsyncSession, image_id: int) -> ImageMeta:

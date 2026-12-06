@@ -10,6 +10,7 @@ from app.modules.identification.image_utils import (
     ImageTooLargeError,
     ImageValidationError,
     UnsupportedImageFormatError,
+    crop_image_region,
     prepare_image_bytes,
 )
 
@@ -102,3 +103,20 @@ def test_prepare_image_rejects_excessive_pixels_and_decompression_bomb(
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1_000)
     with pytest.raises(ImageTooLargeError, match="pikseli"):
         prepare_image_bytes(raw, max_size_mb=10, max_dimension_px=1280)
+
+
+def test_crop_image_region_strips_exif_and_bounds_dimension() -> None:
+    img = Image.new("RGB", (2000, 1000), color=(20, 40, 60))
+    exif = img.getexif()
+    exif[270] = "SECRET_TAG"
+    buf = BytesIO()
+    img.save(buf, format="JPEG", exif=exif.tobytes())
+
+    cropped_bytes = crop_image_region(
+        buf.getvalue(), x=0.25, y=0.2, w=0.5, h=0.6, max_dimension_px=512
+    )
+    assert b"SECRET_TAG" not in cropped_bytes
+    with Image.open(BytesIO(cropped_bytes)) as out:
+        assert out.format == "JPEG"
+        assert max(out.size) <= 512
+        assert len(out.getexif()) == 0

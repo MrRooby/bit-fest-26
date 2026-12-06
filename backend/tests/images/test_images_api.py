@@ -54,7 +54,7 @@ async def test_upload_strips_exif_and_serves_file(api_client, db_session) -> Non
     meta = response.json()
     assert meta["mime_type"] == "image/jpeg"
     assert meta["uploaded_by"] == "harry"
-    assert meta["url"] == f"/api/images/{meta['id']}"
+    assert meta["url"].startswith(f"/api/images/{meta['id']}?v=")
 
     file = await api_client.get(meta["url"])
     assert file.status_code == 200
@@ -124,6 +124,9 @@ async def test_list_shows_attribution_without_binary(api_client, db_session) -> 
     assert first["uploaded_by"] == "system"
     assert "data" not in first
     assert body["items"][1]["author"] is None
+
+    detail = (await api_client.get(f"/api/listings/{listing_id}")).json()
+    assert [img["url"] for img in detail["images"]] == [img["url"] for img in body["items"]]
 
     assert (await api_client.get("/api/images", params={"item_type": "listing"})).status_code == 422
 

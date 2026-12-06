@@ -98,6 +98,33 @@ async def test_map_validation(api_client: httpx.AsyncClient) -> None:
     assert inverted.status_code == 422
 
 
+async def test_nearby_counts_and_nearest(api_client: httpx.AsyncClient) -> None:
+    krakow = {"lat": 50.06465, "lng": 19.94498}
+    near = await _create(api_client, MRROOBY, title="Blisko", type="give", latitude="50.07", longitude="19.95")
+    await _create(api_client, MRROOBY, title="Szukam blisko", type="seek", latitude="50.1", longitude="19.9")
+    far = await _create(api_client, MRROOBY, title="Daleko", type="give", latitude="54.35", longitude="18.65")
+
+    body = (await api_client.get("/api/listings/nearby", params={**krakow, "radius_km": 25, "limit": 50})).json()
+    ids = [i["id"] for i in body["nearest"]]
+    assert near["id"] in ids and far["id"] not in ids
+    assert body["total"] == len(ids) == sum(body["counts"].values())
+    assert body["counts"]["seek"] >= 1
+    distances = [i["distance_km"] for i in body["nearest"]]
+    assert distances == sorted(distances) and all(d <= 25 for d in distances)
+
+    wide = (await api_client.get("/api/listings/nearby", params={**krakow, "radius_km": 600, "limit": 2})).json()
+    assert len(wide["nearest"]) == 2 and wide["total"] > 2
+
+    item = (await api_client.get("/api/listings/nearby", params={**krakow, "radius_km": 600, "device_id": 19})).json()
+    assert all(i["device_id"] == 19 for i in item["nearest"]) and item["total"] >= 1
+
+
+async def test_nearby_validation(api_client: httpx.AsyncClient) -> None:
+    assert (await api_client.get("/api/listings/nearby", params={"lat": 50})).status_code == 422
+    bad = {"lat": 50, "lng": 19, "radius_km": 0}
+    assert (await api_client.get("/api/listings/nearby", params=bad)).status_code == 422
+
+
 async def test_detail_with_faults_item_and_medians(api_client: httpx.AsyncClient, db_session: AsyncSession) -> None:
     fairphone = await db_session.scalar(select(Listing.id).where(Listing.title.like("Fairphone 4%")))
     response = await api_client.get(f"/api/listings/{fairphone}")

@@ -372,3 +372,308 @@ async def test_service_parallelizes_unique_component_lookups_and_short_circuits_
     broken_resp = await broken_service.identify(_jpeg_with_exif(), "pcb")
     assert broken_resp.detections[0].matched_component_id is None
     assert broken_catalog.device_calls == 0
+
+
+async def test_service_verification_statuses_bom_reconciliation_and_dedup() -> None:
+    vlm_result = VLMScanResult(
+        summary="Płytka Arduino Uno.",
+        device_manufacturer="Arduino",
+        device_model="Uno",
+        detections=[
+            # 1. Duplikat o niższej pewności — powinien zostać odfiltrowany.
+            VLMDetectionItem(
+                category="mikrokontroler",
+                name="MCU niższa pewność",
+                part_number="ATMEGA328P-PU",
+                ocr_marking="ATMEGA328P-PU",
+                function_description="MCU.",
+                confidence=0.70,
+                bbox={"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2},
+            ),
+            # 2. Potwierdzenie po białej liście sufiksów (-PU -> ATmega328P).
+            VLMDetectionItem(
+                category="mikrokontroler",
+                name="Mikrokontroler AVR",
+                part_number="ATMEGA328P-PU",
+                ocr_marking="ATMEGA328P-PU",
+                function_description="Główny mikrokontroler.",
+                confidence=0.95,
+                bbox={"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2},
+            ),
+            # 3. Dopasowanie krótkiego ocr_marking "16U2" do BOM-u urządzenia -> confirmed.
+            VLMDetectionItem(
+                category="interfejs",
+                name="Konwerter USB",
+                part_number=None,
+                ocr_marking="16U2",
+                function_description="Interfejs USB-UART.",
+                confidence=0.85,
+                bbox={"x": 0.4, "y": 0.1, "w": 0.1, "h": 0.1},
+            ),
+            # 4. Nieczytelny regulator z bbox i kategorią "zasilanie" -> candidate z BOM-u.
+            VLMDetectionItem(
+                category="regulator napięcia",
+                name="Regulator 5V",
+                part_number=None,
+                ocr_marking=None,
+                function_description="Stabilizuje napięcie.",
+                confidence=0.80,
+                bbox={"x": 0.6, "y": 0.2, "w": 0.1, "h": 0.1},
+            ),
+            # 5. Element z bbox bez trafienia -> visual_only.
+            VLMDetectionItem(
+                category="złącze",
+                name="Port USB-B",
+                part_number=None,
+                ocr_marking=None,
+                function_description="Gniazdo USB.",
+                confidence=0.90,
+                bbox={"x": 0.0, "y": 0.5, "w": 0.1, "h": 0.2},
+            ),
+            # 6. Element bez bbox i bez OCR -> generic.
+            VLMDetectionItem(
+                category="kondensator",
+                name="Kondensator odsprzęgający",
+                part_number=None,
+                ocr_marking=None,
+                function_description="Filtruje zasilanie.",
+                confidence=0.50,
+                bbox=None,
+            ),
+            # 7. Duplikat wizualny po (category, name) i IoU >= 0.75.
+            VLMDetectionItem(
+                category="złącze",
+                name="Port USB-B",
+                part_number=None,
+                ocr_marking=None,
+                function_description="Gniazdo USB.",
+                confidence=0.60,
+                bbox={"x": 0.0, "y": 0.5, "w": 0.1, "h": 0.2},
+            ),
+        ],
+    )
+
+    catalog = InMemoryCatalogLookup(
+        components=[
+            ComponentMatch(id=1, part_number="ATmega328P", name="ATmega328P", trust_points=100),
+            ComponentMatch(id=2, part_number="ATmega16U2", name="ATmega16U2", trust_points=50),
+            ComponentMatch(id=3, part_number="NCP1117ST50T3G", name="NCP1117", category="zasilanie"),
+        ],
+        devices=[
+            DeviceMatch(
+                id=10,
+                manufacturer="Arduino",
+                model="UNO R3",
+                known_components=[
+                    KnownDeviceComponent(
+                        component_id=1, part_number="ATmega328P", name="ATmega328P", category="mikrokontroler"
+                    ),
+                    KnownDeviceComponent(
+                        component_id=2, part_number="ATmega16U2", name="ATmega16U2", category="interfejs"
+                    ),
+                    KnownDeviceComponent(
+                        component_id=3, part_number="NCP1117ST50T3G", name="NCP1117", category="zasilanie"
+                    ),
+                    KnownDeviceComponent(
+                        component_id=4, part_number="LMV358", name="LMV358", category="wzmacniacz"
+                    ),
+                ],
+            )
+        ],
+    )
+
+    service = IdentificationService(_settings(), _FakeProvider(vlm_result), catalog)
+    response = await service.identify(_jpeg_with_exif(), "pcb")
+
+    assert response.device.matched_device_id == 10
+    assert response.device.model == "UNO R3"
+    # ATmega328P i ATmega16U2 zostały potwierdzone, więc w expected_components zostają NCP1117 i LMV358.
+    assert [kc.part_number for kc in response.device.expected_components] == [
+        "NCP1117ST50T3G",
+        "LMV358",
+    ]
+
+    assert len(response.detections) == 5
+    d_mcu, d_usb, d_reg, d_port, d_cap = response.detections
+
+    assert d_mcu.verification == "confirmed"
+    assert d_mcu.matched_component_id == 1
+    assert d_mcu.confidence == 0.95
+
+    assert d_usb.verification == "confirmed"
+    assert d_usb.matched_component_id == 2
+    assert d_usb.part_number == "ATmega16U2"
+
+    assert d_reg.verification == "candidate"
+    assert d_reg.category == "zasilanie"
+    assert [c.part_number for c in d_reg.candidates] == ["NCP1117ST50T3G"]
+    assert d_reg.candidates[0].match_reason == "device_bom_category"
+
+    assert d_port.verification == "visual_only"
+    assert d_cap.verification == "generic"
+
+
+async def test_service_reverse_bom_identifies_device_from_pcb_chips() -> None:
+    vlm_result = VLMScanResult(
+        summary="Płytka lutownicy.",
+        device_manufacturer=None,
+        device_model=None,
+        detections=[
+            VLMDetectionItem(
+                category="mikrokontroler",
+                name="MCU RISC-V",
+                part_number="GD32VF103TBU6",
+                ocr_marking="GD32VF103TBU6",
+                function_description="Sterownik.",
+                confidence=0.92,
+                bbox={"x": 0.2, "y": 0.2, "w": 0.2, "h": 0.2},
+            ),
+            VLMDetectionItem(
+                category="interfejs",
+                name="Kontroler USB-PD",
+                part_number="FUSB302B",
+                ocr_marking="FUSB302B",
+                function_description="Negocjuje zasilanie USB-C.",
+                confidence=0.88,
+                bbox={"x": 0.5, "y": 0.2, "w": 0.1, "h": 0.1},
+            ),
+        ],
+    )
+    catalog = InMemoryCatalogLookup(
+        components=[
+            ComponentMatch(id=11, part_number="GD32VF103TBU6", name="GD32VF103TBU6"),
+            ComponentMatch(id=12, part_number="FUSB302B", name="FUSB302B"),
+        ],
+        devices=[
+            DeviceMatch(
+                id=77,
+                manufacturer="PINE64",
+                model="Pinecil V1",
+                known_components=[
+                    KnownDeviceComponent(component_id=11, part_number="GD32VF103TBU6", name="GD32"),
+                    KnownDeviceComponent(component_id=12, part_number="FUSB302B", name="FUSB302B"),
+                    KnownDeviceComponent(component_id=13, part_number="TMP36", name="Czujnik temp."),
+                ],
+            )
+        ],
+    )
+
+    service = IdentificationService(_settings(), _FakeProvider(vlm_result), catalog)
+    response = await service.identify(_jpeg_with_exif(), "pcb")
+
+    assert response.device.matched_device_id == 77
+    assert response.device.manufacturer == "PINE64"
+    assert response.device.model == "Pinecil V1"
+    assert [kc.part_number for kc in response.device.expected_components] == ["TMP36"]
+
+
+async def test_service_second_pass_crop_ocr_enriches_unreadable_ic() -> None:
+    class _CropRefiningProvider:
+        def __init__(self) -> None:
+            self.crop_calls = 0
+
+        async def analyze_image(
+            self, image_bytes: bytes, scan_type: ScanType
+        ) -> VLMScanResult:
+            return VLMScanResult(
+                summary="Płytka z układem.",
+                detections=[
+                    VLMDetectionItem(
+                        category="mikrokontroler",
+                        name="Układ scalony",
+                        part_number=None,
+                        ocr_marking=None,
+                        function_description="Steruje układem.",
+                        confidence=0.65,
+                        bbox={"x": 0.2, "y": 0.2, "w": 0.2, "h": 0.2},
+                    )
+                ],
+            )
+
+        async def refine_crop_ocr(self, crop_bytes: bytes) -> dict | None:
+            self.crop_calls += 1
+            return {
+                "ocr_marking": "ATMEGA328P-PU",
+                "part_number": "ATMEGA328P-PU",
+                "manufacturer": "Microchip",
+            }
+
+        async def aclose(self) -> None:
+            return None
+
+    catalog = InMemoryCatalogLookup(
+        components=[ComponentMatch(id=1, part_number="ATmega328P", name="ATmega328P")]
+    )
+    provider = _CropRefiningProvider()
+    service = IdentificationService(
+        _settings(vlm_enable_crop_ocr=True, vlm_crop_ocr_max_regions=2),
+        provider,
+        catalog,
+    )
+
+    response = await service.identify(_jpeg_with_exif(), "pcb")
+    assert provider.crop_calls == 1
+    det = response.detections[0]
+    assert det.part_number == "ATMEGA328P-PU"
+    assert det.verification == "confirmed"
+    assert det.matched_component_id == 1
+
+
+async def test_service_closed_device_category_fallback_fills_expected_components() -> None:
+    vlm_result = VLMScanResult(
+        summary="Czarny router bezprzewodowy bez widocznych oznaczeń modelu.",
+        device_manufacturer=None,
+        device_model=None,
+        detections=[],
+    )
+    catalog = InMemoryCatalogLookup(
+        devices=[
+            DeviceMatch(
+                id=5,
+                manufacturer="TP-Link",
+                model="Archer C7 v2",
+                category="router",
+                known_components=[
+                    KnownDeviceComponent(
+                        component_id=50, part_number="QCA9558", name="SoC Wi-Fi"
+                    )
+                ],
+            )
+        ]
+    )
+    service = IdentificationService(_settings(), _FakeProvider(vlm_result), catalog)
+    response = await service.identify(_jpeg_with_exif(), "device")
+
+    assert response.device.matched_device_id is None
+    assert [kc.part_number for kc in response.device.expected_components] == ["QCA9558"]
+
+
+async def test_service_drops_degenerate_arithmetic_bbox_loops_but_keeps_distinct_ics() -> None:
+    detections = [
+        VLMDetectionItem(
+            category="układ scalony",
+            name="Optoizolator",
+            part_number="PC911",
+            ocr_marking="PC911",
+            function_description="Izolacja.",
+            confidence=0.95,
+            bbox={"x": 0.28, "y": 0.61, "w": 0.08, "h": 0.06},
+        ),
+        *[
+            VLMDetectionItem(
+                category="złącze",
+                name=f"Złącze {i}",
+                part_number=None,
+                function_description="Złącze.",
+                confidence=0.90,
+                bbox={"x": 0.457, "y": 0.458 + i * 0.09, "w": 0.056, "h": 0.070},
+            )
+            for i in range(5)
+        ],
+    ]
+    vlm_result = VLMScanResult(summary="Płytka.", detections=detections)
+    service = IdentificationService(_settings(), _FakeProvider(vlm_result))
+    response = await service.identify(_jpeg_with_exif(), "pcb")
+
+    # Zostaje 1 układ scalony + co najwyżej 2 pierwsze złącza z pętli arytmetycznej.
+    assert [d.name for d in response.detections] == ["Optoizolator", "Złącze 0", "Złącze 1"]
