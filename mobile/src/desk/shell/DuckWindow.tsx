@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { DuckChatter } from '@/duck/DuckChatter';
 import { useAssistantStatus } from '@/features/assistant/api';
 
-import { useDesk } from '../theme/useDesk';
+import { BRAND_FONT, useDesk } from '../theme/useDesk';
 import { Txt } from '../ui/kit';
 
 export function DuckWindow({ open, onPress }: { open: boolean; onPress: () => void }) {
@@ -18,7 +18,7 @@ export function DuckWindow({ open, onPress }: { open: boolean; onPress: () => vo
       onPress={onPress}
       style={({ hovered }: { hovered?: boolean }) => [st.box, { borderTopColor: c.line, backgroundColor: open || hovered ? c.panel : c.bg }]}>
       <View style={st.hud}>
-        <Txt bold caps size={16} color={c.accent}>Naczelny Złomiarz</Txt>
+        <Txt size={21} color={c.accent} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 2 }}>Naczelny Złomiarz</Txt>
         <View style={st.live}>
           <View style={[st.dot, { backgroundColor: online ? c.good : c.alert }]} />
           <Txt caps size={12} color={online ? c.good : c.alert}>{online ? 'online' : 'offline'}</Txt>

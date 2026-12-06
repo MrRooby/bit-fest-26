@@ -9,7 +9,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View,
 
 import { TRUST_RANK_LABELS, type TrustRank } from '@/ui/trust';
 
-import { DESK_FONT, ICON_FONT, useDesk } from '../theme/useDesk';
+import { BRAND_FONT, DESK_FONT, ICON_FONT, useDesk } from '../theme/useDesk';
 import { useAvatarUri } from './avatars';
 import { glyph, type IconName } from './icons';
 
@@ -188,7 +188,7 @@ export function SectionTitle({ title, right, style }: { title: string; right?: R
   const c = useDesk();
   return (
     <View style={[s.section, style]}>
-      <Txt bold caps size={16} color={c.content}>{title}</Txt>
+      <Txt size={21} color={c.content} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 2 }}>{title}</Txt>
       <View style={[s.sectionLine, { backgroundColor: c.line }]} />
       {right}
     </View>
@@ -334,7 +334,7 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
   const c = useDesk();
   return (
     <View style={s.pageHead}>
-      <Txt bold caps size={34} color={c.content} style={{ letterSpacing: 3 }}>{title}</Txt>
+      <Txt size={40} color={c.content} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 3 }}>{title}</Txt>
       {children}
     </View>
   );
