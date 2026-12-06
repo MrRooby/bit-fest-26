@@ -220,41 +220,49 @@
       position: fixed;
       inset: 0;
       z-index: 99999;
-      background: #ffffff;
       display: none;
       align-items: center;
       justify-content: center;
       overflow: hidden;
+      pointer-events: none;
       cursor: none;
     }
     .curtain-white.open { display: flex; }
+    .curtain-white-bg {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+    }
+    #curtain-rays {
+      position: absolute;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
     .curtain-white-word {
+      position: relative;
+      z-index: 2;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
       font-size: clamp(76px, 14.5vw, 236px);
       font-weight: 600;
       letter-spacing: -0.042em;
       line-height: 1;
       color: #0e0e10;
+      text-shadow: 0 0 42px rgba(255, 255, 255, 0.85);
       user-select: none;
       opacity: 0;
       transform: scale(0.965) translateY(10px);
       filter: blur(12px);
-      transition:
-        opacity 2.8s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 2.8s cubic-bezier(0.22, 1, 0.36, 1),
-        filter 2.8s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .curtain-white.revealed .curtain-white-word {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-      filter: blur(0px);
     }
   </style>
 </head>
 <body>
   <div class="curtain-black" id="curtain-black" aria-label="Czarny ekran"></div>
   <div class="curtain-white" id="curtain-white" aria-label="Biały ekran — świadomość">
-    <span class="curtain-white-word">świadomość</span>
+    <div class="curtain-white-bg" id="curtain-white-bg"></div>
+    <canvas id="curtain-rays"></canvas>
+    <span class="curtain-white-word" id="curtain-white-word">świadomość</span>
   </div>
   <div class="screen-frame zoomed" id="screen-frame">
     <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
@@ -1159,17 +1167,159 @@
 
       const curtainBlack = document.getElementById('curtain-black');
       const curtainWhite = document.getElementById('curtain-white');
+      const curtainWhiteBg = document.getElementById('curtain-white-bg');
+      const curtainWord = document.getElementById('curtain-white-word');
+      const curtainCanvas = document.getElementById('curtain-rays');
+      const curtainCtx = curtainCanvas.getContext('2d');
       let curtainMode = null;
-      let whiteTimer = null;
+      let curtainRaf = 0;
+
+      const RAYS = Array.from({ length: 18 }, (_, i) => ({
+        baseAngle: (i / 18) * Math.PI * 2 + (i % 2 === 0 ? 0.08 : -0.05),
+        width: 0.055 + ((i * 37) % 10) * 0.011,
+        length: 0.78 + ((i * 53) % 10) * 0.045,
+        speed: 0.32 + ((i * 19) % 7) * 0.07,
+        phase: i * 1.37,
+        warm: i % 3 !== 0,
+        strength: 0.55 + ((i * 29) % 10) * 0.045,
+      }));
+      function smoothstep(e0, e1, x) {
+        const u = clamp((x - e0) / (e1 - e0), 0, 1);
+        return u * u * (3 - 2 * u);
+      }
+      function renderGodRaysAndLens(vw, vh, t, rayPower, whiteAlpha) {
+        curtainCtx.clearRect(0, 0, vw, vh);
+        if (rayPower <= 0.002) return;
+        const cx = vw * 0.5 + Math.sin(t * 0.35) * vw * 0.018;
+        const cy = vh * 0.46 + Math.cos(t * 0.28) * vh * 0.012;
+        const maxR = Math.hypot(vw, vh) * 0.78;
+
+        if (whiteAlpha > 0.02) {
+          const cd = rayPower * whiteAlpha * 0.34;
+          const vig = curtainCtx.createRadialGradient(cx, cy, maxR * 0.14, cx, cy, maxR * 0.96);
+          vig.addColorStop(0, 'rgba(255, 252, 244, 0)');
+          vig.addColorStop(0.52, `rgba(218, 224, 238, ${cd * 0.55})`);
+          vig.addColorStop(1, `rgba(176, 188, 212, ${cd})`);
+          curtainCtx.fillStyle = vig;
+          curtainCtx.fillRect(0, 0, vw, vh);
+        }
+
+        curtainCtx.save();
+        curtainCtx.globalCompositeOperation = whiteAlpha > 0.55 ? 'source-over' : 'lighter';
+        for (const r of RAYS) {
+          const sh = 0.52 + 0.48 * Math.sin(t * r.speed + r.phase);
+          const ang = r.baseAngle + Math.sin(t * 0.16 + r.phase) * 0.045;
+          const hw = r.width * (0.85 + 0.3 * sh);
+          const len = maxR * r.length;
+          const alpha = rayPower * r.strength * sh * (whiteAlpha > 0.5 ? 0.38 : 0.28);
+          curtainCtx.save();
+          curtainCtx.translate(cx, cy);
+          curtainCtx.rotate(ang);
+          const grad = curtainCtx.createLinearGradient(0, 0, len, 0);
+          if (r.warm) {
+            grad.addColorStop(0, `rgba(255, 250, 232, ${Math.min(0.95, alpha * 1.7)})`);
+            grad.addColorStop(0.32, `rgba(255, 232, 182, ${alpha * 0.95})`);
+            grad.addColorStop(0.7, `rgba(255, 214, 152, ${alpha * 0.34})`);
+            grad.addColorStop(1, 'rgba(255, 214, 152, 0)');
+          } else {
+            grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, alpha * 1.6)})`);
+            grad.addColorStop(0.35, `rgba(210, 238, 255, ${alpha * 0.85})`);
+            grad.addColorStop(0.72, `rgba(175, 220, 255, ${alpha * 0.28})`);
+            grad.addColorStop(1, 'rgba(175, 220, 255, 0)');
+          }
+          curtainCtx.fillStyle = grad;
+          curtainCtx.beginPath();
+          curtainCtx.moveTo(0, -4);
+          curtainCtx.lineTo(len, -len * Math.tan(hw));
+          curtainCtx.lineTo(len, len * Math.tan(hw));
+          curtainCtx.lineTo(0, 4);
+          curtainCtx.closePath();
+          curtainCtx.fill();
+          curtainCtx.restore();
+        }
+
+        curtainCtx.globalCompositeOperation = 'lighter';
+        const bloomR = maxR * (0.48 + 0.16 * rayPower);
+        const core = curtainCtx.createRadialGradient(cx, cy, 4, cx, cy, bloomR);
+        core.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, rayPower * 0.95)})`);
+        core.addColorStop(0.18, `rgba(255, 246, 222, ${rayPower * 0.68})`);
+        core.addColorStop(0.45, `rgba(255, 224, 175, ${rayPower * 0.26})`);
+        core.addColorStop(0.76, `rgba(180, 222, 255, ${rayPower * 0.1})`);
+        core.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        curtainCtx.fillStyle = core;
+        curtainCtx.beginPath();
+        curtainCtx.arc(cx, cy, bloomR, 0, Math.PI * 2);
+        curtainCtx.fill();
+
+        const sw = vw * (0.42 + 0.18 * rayPower), sh = Math.max(24, vh * 0.055) * (0.7 + 0.3 * rayPower);
+        const sg = curtainCtx.createLinearGradient(cx - sw, cy, cx + sw, cy);
+        sg.addColorStop(0, 'rgba(160, 215, 255, 0)');
+        sg.addColorStop(0.28, `rgba(210, 236, 255, ${rayPower * 0.24})`);
+        sg.addColorStop(0.46, `rgba(255, 244, 218, ${rayPower * 0.58})`);
+        sg.addColorStop(0.5, `rgba(255, 255, 255, ${rayPower * 0.9})`);
+        sg.addColorStop(0.54, `rgba(255, 244, 218, ${rayPower * 0.58})`);
+        sg.addColorStop(0.72, `rgba(210, 236, 255, ${rayPower * 0.24})`);
+        sg.addColorStop(1, 'rgba(160, 215, 255, 0)');
+        curtainCtx.fillStyle = sg;
+        curtainCtx.beginPath();
+        curtainCtx.ellipse(cx, cy, sw, sh * 0.45, 0, 0, Math.PI * 2);
+        curtainCtx.fill();
+
+        const ghosts = [
+          { pos: -0.34, r: 0.055, col: '255, 218, 162', a: 0.22 },
+          { pos: -0.18, r: 0.024, col: '185, 230, 255', a: 0.3 },
+          { pos: 0.22, r: 0.038, col: '255, 236, 198', a: 0.26 },
+          { pos: 0.42, r: 0.072, col: '175, 222, 255', a: 0.18 },
+          { pos: 0.62, r: 0.03, col: '255, 210, 175', a: 0.16 },
+        ];
+        for (const g of ghosts) {
+          const gx = cx + vw * 0.28 * g.pos, gy = cy + vh * 0.16 * g.pos;
+          const gr = Math.min(vw, vh) * g.r * (0.85 + 0.15 * Math.sin(t * 1.4 + g.pos * 9));
+          const gg = curtainCtx.createRadialGradient(gx, gy, gr * 0.1, gx, gy, gr);
+          gg.addColorStop(0, `rgba(${g.col}, ${rayPower * g.a * 0.4})`);
+          gg.addColorStop(0.72, `rgba(${g.col}, ${rayPower * g.a})`);
+          gg.addColorStop(0.92, `rgba(255, 255, 255, ${rayPower * g.a * 0.85})`);
+          gg.addColorStop(1, `rgba(${g.col}, 0)`);
+          curtainCtx.fillStyle = gg;
+          curtainCtx.beginPath();
+          curtainCtx.arc(gx, gy, gr, 0, Math.PI * 2);
+          curtainCtx.fill();
+        }
+        curtainCtx.restore();
+      }
 
       function setCurtain(nextMode) {
-        if (whiteTimer) { clearTimeout(whiteTimer); whiteTimer = null; }
+        if (curtainRaf) { cancelAnimationFrame(curtainRaf); curtainRaf = 0; }
         curtainMode = curtainMode === nextMode ? null : nextMode;
         curtainBlack.classList.toggle('open', curtainMode === 'black');
         curtainWhite.classList.toggle('open', curtainMode === 'white');
-        curtainWhite.classList.remove('revealed');
         if (curtainMode === 'white') {
-          whiteTimer = setTimeout(() => { curtainWhite.classList.add('revealed'); }, 4000);
+          const startTs = performance.now();
+          const TOTAL_SEC = 11.4;
+          const stepWhite = (now) => {
+            const t = (now - startTs) / 1000;
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const whiteAlpha = 1 - smoothstep(7.2, 10.2, t);
+            curtainWhiteBg.style.opacity = whiteAlpha.toFixed(4);
+            const wordIn = easeOut(clamp((t - 1.8) / 1.6, 0, 1));
+            const wordOut = 1 - easeOut(clamp((t - 6.6) / 1.6, 0, 1));
+            const wordVis = t < 5.0 ? wordIn : wordOut;
+            const wordBlur = (1 - wordVis) * 12;
+            const wordScale = 0.965 + 0.035 * wordVis;
+            const wordY = t < 5.0 ? (1 - wordVis) * 10 : -(1 - wordVis) * 8;
+            curtainWord.style.opacity = wordVis.toFixed(4);
+            curtainWord.style.transform = `scale(${wordScale.toFixed(4)}) translateY(${wordY.toFixed(2)}px)`;
+            curtainWord.style.filter = `blur(${wordBlur.toFixed(2)}px)`;
+            const rayPower = smoothstep(4.8, 7.2, t) * (1 - smoothstep(8.6, TOTAL_SEC, t));
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const tw = Math.round(vw * dpr), th = Math.round(vh * dpr);
+            if (curtainCanvas.width !== tw || curtainCanvas.height !== th) { curtainCanvas.width = tw; curtainCanvas.height = th; }
+            curtainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            renderGodRaysAndLens(vw, vh, t, rayPower, whiteAlpha);
+            if (t >= TOTAL_SEC) { setCurtain('white'); return; }
+            curtainRaf = requestAnimationFrame(stepWhite);
+          };
+          curtainRaf = requestAnimationFrame(stepWhite);
         }
       }
 
