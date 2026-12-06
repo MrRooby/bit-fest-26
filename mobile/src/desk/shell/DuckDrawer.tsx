@@ -14,7 +14,7 @@ import type { ChatMessage, DuckChatContext } from '@/features/assistant/types';
 import { DuckChatter } from '@/duck/DuckChatter';
 
 import { useDeskState } from '../state';
-import { DESK, useDesk } from '../theme/useDesk';
+import { BRAND_FONT, DESK, useDesk } from '../theme/useDesk';
 import { Chip, Icon, IconBtn, Txt } from '../ui/kit';
 import { MessageInput } from '../ui/MessageInput';
 
@@ -83,7 +83,7 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
       <View style={[st.top, { borderBottomColor: c.line }]}>
         <DuckChatter mode={ask.isPending ? 'thinking' : 'idle'} size={54} />
         <View style={{ flex: 1 }}>
-          <Txt bold caps size={15} color={c.accent}>Naczelny Złomiarz</Txt>
+          <Txt size={21} color={c.accent} style={{ fontFamily: BRAND_FONT, textTransform: 'uppercase', letterSpacing: 2 }}>Naczelny Złomiarz</Txt>
           <Txt size={13} color={c.muted}>{enabled ? 'asystent warsztatu' : 'asystent wyłączony na tym serwerze'}</Txt>
         </View>
         <IconBtn icon="close" label="Zamknij" size={42} onPress={onClose} />

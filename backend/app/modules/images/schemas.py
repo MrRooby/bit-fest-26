@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-ImageItemType = Literal["component", "device", "listing", "instruction"]
+# `user`: zdjęcie profilowe; `item_id` to id użytkownika, aktualne jest najnowsze.
+ImageItemType = Literal["component", "device", "listing", "instruction", "user"]
 
 
 class ImageMeta(BaseModel):

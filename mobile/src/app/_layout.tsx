@@ -107,7 +107,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(
     // Ikony Nerd Fonts tylko dla widoku PC (www); telefon ich nie ładuje.
-    Platform.OS === 'web' ? { ...FONT_ASSETS, NerdSymbols: require('../../assets/fonts/SymbolsNerdFont-Regular.ttf') } : FONT_ASSETS,
+    Platform.OS === 'web' ? { ...FONT_ASSETS, NerdSymbols: require('../../assets/fonts/SymbolsNerdFont-Regular.ttf'), OctinSpraypaint: require('../../assets/fonts/OctinSpraypaint-Regular.otf') } : FONT_ASSETS,
   );
   const [queryClient] = useState(
     () =>

@@ -42,7 +42,7 @@ POINT_ACTIONS = (
 VOTE_ITEM_TYPES = ("component", "device", "listing")
 PRICE_ITEM_TYPES = ("component", "device")
 PRICE_PERIODS = ("week", "month", "all")
-IMAGE_ITEM_TYPES = ("component", "device", "listing", "instruction")
+IMAGE_ITEM_TYPES = ("component", "device", "listing", "instruction", "user")
 
 
 class Base(DeclarativeBase):

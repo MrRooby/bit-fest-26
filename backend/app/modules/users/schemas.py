@@ -40,6 +40,8 @@ class UserSummary(BaseModel):
     username: str
     points: int
     level: int
+    # Ścieżka do aktualnego zdjęcia profilowego (`GET /api/images/{id}?v=…`) albo brak.
+    avatar_url: str | None = None
 
 
 class LeaderboardEntry(UserSummary):
@@ -57,6 +59,7 @@ class MeResponse(BaseModel):
     points: int
     level: int
     created_at: datetime
+    avatar_url: str | None = None
 
 
 class PublicListing(BaseModel):
@@ -78,6 +81,7 @@ class PublicProfile(BaseModel):
     points: int
     level: int
     created_at: datetime
+    avatar_url: str | None = None
     listings: list[PublicListing]
 
 

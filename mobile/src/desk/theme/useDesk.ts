@@ -7,6 +7,8 @@ import { FONT } from '@/theme/typography';
 import { deskColors, type DeskColors } from './palette';
 
 export const ICON_FONT = 'NerdSymbols';
+/** Font napisu z logo (zakładki menu). */
+export const BRAND_FONT = 'OctinSpraypaint';
 export const DESK_FONT = FONT;
 
 /** Wymiary z atrapy (gui/style.css). */

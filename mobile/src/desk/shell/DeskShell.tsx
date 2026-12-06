@@ -5,7 +5,7 @@
  */
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { useUnreadCount } from '@/features/community/api';
 import { useNewNotificationsCount } from '@/features/notifications/api';
@@ -14,8 +14,10 @@ import { useInventory } from '@/features/stock/api';
 import { useSettings } from '@/settings/SettingsProvider';
 
 import { useDeskState } from '../state';
-import { DESK, useDesk } from '../theme/useDesk';
+import { BRAND_FONT, DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
+import { useAvatarUri } from '../ui/avatars';
+import { APP_NAME, BrandMark, useBrandHead } from '../ui/Brand';
 import { Avatar, Icon, IconBtn, Txt } from '../ui/kit';
 import { DuckWindow } from './DuckWindow';
 import { DuckDrawer } from './DuckDrawer';
@@ -48,7 +50,7 @@ function MenuTab({ tab, active, badge }: { tab: Tab; active: boolean; badge?: nu
         { borderColor: active ? c.accent : hovered ? c.accentLine : c.line, backgroundColor: active ? c.accent : hovered ? c.panel2 : c.bg },
       ]}>
       <Icon name={tab.icon} size={26} color={active ? c.bg : c.accent} style={{ width: 30, textAlign: 'center' }} />
-      <Txt caps size={17} color={active ? c.bg : c.text} style={{ flex: 1 }}>{tab.label}</Txt>
+      <Txt size={24} color={active ? c.bg : c.text} style={{ flex: 1, fontFamily: BRAND_FONT, fontWeight: 'normal', textTransform: 'uppercase', letterSpacing: 2 }}>{tab.label}</Txt>
       {badge ? (
         <View style={[st.badge, active ? { backgroundColor: c.bg, borderColor: c.bg } : { borderColor: c.contentLine, backgroundColor: c.contentSoft }]}>
           <Txt bold size={17} color={active ? c.accent : c.content}>{badge}</Txt>
@@ -64,6 +66,7 @@ function MeCard({ active }: { active: boolean }) {
   const { settings } = useSettings();
   const me = useMe();
   const name = settings.username;
+  const photo = useAvatarUri(name);
   return (
     <Pressable
       accessibilityRole="link"
@@ -71,7 +74,11 @@ function MeCard({ active }: { active: boolean }) {
       style={({ hovered }: { hovered?: boolean }) => [st.me, active && { backgroundColor: c.accentSoft }, hovered && !active && { backgroundColor: c.panel2 }]}>
       {name ? (
         <View style={[st.meAva, { borderColor: c.accent, backgroundColor: c.accentSoft }]}>
-          <Txt bold size={25} color={c.accent}>{name.slice(0, 1).toUpperCase()}</Txt>
+          {photo ? (
+            <Image source={{ uri: photo }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+          ) : (
+            <Txt bold size={25} color={c.accent}>{name.slice(0, 1).toUpperCase()}</Txt>
+          )}
         </View>
       ) : (
         <Avatar name="?" size={62} />
@@ -99,13 +106,14 @@ export function DeskShell({ children }: { children: ReactNode }) {
   const [pop, setPop] = useState<null | 'server' | 'notes'>(null);
   const [toolsY, setToolsY] = useState(0);
   const { duckOpen, openDuck, closeDuck } = useDeskState();
+  useBrandHead();
 
   return (
     <View style={[st.app, { backgroundColor: c.bg }]}>
       <View style={st.left}>
         <View style={[st.head, { borderBottomColor: c.line }]}>
-          <Pressable accessibilityRole="link" accessibilityLabel="Elektroświadomość – strona główna" onPress={() => router.navigate('/')}>
-            <Txt bold size={30} color={c.accent} style={{ letterSpacing: 6.6 }}>ELEKTROŚWIADOMOŚĆ</Txt>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${APP_NAME} – strona główna`} onPress={() => router.navigate('/')}>
+            <BrandMark />
           </Pressable>
         </View>
         <View style={[st.main, { borderColor: c.contentLine }]}>{children}</View>
@@ -147,7 +155,7 @@ const st = StyleSheet.create({
   main: { flex: 1, minHeight: 0, borderLeftWidth: 1 },
   nav: { width: DESK.navWidth, borderLeftWidth: 1 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 22, paddingBottom: 20, paddingHorizontal: 20 },
-  meAva: { width: 62, height: 62, borderRadius: 31, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  meAva: { width: 62, height: 62, borderRadius: 31, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   menu: { flex: 1, minHeight: 0, paddingVertical: 16, paddingHorizontal: 14, gap: 8 },
   tab: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, borderWidth: 1 },
   badge: { minWidth: 34, paddingVertical: 2, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1 },
