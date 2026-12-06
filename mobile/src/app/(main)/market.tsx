@@ -34,8 +34,10 @@ import {
   type ItemKindFilter,
   type TypeFilter as TypeFilterValue,
 } from '@/features/market/logic';
+import { DeskMarket } from '@/desk/screens/Market';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
-export default function MarketScreen() {
+function PhoneMarketScreen() {
   const router = useRouter();
   const t = useT();
   const { settings } = useSettings();
@@ -163,4 +165,8 @@ export default function MarketScreen() {
       )}
     </Screen>
   );
+}
+
+export default function MarketScreen() {
+  return useWideLayout() ? <DeskMarket /> : <PhoneMarketScreen />;
 }

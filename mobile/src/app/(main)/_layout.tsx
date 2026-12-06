@@ -6,6 +6,7 @@ import { Stack } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { DeskShell } from '@/desk/shell/DeskShell';
+import { DeskStateProvider } from '@/desk/state';
 import { useDesk } from '@/desk/theme/useDesk';
 import { BottomBar } from '@/navigation/BottomBar';
 import { TopBar } from '@/navigation/TopBar';
@@ -16,9 +17,11 @@ import { useAppTheme } from '@/theme/useAppTheme';
 function DeskLayout() {
   const c = useDesk();
   return (
-    <DeskShell>
-      <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: c.bg } }} />
-    </DeskShell>
+    <DeskStateProvider>
+      <DeskShell>
+          <Stack screenOptions={{ headerShown: false, animation: 'none', contentStyle: { backgroundColor: c.bg } }} />
+      </DeskShell>
+    </DeskStateProvider>
   );
 }
 
