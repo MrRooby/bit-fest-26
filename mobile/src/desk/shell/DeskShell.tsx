@@ -13,6 +13,8 @@ import { useMe } from '@/features/profile/api';
 import { useInventory } from '@/features/stock/api';
 import { useSettings } from '@/settings/SettingsProvider';
 
+import { MarketDuckShow, resolveDeskScreen } from '../duck-show/MarketDuckShow';
+import type { DuckHudState } from '../duck-show/types';
 import { useDeskState } from '../state';
 import { BRAND_FONT, DESK, useDesk } from '../theme/useDesk';
 import type { IconName } from '../ui/icons';
@@ -106,6 +108,8 @@ export function DeskShell({ children }: { children: ReactNode }) {
   const [pop, setPop] = useState<null | 'server' | 'notes'>(null);
   const [toolsY, setToolsY] = useState(0);
   const { duckOpen, openDuck, closeDuck } = useDeskState();
+  const [showHud, setShowHud] = useState<DuckHudState | null>(null);
+  const deskScreen = resolveDeskScreen(pathname);
   useBrandHead();
 
   return (
@@ -116,7 +120,7 @@ export function DeskShell({ children }: { children: ReactNode }) {
             <BrandMark />
           </Pressable>
         </View>
-        <View style={[st.main, { borderColor: c.contentLine }]}>{children}</View>
+        <View testID="desk-main-pane" style={[st.main, { borderColor: c.contentLine }]}>{children}</View>
       </View>
 
       <View style={[st.nav, { borderLeftColor: c.line, backgroundColor: c.bg }]}>
@@ -138,9 +142,10 @@ export function DeskShell({ children }: { children: ReactNode }) {
           <IconBtn icon="bell" label="Powiadomienia" badge={newNotes} onPress={() => setPop(pop === 'notes' ? null : 'notes')} />
           <IconBtn icon="cog" label="Ustawienia" onPress={() => router.navigate('/settings')} />
         </View>
-        <DuckWindow open={duckOpen} onPress={() => (duckOpen ? closeDuck() : openDuck())} />
+        <DuckWindow open={duckOpen} onPress={() => (duckOpen ? closeDuck() : openDuck())} showHud={showHud} />
       </View>
 
+      <MarketDuckShow active={!duckOpen} screen={deskScreen} onHudChange={setShowHud} />
       {pop === 'server' ? <ServerPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {pop === 'notes' ? <NotificationsPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {duckOpen ? <DuckDrawer onClose={closeDuck} /> : null}

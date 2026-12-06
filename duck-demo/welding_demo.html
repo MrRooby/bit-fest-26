@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIMITY // Kaczka AI — Spawanie w okienku</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b0a12;
+      color: #e4d8c8;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .screen-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 1024 / 576));
+      aspect-ratio: 1024 / 576;
+      background: #14131e;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.78);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .bg-screenshot {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    /*
+      Dokładnie wycięty i odtworzony 1:1 kwadrat KACZKA AI (x=854..1024, y=407..576 na 1024×576)
+      Cała scena spawania (kaczka + 2 elementy + łuk + iskry + spawy + dym) dzieje się WEWNĄTRZ!
+    */
+    .duck-widget {
+      position: absolute;
+      left: 83.3984%;
+      top: 70.6597%;
+      width: 16.6016%;
+      height: 29.3403%;
+      background-color: #11111b;
+      background-image:
+        linear-gradient(to right, rgba(255, 198, 130, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 198, 130, 0.045) 1px, transparent 1px);
+      background-size: 9.5% 9.5%;
+      border-top: 1px solid #2b293b;
+      border-left: 1px solid #2b293b;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .dw-header {
+      flex: none;
+      height: 13.5%;
+      padding: 0 5.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .dw-title {
+      color: #d97a32;
+      font-size: clamp(6px, 0.72vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .dw-status {
+      color: #53c978;
+      font-size: clamp(5px, 0.56vw, 10px);
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dw-status.welding { color: #67d4ff; }
+    .dw-dot {
+      width: 0.55em;
+      height: 0.55em;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 6px currentColor;
+    }
+
+    /* Scena spawania wewnątrz kwadratu */
+    .dw-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* Dwa zespawane obok siebie elementy PCB / metalowe na stole w lewej części kwadratu */
+    .workpiece-group {
+      position: absolute;
+      left: 6%;
+      bottom: 6%;
+      width: 46%;
+      height: 40%;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .workpiece-group svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Oryginalna stara kaczka steampunk (gogle + czapka) — stoi stabilnie NA podłodze! */
+    .duck-actor {
+      position: absolute;
+      width: 58%;
+      height: 70%;
+      left: 124%;
+      top: 58%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      will-change: left, top, transform;
+    }
+    .duck-actor img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+    }
+
+    /* Kompaktowa, proporcjonalna kolba lutownicza w skrzydełku kaczki (celuje w szew!) */
+    .torch-svg {
+      position: absolute;
+      left: -10%;
+      top: 44%;
+      width: 48%;
+      height: 18%;
+      transform-origin: 88% 50%;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+      will-change: transform;
+    }
+
+    /* Dymek nad kaczką */
+    .quack-pop {
+      position: absolute;
+      left: 64%;
+      top: 10%;
+      padding: 1px 4px;
+      background: #181624;
+      border: 1px solid #67d4ff;
+      color: #b8eeff;
+      font-size: clamp(5.5px, 0.58vw, 9.5px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      z-index: 14;
+      opacity: 0;
+      transform: translate(-50%, 5px) scale(0.8);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .quack-pop.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+    /* Canvas fizyki spawania 2D (łuk plazmowy, łuski spoiny, dyfuzja cieplna, iskry, dym kalafonii) */
+    #weld-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 8;
+      pointer-events: none;
+    }
+
+    /* Subtelny filtr stylu UI BIMITY wewnątrz kwadratu */
+    .dw-ui-filter {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(17, 17, 27, 0.16) 0px,
+        rgba(17, 17, 27, 0.16) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      mix-blend-mode: multiply;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+    .dw-ui-filter.off { opacity: 0; }
+
+    .dw-input-wrap {
+      flex: none;
+      height: 15.5%;
+      padding: 2% 4.5% 4.5%;
+      z-index: 20;
+    }
+    .dw-input {
+      width: 100%;
+      height: 100%;
+      background: #14131e;
+      border: 1px solid #3c3a4c;
+      color: #888296;
+      font-size: clamp(5.5px, 0.62vw, 10px);
+      display: flex;
+      align-items: center;
+      padding: 0 6%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .demo-hud {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(17, 17, 27, 0.9);
+      border: 1px solid #3c3a4c;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: #c5bed4;
+      z-index: 50;
+    }
+    .demo-hud button {
+      background: #1e1c2c;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+    .demo-hud button:hover { background: #d97a32; color: #11111b; }
+    .demo-hud button.active { background: #53c978; border-color: #53c978; color: #11111b; }
+  </style>
+</head>
+<body>
+  <div class="screen-frame">
+    <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
+
+    <!-- Odtworzony 1:1 prawy dolny kwadrat KACZKA AI z kaczką spawającą dwa elementy -->
+    <div class="duck-widget" aria-label="Kaczka AI spawa dwa elementy">
+      <div class="dw-header">
+        <span class="dw-title">KACZKA AI</span>
+        <span class="dw-status" id="dw-status"><span class="dw-dot"></span><span id="dw-status-txt">ONLINE</span></span>
+      </div>
+
+      <div class="dw-stage">
+        <!-- Dwa elementy elektroniczno-metalowe stojące obok siebie (szew dokładnie na środku grupy!) -->
+        <div class="workpiece-group">
+          <svg viewBox="0 0 180 110" xmlns="http://www.w3.org/2000/svg">
+            <!-- Podkładka / blat warsztatowy -->
+            <rect x="2" y="96" width="176" height="10" fill="#1d1b2b" stroke="#3c3952" stroke-width="1.5" />
+            <!-- ELEMENT A (Lewy moduł PCB: zielony laminat + ścieżki + miedziane pady przy szwie x=86) -->
+            <rect x="8" y="16" width="76" height="80" fill="#162b22" stroke="#476659" stroke-width="2" />
+            <rect x="20" y="34" width="28" height="36" fill="#14151e" stroke="#5d6475" stroke-width="1.5" />
+            <g stroke="#2f7a58" stroke-width="2" fill="none">
+              <path d="M48,42 H74" />
+              <path d="M48,54 H74" />
+              <path d="M48,66 H74" />
+            </g>
+            <!-- Miedziane pady przy prawej krawędzi Elementu A -->
+            <g fill="#d99748" stroke="#5e3b14" stroke-width="1">
+              <rect x="72" y="25" width="12" height="10" />
+              <rect x="72" y="42" width="12" height="10" />
+              <rect x="72" y="59" width="12" height="10" />
+              <rect x="72" y="76" width="12" height="10" />
+            </g>
+
+            <!-- ELEMENT B (Prawy moduł zasilania: granatowy laminat + pady przy lewej krawędzi x=96) -->
+            <rect x="96" y="16" width="76" height="80" fill="#1a2133" stroke="#4c5775" stroke-width="2" />
+            <rect x="128" y="28" width="28" height="24" fill="#171822" stroke="#6f7894" stroke-width="1.5" />
+            <circle cx="142" cy="72" r="13" fill="#232c45" stroke="#7d8cb3" stroke-width="1.5" />
+            <g stroke="#445c8c" stroke-width="2" fill="none">
+              <path d="M108,42 H128" />
+              <path d="M108,54 H132" />
+              <path d="M108,72 H129" />
+            </g>
+            <!-- Miedziane pady przy lewej krawędzi Elementu B -->
+            <g fill="#d99748" stroke="#5e3b14" stroke-width="1">
+              <rect x="96" y="25" width="12" height="10" />
+              <rect x="96" y="42" width="12" height="10" />
+              <rect x="96" y="59" width="12" height="10" />
+              <rect x="96" y="76" width="12" height="10" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Oryginalna stara kaczka steampunk (gogle + czapka, bez garnituru i opaski) -->
+        <div class="duck-actor" id="duck-actor">
+          <img id="duck-img" src="assets/duck/walk_0.png" alt="Kaczka AI spawa" />
+          <svg class="torch-svg" id="torch-svg" viewBox="0 0 160 76" xmlns="http://www.w3.org/2000/svg">
+            <path d="M138,44 C154,48 156,64 146,72" fill="none" stroke="#181822" stroke-width="5" stroke-linecap="round" />
+            <rect x="86" y="30" width="54" height="18" rx="4" fill="#2b2d3b" stroke="#5e627a" stroke-width="1.8" />
+            <rect x="94" y="33" width="26" height="12" fill="#d97a32" opacity="0.88" />
+            <rect x="64" y="31" width="22" height="16" fill="#b88a3e" stroke="#3b2b10" stroke-width="1.6" />
+            <polygon points="64,34 22,36 22,42 64,44" fill="#8b92a8" stroke="#2d3140" stroke-width="1.5" />
+            <polygon id="torch-tip-poly" points="22,36 3,39 22,42" fill="#d8a25e" stroke="#422a10" stroke-width="1.2" />
+          </svg>
+        </div>
+
+        <!-- Canvas fizyki spawania 2D (wysoka rozdzielczość 340×248 w obrębie kwadratu!) -->
+        <canvas id="weld-canvas" width="340" height="248"></canvas>
+        <div class="dw-ui-filter" id="dw-ui-filter"></div>
+        <div class="quack-pop" id="quack-pop">KWA!</div>
+      </div>
+
+      <div class="dw-input-wrap">
+        <div class="dw-input" id="dw-input-text">Kwa! Zapytaj o części...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-hud">
+    <span id="phase-label">■ SPAWANIE W OKIENKU KACZKI AI</span>
+    <button type="button" id="btn-replay">SPAWAJ ZNOWU (R)</button>
+    <button type="button" id="btn-toggle">PAUZA (SPACJA)</button>
+    <button type="button" id="btn-filter" class="active">FILTR UI: ON</button>
+  </div>
+
+  <script>
+    (function () {
+      // =========================================================================
+      // 1. REALISTYCZNA FIZYKA SPAWANIA I LUTOWANIA 2D WEWNĄTRZ KWADRATU KACZKA AI
+      //    - 1D Dyfuzja cieplna wzdłuż szwu + strefa wpływu ciepła (HAZ)
+      //    - Krzywa Plancka Blackbody (300K -> 4500K)
+      //    - Nakładające się łuski spawu („stack of dimes” + srebrny połysk 3D)
+      //    - Łuk elektryczny / plazma (60-110Hz flicker + anamorficzny flar + poświata UV)
+      //    - Balistyczne iskry (grawitacja, odbicie od podłogi kwadratu, motion-blur, rozprysk wtórny)
+      //    - Unoszący się dym z topnika / kalafonii podświetlony łukiem
+      // =========================================================================
+      const canvas = document.getElementById('weld-canvas');
+      const ctx = canvas.getContext('2d');
+      const CW = canvas.width;   // 340
+      const CH = canvas.height;  // 248
+
+      // Współrzędne szwu między Elementem A i Elementem B na canvasie 340×248:
+      // workpiece-group: left=6%, width=46% -> środek X = 6% + 23% = 29% -> 99px
+      // bottom=6%, height=40% -> y od 54% (134px) do 94% (233px)
+      const SEAM_X = 99;
+      const SEAM_Y_TOP = 148;
+      const SEAM_Y_BOT = 214;
+      const FLOOR_Y = 232;
+
+      // 4 główne pady miedziane wzdłuż szwu między Elementem A i B
+      const PAD_YS = [154, 171, 188, 205];
+
+      const SEAM_N = 64;
+      const seamTemp = new Float32Array(SEAM_N).fill(300);
+      const seamTemp0 = new Float32Array(SEAM_N).fill(300);
+      const seamHaz = new Float32Array(SEAM_N).fill(0);
+
+      const beads = [];
+      const sparks = [];
+
+      // ── REALISTYCZNY DYM LUTOWNICZY (Jos Stam Stable Fluids + Vorticity Confinement 96×70) ──
+      // Mniej gęsty i szybciej ulatniający się niż chmura CO2 — jak prawdziwa smuga kalafonii!
+      const FW = 96, FH = 70, FSIZE = FW * FH;
+      const FIX = (x, y) => x + y * FW;
+      const fu = new Float32Array(FSIZE), fu0 = new Float32Array(FSIZE);
+      const fv = new Float32Array(FSIZE), fv0 = new Float32Array(FSIZE);
+      const fsmoke = new Float32Array(FSIZE), fsmoke0 = new Float32Array(FSIZE);
+      const fcurl = new Float32Array(FSIZE), fdiv = new Float32Array(FSIZE), fprs = new Float32Array(FSIZE);
+      const smokeOff = document.createElement('canvas');
+      smokeOff.width = FW; smokeOff.height = FH;
+      const smokeOffCtx = smokeOff.getContext('2d');
+      const smokeImg = smokeOffCtx.createImageData(FW, FH);
+      const spx = smokeImg.data;
+
+      function fSetBnd(b, x) {
+        for (let i = 1; i < FW - 1; i++) {
+          x[FIX(i, 0)]      = b === 2 ? -x[FIX(i, 1)]      : x[FIX(i, 1)];
+          x[FIX(i, FH - 1)] = b === 2 ? -x[FIX(i, FH - 2)] : x[FIX(i, FH - 2)];
+        }
+        for (let j = 1; j < FH - 1; j++) {
+          x[FIX(0, j)]      = b === 1 ? -x[FIX(1, j)]      : x[FIX(1, j)];
+          x[FIX(FW - 1, j)] = b === 1 ? -x[FIX(FW - 2, j)] : x[FIX(FW - 2, j)];
+        }
+      }
+
+      function fAdvect(b, d, d0, vu, vv, dt) {
+        const dtX = dt * (FW - 2), dtY = dt * (FH - 2);
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            let x = i - dtX * vu[idx], y = j - dtY * vv[idx];
+            if (x < 0.5) x = 0.5; else if (x > FW - 1.5) x = FW - 1.5;
+            if (y < 0.5) y = 0.5; else if (y > FH - 1.5) y = FH - 1.5;
+            const i0 = x | 0, j0 = y | 0;
+            const s1 = x - i0, s0 = 1 - s1, t1 = y - j0, t0 = 1 - t1;
+            const r0 = j0 * FW, r1 = (j0 + 1) * FW;
+            d[idx] = s0 * (t0 * d0[r0 + i0] + t1 * d0[r1 + i0]) + s1 * (t0 * d0[r0 + i0 + 1] + t1 * d0[r1 + i0 + 1]);
+          }
+        }
+        fSetBnd(b, d);
+      }
+
+      function fProject(vu, vv) {
+        const hx = 1 / FW, hy = 1 / FH;
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            fdiv[idx] = -0.5 * ((vu[idx + 1] - vu[idx - 1]) * hx + (vv[idx + FW] - vv[idx - FW]) * hy);
+            fprs[idx] = 0;
+          }
+        }
+        fSetBnd(0, fdiv); fSetBnd(0, fprs);
+        for (let k = 0; k < 10; k++) {
+          for (let j = 1; j < FH - 1; j++) {
+            const row = j * FW;
+            for (let i = 1; i < FW - 1; i++) {
+              const idx = row + i;
+              fprs[idx] = (fdiv[idx] + fprs[idx - 1] + fprs[idx + 1] + fprs[idx - FW] + fprs[idx + FW]) * 0.25;
+            }
+          }
+          fSetBnd(0, fprs);
+        }
+        const ihx = 0.5 * FW, ihy = 0.5 * FH;
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            vu[idx] -= (fprs[idx + 1] - fprs[idx - 1]) * ihx;
+            vv[idx] -= (fprs[idx + FW] - fprs[idx - FW]) * ihy;
+          }
+        }
+        fSetBnd(1, vu); fSetBnd(2, vv);
+      }
+
+      function injectSmoke(cxPx, cyPx, amount, upVel) {
+        const gx = (cxPx / CW) * FW;
+        const gy = (cyPx / CH) * FH;
+        const rad = 2.4;
+        const x0 = Math.max(1, Math.floor(gx - rad)), x1 = Math.min(FW - 2, Math.ceil(gx + rad));
+        const y0 = Math.max(1, Math.floor(gy - rad)), y1 = Math.min(FH - 2, Math.ceil(gy + rad));
+        const r2 = rad * rad;
+        for (let j = y0; j <= y1; j++) {
+          const dy = j - gy, row = j * FW;
+          for (let i = x0; i <= x1; i++) {
+            const dx = i - gx, d2 = dx * dx + dy * dy;
+            if (d2 < r2) {
+              const fall = (1 - d2 / r2);
+              const w = fall * fall;
+              fsmoke[row + i] = Math.min(1.4, fsmoke[row + i] + amount * w);
+              fv[row + i] += upVel * w;
+              fu[row + i] += (Math.random() - 0.5) * 0.35 * w;
+            }
+          }
+        }
+      }
+
+      function stepSmokeFluid(dt) {
+        // Wyporność + delikatny prąd konwekcyjny w górę
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            fv[idx] -= 1.55 * fsmoke[idx] * dt;
+          }
+        }
+        // Vorticity Confinement -> piękne, ostre zawirowania smugi kalafonii!
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            fcurl[idx] = 0.5 * ((fv[idx + 1] - fv[idx - 1]) - (fu[idx + FW] - fu[idx - FW]));
+          }
+        }
+        const epsVort = 3.4;
+        for (let j = 2; j < FH - 2; j++) {
+          const row = j * FW;
+          for (let i = 2; i < FW - 2; i++) {
+            const idx = row + i;
+            const dwx = Math.abs(fcurl[idx + 1]) - Math.abs(fcurl[idx - 1]);
+            const dwy = Math.abs(fcurl[idx + FW]) - Math.abs(fcurl[idx - FW]);
+            const len = Math.hypot(dwx, dwy) + 1e-5;
+            fu[idx] += (dwy / len) * fcurl[idx] * epsVort * dt;
+            fv[idx] -= (dwx / len) * fcurl[idx] * epsVort * dt;
+          }
+        }
+        fProject(fu, fv);
+        fu0.set(fu); fv0.set(fv);
+        fAdvect(1, fu, fu0, fu0, fv0, dt);
+        fAdvect(2, fv, fv0, fu0, fv0, dt);
+        fProject(fu, fv);
+        const vd = Math.exp(-0.4 * dt);
+        for (let i = 0; i < FSIZE; i++) { fu[i] *= vd; fv[i] *= vd; }
+
+        fsmoke0.set(fsmoke);
+        fAdvect(0, fsmoke, fsmoke0, fu, fv, dt);
+        // Szybsze, lekkie ulatnianie się dymu lutowniczego!
+        const decay = Math.exp(-1.55 * dt);
+        for (let i = 0; i < FSIZE; i++) {
+          const s = fsmoke[i] * decay;
+          fsmoke[i] = s > 0.004 ? s : 0;
+        }
+      }
+
+      function renderSmokeFluid(arcActive, arcX, arcY) {
+        const ax = (arcX / CW) * FW;
+        const ay = (arcY / CH) * FH;
+        for (let j = 1; j < FH - 1; j++) {
+          const row = j * FW;
+          for (let i = 1; i < FW - 1; i++) {
+            const idx = row + i;
+            const pIdx = idx * 4;
+            const d = fsmoke[idx];
+            if (d < 0.012) {
+              spx[pIdx] = 0; spx[pIdx + 1] = 0; spx[pIdx + 2] = 0; spx[pIdx + 3] = 0;
+              continue;
+            }
+            // Mniej gęsty, zwiewny dym (max alfa ~0.58) z cieniowaniem 3D i niebieskim blaskiem łuku!
+            const alpha = Math.min(0.58, 1 - Math.exp(-d * 1.15));
+            const gy = fsmoke[idx - FW] - fsmoke[idx + FW];
+            const gx = fsmoke[idx - 1] - fsmoke[idx + 1];
+            const lit = 0.5 + 0.5 * Math.max(-1, Math.min(1, gy * 2.4 + gx * 0.9));
+
+            let blueBoost = 0;
+            if (arcActive) {
+              const dist2 = (i - ax) * (i - ax) + (j - ay) * (j - ay);
+              blueBoost = Math.exp(-dist2 / 420);
+            }
+            spx[pIdx]     = Math.min(255, (118 + lit * 92 + blueBoost * 42) | 0);
+            spx[pIdx + 1] = Math.min(255, (128 + lit * 94 + blueBoost * 68) | 0);
+            spx[pIdx + 2] = Math.min(255, (148 + lit * 96 + blueBoost * 90) | 0);
+            spx[pIdx + 3] = (alpha * 255) | 0;
+          }
+        }
+        smokeOffCtx.putImageData(smokeImg, 0, 0);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(smokeOff, 0, 0, CW, CH);
+        ctx.restore();
+      }
+
+      function kelvinToRGB(K) {
+        if (K <= 550) return [0, 0, 0];
+        const t = Math.min(1, (K - 550) / 3650);
+        const r = Math.min(255, Math.round(Math.pow(Math.min(1, t * 2.5), 0.72) * 255));
+        const g = Math.min(255, Math.round(Math.pow(Math.max(0, (t - 0.16) * 1.45), 1.32) * 255));
+        const b = Math.min(255, Math.round(Math.pow(Math.max(0, (t - 0.50) * 2.05), 1.65) * 255));
+        return [r, g, b];
+      }
+
+      function spawnSpark(x, y, intensity = 1, isSecondary = false) {
+        const angle = (Math.random() - 0.5) * Math.PI * 1.55 - Math.PI * 0.42;
+        const speed = (isSecondary ? 48 : 85) + Math.random() * (isSecondary ? 95 : 225) * intensity;
+        sparks.push({
+          x, y, px: x, py: y,
+          vx: Math.cos(angle) * speed + (Math.random() < 0.6 ? -22 : 22),
+          vy: Math.sin(angle) * speed - 26,
+          temp: (isSecondary ? 2300 : 3200) + Math.random() * 1000,
+          life: (isSecondary ? 0.22 : 0.42) + Math.random() * 0.44,
+          size: isSecondary ? (0.9 + Math.random() * 0.8) : (1.2 + Math.random() * 1.4),
+          canSplit: !isSecondary && Math.random() < 0.16,
+          bounces: 0,
+        });
+      }
+
+      function spawnFume(x, y, arcActive) {
+        injectSmoke(x, y - 3, arcActive ? 0.52 : 0.24, arcActive ? -0.95 : -0.55);
+      }
+
+      function depositWeldBead(x, y, radius) {
+        beads.push({
+          x: x + (Math.random() - 0.5) * 1.6,
+          y: y + (Math.random() - 0.5) * 1.4,
+          rx: radius * (1.35 + Math.random() * 0.22),
+          ry: radius * (0.78 + Math.random() * 0.16),
+          temp: 3350 + Math.random() * 450,
+          angle: (Math.random() - 0.5) * 0.22,
+          shine: 0.75 + Math.random() * 0.25,
+        });
+      }
+
+      function resetWeldSim() {
+        seamTemp.fill(300);
+        seamHaz.fill(0);
+        beads.length = 0;
+        sparks.length = 0;
+        fu.fill(0); fv.fill(0); fsmoke.fill(0);
+      }
+
+      function stepWeldPhysics(dt, arcActive, arcX, arcY) {
+        seamTemp0.set(seamTemp);
+        const diff = 9.0 * dt;
+        const cool = Math.exp(-1.2 * dt);
+        for (let i = 1; i < SEAM_N - 1; i++) {
+          const lap = seamTemp0[i - 1] + seamTemp0[i + 1] - 2 * seamTemp0[i];
+          let T = 300 + (seamTemp0[i] + diff * lap - 300) * cool;
+          seamTemp[i] = T;
+          if (T > 620) seamHaz[i] = Math.min(1, seamHaz[i] + (T - 620) * 0.0005 * dt);
+        }
+
+        if (arcActive) {
+          const normY = (arcY - SEAM_Y_TOP) / (SEAM_Y_BOT - SEAM_Y_TOP);
+          const ci = Math.round(normY * (SEAM_N - 1));
+          for (let k = -4; k <= 4; k++) {
+            const idx = ci + k;
+            if (idx >= 1 && idx < SEAM_N - 1) {
+              const fall = Math.exp(-(k * k) / 5.5);
+              seamTemp[idx] = Math.min(4200, seamTemp[idx] + 3500 * fall * dt * 4.5);
+            }
+          }
+        }
+
+        const beadCool = Math.exp(-1.28 * dt);
+        for (let i = 0; i < beads.length; i++) {
+          const b = beads[i];
+          b.temp = 300 + (b.temp - 300) * beadCool;
+          if (b.temp > 950 && Math.random() < 0.04) spawnFume(b.x, b.y, false);
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.px = sp.x;
+          sp.py = sp.y;
+          sp.vy += 380 * dt;
+          sp.vx *= Math.pow(0.45, dt);
+          sp.vy *= Math.pow(0.75, dt);
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.temp = Math.max(400, sp.temp - 2000 * dt);
+          sp.life -= dt;
+
+          if (sp.y >= FLOOR_Y && sp.vy > 0 && sp.bounces < 2) {
+            sp.y = FLOOR_Y;
+            sp.vy = -sp.vy * (0.36 + Math.random() * 0.22);
+            sp.vx *= 0.70;
+            sp.bounces++;
+          }
+          if (sp.canSplit && sp.life < 0.24 && sp.temp > 1500) {
+            sp.canSplit = false;
+            for (let s = 0; s < 3; s++) spawnSpark(sp.x, sp.y, 0.7, true);
+          }
+          if (sp.life <= 0 || sp.y > CH + 8 || sp.x < -10 || sp.x > CW + 10) {
+            sparks.splice(i, 1);
+          }
+        }
+
+        // 4. Krok realistycznej fizyki dymu (Stable Fluids + Vorticity Confinement)
+        stepSmokeFluid(Math.min(0.022, dt));
+      }
+
+      function renderWeldCanvas(arcActive, arcX, arcY, tipX, tipY, nowSec) {
+        ctx.clearRect(0, 0, CW, CH);
+
+        // 1. Strefa wpływu ciepła (HAZ)
+        for (let i = 1; i < SEAM_N - 1; i++) {
+          const h = seamHaz[i];
+          if (h < 0.04) continue;
+          const y = SEAM_Y_TOP + (i / (SEAM_N - 1)) * (SEAM_Y_BOT - SEAM_Y_TOP);
+          const grad = ctx.createRadialGradient(SEAM_X, y, 1, SEAM_X, y, 16);
+          grad.addColorStop(0, `rgba(110, 82, 165, ${h * 0.28})`);
+          grad.addColorStop(0.55, `rgba(185, 118, 52, ${h * 0.18})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(SEAM_X - 18, y - 2, 36, 4);
+        }
+
+        // 2. Łuski spoiny („stack of dimes” — chłodnące od żaru do srebrzystego metalu)
+        for (let i = 0; i < beads.length; i++) {
+          const b = beads[i];
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.angle);
+
+          ctx.fillStyle = 'rgba(8, 8, 14, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(0, 1.2, b.rx + 1.2, b.ry + 1.0, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const metGrad = ctx.createLinearGradient(-b.rx, -b.ry, b.rx, b.ry);
+          metGrad.addColorStop(0, '#eef4ff');
+          metGrad.addColorStop(0.35, '#a8b4c9');
+          metGrad.addColorStop(0.7, '#646e82');
+          metGrad.addColorStop(1, '#323847');
+          ctx.fillStyle = metGrad;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, b.rx, b.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = `rgba(245, 250, 255, ${0.58 * b.shine})`;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(-b.rx * 0.18, -b.ry * 0.15, b.ry * 0.72, -Math.PI * 0.85, -Math.PI * 0.15);
+          ctx.stroke();
+
+          if (b.temp > 620) {
+            const [r, g, bl] = kelvinToRGB(b.temp);
+            const alpha = Math.min(1, (b.temp - 620) / 1650);
+            ctx.globalCompositeOperation = 'lighter';
+            const heatGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, b.rx * 1.5);
+            heatGrad.addColorStop(0, `rgba(${r}, ${g}, ${bl}, ${alpha})`);
+            heatGrad.addColorStop(0.65, `rgba(${r}, ${Math.round(g * 0.5)}, 0, ${alpha * 0.55})`);
+            heatGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = heatGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, b.rx * 1.5, b.ry * 1.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 3. Poświata rozgrzanego metalu wzdłuż szwu
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 1; i < SEAM_N - 1; i += 2) {
+          const T = seamTemp[i];
+          if (T < 680) continue;
+          const y = SEAM_Y_TOP + (i / (SEAM_N - 1)) * (SEAM_Y_BOT - SEAM_Y_TOP);
+          const [r, g, b] = kelvinToRGB(T);
+          const a = Math.min(0.45, (T - 680) / 3600);
+          const gGlow = ctx.createRadialGradient(SEAM_X, y, 1, SEAM_X, y, 14);
+          gGlow.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${a})`);
+          gGlow.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = gGlow;
+          ctx.beginPath();
+          ctx.arc(SEAM_X, y, 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 4. Realistyczny, lekki dym lutowniczy z Stable Fluids + Vorticity Confinement!
+        renderSmokeFluid(arcActive, arcX, arcY);
+
+        // 5. Łuk elektryczny / plazma spawalnicza
+        if (arcActive) {
+          const flicker = 0.72 + 0.28 * Math.sin(nowSec * 190) * Math.cos(nowSec * 113) + Math.random() * 0.22;
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+
+          // Niebiesko-cyjanowa łuna UV oświetlająca cały kwadrat KACZKA AI!
+          const envGlow = ctx.createRadialGradient(arcX, arcY, 2, arcX, arcY, 155 * flicker);
+          envGlow.addColorStop(0, `rgba(185, 240, 255, ${0.52 * flicker})`);
+          envGlow.addColorStop(0.28, `rgba(72, 168, 255, ${0.26 * flicker})`);
+          envGlow.addColorStop(0.7, `rgba(42, 102, 220, ${0.09 * flicker})`);
+          envGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = envGlow;
+          ctx.beginPath();
+          ctx.arc(arcX, arcY, 155 * flicker, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Anamorficzny poziomy flar optyczny
+          const flareW = 95 * flicker;
+          const flareGrad = ctx.createLinearGradient(arcX - flareW, arcY, arcX + flareW, arcY);
+          flareGrad.addColorStop(0, 'rgba(70, 175, 255, 0)');
+          flareGrad.addColorStop(0.42, `rgba(145, 225, 255, ${0.42 * flicker})`);
+          flareGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.95 * flicker})`);
+          flareGrad.addColorStop(0.58, `rgba(145, 225, 255, ${0.42 * flicker})`);
+          flareGrad.addColorStop(1, 'rgba(70, 175, 255, 0)');
+          ctx.fillStyle = flareGrad;
+          ctx.fillRect(arcX - flareW, arcY - 1.8, flareW * 2, 3.6);
+
+          // Wyładowania plazmowe między grotem a szwem
+          for (let bolt = 0; bolt < 3; bolt++) {
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            const segs = 4;
+            for (let s = 1; s < segs; s++) {
+              const frac = s / segs;
+              ctx.lineTo(
+                tipX + (arcX - tipX) * frac + (Math.random() - 0.5) * 7,
+                tipY + (arcY - tipY) * frac + (Math.random() - 0.5) * 7
+              );
+            }
+            ctx.lineTo(arcX + (Math.random() - 0.5) * 2.5, arcY + (Math.random() - 0.5) * 2.5);
+            ctx.strokeStyle = bolt === 0 ? '#ffffff' : 'rgba(120, 220, 255, 0.85)';
+            ctx.lineWidth = bolt === 0 ? 2.2 : 1.1;
+            ctx.stroke();
+          }
+
+          // Rdzeń łuku
+          const coreGrad = ctx.createRadialGradient(arcX, arcY, 1, arcX, arcY, 14 * flicker);
+          coreGrad.addColorStop(0, '#ffffff');
+          coreGrad.addColorStop(0.4, `rgba(210, 245, 255, ${0.9 * flicker})`);
+          coreGrad.addColorStop(1, 'rgba(80, 170, 255, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(arcX, arcY, 14 * flicker, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 6. Balistyczne iskry ze smugą ruchu
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (let i = 0; i < sparks.length; i++) {
+          const sp = sparks[i];
+          const [r, g, b] = kelvinToRGB(sp.temp);
+          const a = Math.min(1, sp.life * 1.9);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${a})`;
+          ctx.lineWidth = sp.size;
+          ctx.beginPath();
+          ctx.moveTo(sp.px - sp.vx * 0.015, sp.py - sp.vy * 0.015);
+          ctx.lineTo(sp.x, sp.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 2. CHOREOGRAFIA STAREJ KACZKI STEAMPUNK W KWADRACIE KACZKA AI
+      // =========================================================================
+      const duckEl = document.getElementById('duck-actor');
+      const duckImg = document.getElementById('duck-img');
+      const torchSvg = document.getElementById('torch-svg');
+      const torchTipPoly = document.getElementById('torch-tip-poly');
+      const quackEl = document.getElementById('quack-pop');
+      const dwStatus = document.getElementById('dw-status');
+      const dwStatusTxt = document.getElementById('dw-status-txt');
+      const dwInputText = document.getElementById('dw-input-text');
+      const phaseEl = document.getElementById('phase-label');
+      const uiFilterEl = document.getElementById('dw-ui-filter');
+
+      ['walk_0', 'walk_1', 'walk_2', 'walk_3', 'push', 'idle_closed', 'talk_open']
+        .forEach(n => { const im = new Image(); im.src = `assets/duck/${n}.png`; });
+
+      let curSprite = '';
+      function setDuckSprite(name) {
+        if (curSprite === name) return;
+        curSprite = name;
+        duckImg.src = `assets/duck/${name}.png`;
+      }
+
+      const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+      const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+      const TOTAL = 13.6;
+      let t = 0;
+      let paused = false;
+      let lastTs = null;
+      let beadAccum = 0;
+
+      function updateAndRender(dt) {
+        // Kaczka ZAWSZE stoi stopami na podłodze (dy ≈ 58%, nigdy nie schodzi pod podłogę!)
+        const FLOOR_DUCK_Y = 58;
+        let dx = 124, dy = FLOOR_DUCK_Y, drot = 0, torchRot = 0;
+        let arcActive = false;
+        let arcX = SEAM_X, arcY = PAD_YS[0];
+        let tipX = SEAM_X + 8, tipY = PAD_YS[0];
+        let showQuack = false;
+        let quackText = 'KWA!';
+
+        if (t < 1.8) {
+          phaseEl.textContent = '■ FAZA 1/3: KACZKA WCHODZI DO OKIENKA Z LUTOWNICĄ';
+          const p = easeOut(t / 1.8);
+          dx = lerp(124, 65, p);
+          const step = t * 10.5;
+          dy = FLOOR_DUCK_Y - Math.abs(Math.sin(step)) * 2.2;
+          drot = Math.sin(step) * 3.0;
+          torchRot = -6 + Math.sin(step) * 3;
+          setDuckSprite(`walk_${Math.floor(t * 9) % 4}`);
+          dwInputText.textContent = 'Rozgrzewam grot...';
+        } else if (t < 8.8) {
+          const wp = (t - 1.8) / 7.0;
+          const segCount = 4;
+          const segFloat = wp * segCount;
+          const segIdx = Math.min(segCount - 1, Math.floor(segFloat));
+          const segLocal = segFloat - segIdx;
+          const padY = PAD_YS[segIdx];
+          const nextPadY = PAD_YS[Math.min(segCount - 1, segIdx + 1)];
+
+          if (segLocal < 0.78) {
+            arcActive = true;
+            const localP = segLocal / 0.78;
+            arcX = SEAM_X + Math.sin(localP * Math.PI * 5) * 2.8;
+            arcY = padY - 4 + localP * 8;
+            phaseEl.textContent = `■ FAZA 2/3: SPAWANIE STYKU #${segIdx + 1}/4 · ŁUK PLAZMOWY`;
+            dwInputText.textContent = `Spawam styk ${segIdx + 1}/4 (${Math.round(wp * 100)}%)...`;
+          } else {
+            arcActive = false;
+            const moveP = easeInOut((segLocal - 0.78) / 0.22);
+            arcX = SEAM_X + 6;
+            arcY = lerp(padY + 4, nextPadY - 4, moveP);
+            phaseEl.textContent = `■ FAZA 2/3: PRZEJŚCIE NA STYK #${Math.min(4, segIdx + 2)}/4`;
+          }
+
+          // Kaczka stoi twardo na podłodze, lekko pochyla się i celuje małą lutownicą w aktywny pad!
+          dx = 64 + (arcActive ? (Math.random() - 0.5) * 0.35 : 0);
+          dy = FLOOR_DUCK_Y + 0.5;
+          drot = -2.0 + (arcActive ? Math.sin(t * 24) * 0.6 : 0);
+          setDuckSprite('push');
+
+          // Dokładne celowanie grotem lutownicy w (arcX, arcY) z punktu uchwytu w skrzydełku
+          const pivotX = (dx / 100) * CW - 28;
+          const pivotY = (dy / 100) * CH + 4;
+          const aimRad = Math.atan2(arcY - pivotY, arcX - pivotX); // ~PI (w lewo)
+          const relDeg = (aimRad - Math.PI) * (180 / Math.PI);
+          // Normalizacja kąta w zakresie [-180, 180]
+          const normDeg = ((relDeg + 540) % 360) - 180;
+          torchRot = normDeg + (arcActive ? Math.sin(t * 32) * 1.6 : 12);
+
+          tipX = arcX + (arcActive ? 5 : 10);
+          tipY = arcY - (arcActive ? 2 : 5);
+
+          if (arcActive) {
+            beadAccum += dt;
+            if (beadAccum >= 0.06) {
+              beadAccum = 0;
+              depositWeldBead(arcX, arcY, 3.8 + Math.random() * 1.2);
+            }
+            const sparkCount = Math.random() < 0.85 ? (2 + ((Math.random() * 2) | 0)) : 1;
+            for (let s = 0; s < sparkCount; s++) spawnSpark(arcX, arcY, 1.0, false);
+            if (Math.random() < 0.42) spawnFume(arcX, arcY, true);
+          }
+        } else if (t < 11.4) {
+          phaseEl.textContent = '■ FAZA 3/3: ZESPAWANE! SPOINA STYGNIE DO SREBRA';
+          dx = 66;
+          const q = (t - 8.8) % 0.65;
+          const talk = q > 0.14 && q < 0.38;
+          dy = FLOOR_DUCK_Y - (talk ? 1.4 : 0);
+          drot = 0;
+          torchRot = 24;
+          setDuckSprite(talk ? 'talk_open' : 'idle_closed');
+          showQuack = talk;
+          quackText = 'KWA! TRZYMA!';
+          dwInputText.textContent = 'Zespawano! Ciągłość 100%';
+        } else {
+          phaseEl.textContent = '■ KACZKA WYCHODZI Z OKIENKA...';
+          const p = easeInOut((t - 11.4) / 2.0);
+          dx = lerp(66, 126, clamp(p, 0, 1));
+          const step = t * 10.5;
+          dy = FLOOR_DUCK_Y - Math.abs(Math.sin(step)) * 2.2;
+          drot = 3 + Math.sin(step) * 3;
+          torchRot = 14;
+          setDuckSprite(`walk_${Math.floor(t * 9) % 4}`);
+          dwInputText.textContent = 'Kwa! Zapytaj o części...';
+        }
+
+        duckEl.style.left = dx + '%';
+        duckEl.style.top = dy + '%';
+        duckEl.style.transform = `translate(-50%, -50%) rotate(${drot.toFixed(1)}deg)`;
+        torchSvg.style.transform = `rotate(${torchRot.toFixed(1)}deg)`;
+        torchTipPoly.setAttribute('fill', arcActive ? '#ffffff' : (t > 1.8 && t < 10.5 ? '#ff8b3d' : '#d8a25e'));
+
+        quackEl.textContent = quackText;
+        quackEl.classList.toggle('show', showQuack);
+        dwStatus.classList.toggle('welding', arcActive);
+        dwStatusTxt.textContent = arcActive ? 'ŁUK 3800K' : 'ONLINE';
+
+        stepWeldPhysics(dt, arcActive, arcX, arcY);
+        renderWeldCanvas(arcActive, arcX, arcY, tipX, tipY, t);
+      }
+
+      function loop(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = Math.min(0.033, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (!paused) {
+          t += dt;
+          if (t >= TOTAL) {
+            t = 0;
+            beadAccum = 0;
+            resetWeldSim();
+          }
+          updateAndRender(dt);
+        }
+        requestAnimationFrame(loop);
+      }
+
+      document.getElementById('btn-replay').addEventListener('click', () => {
+        t = 0;
+        beadAccum = 0;
+        paused = false;
+        document.getElementById('btn-toggle').textContent = 'PAUZA (SPACJA)';
+        resetWeldSim();
+      });
+      document.getElementById('btn-toggle').addEventListener('click', () => {
+        paused = !paused;
+        document.getElementById('btn-toggle').textContent = paused ? 'WZNÓW (SPACJA)' : 'PAUZA (SPACJA)';
+      });
+      const btnFilter = document.getElementById('btn-filter');
+      btnFilter.addEventListener('click', () => {
+        const off = uiFilterEl.classList.toggle('off');
+        btnFilter.classList.toggle('active', !off);
+        btnFilter.textContent = off ? 'FILTR UI: OFF' : 'FILTR UI: ON';
+      });
+      window.addEventListener('keydown', e => {
+        if (e.code === 'Space') { e.preventDefault(); document.getElementById('btn-toggle').click(); }
+        if (e.key === 'r' || e.key === 'R') document.getElementById('btn-replay').click();
+      });
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

@@ -83,6 +83,7 @@ export function CraftCard({ id }: { id: number }) {
   const full = need > 0 && got === need;
   return (
     <Pressable
+      testID="duck-craft-card"
       onPress={() => router.push(`/instruction/${id}`)}
       style={({ hovered }: { hovered?: boolean }) => [st.card, { borderColor: hovered ? c.contentLine : c.line, backgroundColor: c.panel }]}>
       <Txt bold size={18}>{i.title}</Txt>
