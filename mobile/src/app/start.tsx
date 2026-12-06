@@ -19,6 +19,8 @@ import { Card } from '@/ui/Card';
 import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { Screen } from '@/ui/Screen';
+import { DeskUserPick } from '@/desk/screens/UserPick';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,50}$/;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -26,7 +28,7 @@ const SERVER_TIMEOUT_MS = 5_000;
 
 type Connected = { url: string; info: ServerInfo };
 
-export default function StartScreen() {
+function PhoneStartScreen() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -227,3 +229,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 7, marginVertical: 13 },
   flex: { flex: 1 },
 });
+
+export default function StartScreen() {
+  return useWideLayout() ? <DeskUserPick /> : <PhoneStartScreen />;
+}
