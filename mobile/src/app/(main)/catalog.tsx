@@ -4,7 +4,7 @@
  * Parametr `q` z Home wypełnia wyszukiwarkę, `type` wybiera rodzaj listy.
  * W trybie offline lista pochodzi z pobranych paczek (Pobrane dane); bez paczki pokazuje komunikat.
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -47,7 +47,7 @@ const TYPE_OPTIONS: readonly { value: CatalogType; label: string }[] = [
   { value: 'instruction', label: 'Instrukcje' },
 ];
 
-const ADD: Record<CatalogType, { label: string; href: string }> = {
+const ADD: Record<CatalogType, { label: string; href: Href }> = {
   component: { label: 'Dodaj komponent', href: '/component/edit' },
   device: { label: 'Dodaj urządzenie', href: '/device/edit' },
   instruction: { label: 'Nowa instrukcja', href: '/instruction/edit' },
