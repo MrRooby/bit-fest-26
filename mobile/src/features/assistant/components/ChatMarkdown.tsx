@@ -57,5 +57,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 6 },
   marker: { minWidth: 16 },
   flex: { flex: 1 },
-  text: { fontSize: 12, lineHeight: 18 },
+  text: { fontSize: 14, lineHeight: 21 },
 });

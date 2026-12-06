@@ -113,13 +113,15 @@ class FaultOut(BaseModel):
 
 
 class ImageRef(BaseModel):
-    """Zdjęcie ogłoszenia (plik pod `/api/images/{id}`) z atrybucją."""
+    """Zdjęcie ogłoszenia (plik pod `url`) z atrybucją."""
 
     id: int
     mime_type: str
     source_url: str | None
     author: str | None
     license: str | None
+    # Ścieżka do pobrania pliku (`GET /api/images/{id}?v=…`).
+    url: str
 
 
 class NearbyListing(ListingOut):

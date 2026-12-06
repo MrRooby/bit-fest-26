@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, parseSettings } from '../settings';
+import { DEFAULT_SETTINGS, FIXED_SERVER_URL, parseSettings } from '../settings';
 
 // jest.mock jest przenoszony przez babel-jest przed importy.
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -13,7 +13,7 @@ describe('parseSettings', () => {
     expect(parseSettings('42')).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('czyta zapisane wartości', () => {
+  it('czyta zapisane wartości i zawsze wymusza stały adres serwera', () => {
     const raw = JSON.stringify({
       serverUrl: 'http://192.168.1.10:8000',
       username: 'mrrooby',
@@ -23,7 +23,7 @@ describe('parseSettings', () => {
       deskPalette: { preset: 'halloween', custom: { text: '#ffffff', bg: 'zły' } },
     });
     expect(parseSettings(raw)).toEqual({
-      serverUrl: 'http://192.168.1.10:8000',
+      serverUrl: FIXED_SERVER_URL,
       username: 'mrrooby',
       theme: 'mocha',
       language: 'szl',
@@ -33,7 +33,7 @@ describe('parseSettings', () => {
   });
 
   it('zastępuje nieznane wartości domyślnymi', () => {
-    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'en', offline: 'tak', deskPalette: { preset: 'neon' } });
+    const raw = JSON.stringify({ serverUrl: '', username: 5, theme: 'neon', language: 'de', offline: 'tak', deskPalette: { preset: 'neon' } });
     expect(parseSettings(raw)).toEqual(DEFAULT_SETTINGS);
   });
 });

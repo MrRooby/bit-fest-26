@@ -3,6 +3,7 @@
  * i paczka instrukcji w lokalnym SQLite. Stan: ostatnia aktualizacja, rozmiar, liczby rekordów;
  * „Aktualizuj” pobiera tylko zmiany od zapisanego znacznika. Na www pobieranie jest niedostępne.
  */
+import { Redirect } from 'expo-router';
 import { Check, Download, RefreshCw, Trash2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -22,7 +23,6 @@ import { ErrorCard, Loading } from '@/features/catalog/components/StateViews';
 import { OFFLINE_SUPPORTED, useOfflineStatus, useRemovePackage, useSyncPackage } from '@/features/offline/api';
 import { countsLabel, formatBytes, formatSyncDate } from '@/features/offline/logic';
 import type { PackageName, PackageState } from '@/features/offline/types';
-import { Redirect } from 'expo-router';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
 function ImagesToggle({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {

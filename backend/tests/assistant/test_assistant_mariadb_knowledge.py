@@ -333,7 +333,7 @@ async def test_search_devices_sql_and_short_text_guard() -> None:
     assert "REGEXP_REPLACE(LOWER(CONCAT(d.manufacturer, d.model))" in sql
     assert "d.deleted_at IS NULL" in sql
     assert "tn.deleted_at IS NULL" in sql
-    assert "ORDER BY match_len DESC, d.trust_points DESC, d.id ASC" in sql
+    assert "ORDER BY match_len DESC, hit_tier ASC, d.trust_points DESC, d.id ASC" in sql
     assert "mammonotrondelay" in params
     assert params[-1] == 3
 
@@ -363,7 +363,56 @@ async def test_find_instructions_loads_component_ids() -> None:
     assert "i.deleted_at IS NULL" in pool.executed[0][0]
     assert "ic.deleted_at IS NULL" in pool.executed[0][0]
     assert "c.deleted_at IS NULL" in pool.executed[0][0]
-    assert pool.executed[0][1] == (1, 3)
+    # ID komponentów w warunku WHERE i w sortowaniu (CASE), bez rdzeni.
+    assert pool.executed[0][1] == (1, 1, 3)
+
+
+async def test_search_components_by_stems_and_categories_sql() -> None:
+    pool = _FakePool(responses=[[]])
+    lookup = MariaDBKnowledgeLookup(pool=pool)  # type: ignore[arg-type]
+
+    assert await lookup.search_components([], limit=5) == []
+    assert pool.executed == []
+
+    await lookup.search_components(
+        ["NE555"], limit=4, stems=["silnik", "krokow"], categories=["silnik"]
+    )
+    _assert_read_only_sql(pool.executed)
+    sql, params = pool.executed[0]
+    assert "deleted_at IS NULL" in sql
+    assert "INSTR(LOWER(COALESCE(category, '')), %s) > 0" in sql
+    assert "INSTR(LOWER(COALESCE(description, '')), %s) > 0" in sql
+    assert "LOWER(COALESCE(category, '')) IN (%s)" in sql
+    # Numer części nadal pierwszy: dokładne trafienie ma warstwę 0, słowa ogólne 3 i 4.
+    assert "THEN 0" in sql and "THEN 3 ELSE 4 END" in sql
+    # Wartości tylko jako parametry, nigdy w treści SQL.
+    assert "krokow" not in sql and "silnik" not in sql
+    assert "krokow" in params and "silnik" in params and "ne555" in params
+    assert params[-1] == 4
+    assert sql.count("%s") == len(params)
+
+
+async def test_search_devices_and_instructions_by_stems_sql() -> None:
+    pool = _FakePool(responses=[[], []])
+    lookup = MariaDBKnowledgeLookup(pool=pool)  # type: ignore[arg-type]
+
+    assert await lookup.search_devices([], limit=3, stems=["drukark"]) == []
+    sql, params = pool.executed[0]
+    assert "INSTR(LOWER(COALESCE(d.category, '')), %s) > 0" in sql
+    assert "INSTR(LOWER(COALESCE(d.description, '')), %s) > 0" in sql
+    assert "INSTR(LOWER(COALESCE(tn.trade_name, '')), %s) > 0" in sql
+    assert "d.deleted_at IS NULL" in sql and "tn.deleted_at IS NULL" in sql
+    assert "drukark" not in sql and "drukark" in params
+    assert sql.count("%s") == len(params)
+
+    assert await lookup.find_instructions([], limit=2, stems=["led"]) == []
+    sql, params = pool.executed[1]
+    assert "i.deleted_at IS NULL" in sql
+    assert "INSTR(LOWER(COALESCE(i.title, '')), %s) > 0" in sql
+    assert "INSTR(LOWER(COALESCE(i.content, '')), %s) > 0" in sql
+    assert params == ("led", "led", "led", 2)
+    assert sql.count("%s") == len(params)
+    _assert_read_only_sql(pool.executed)
 
 
 async def test_resolve_user_id() -> None:
@@ -611,11 +660,19 @@ async def test_integration_mariadb_knowledge_lookup() -> None:
         assert [c.part_number for c in comps] == ["NE555"]
 
         devs = await lookup.search_devices([], limit=5, text="Mam monotron DELAY oraz PineTime")
-        assert [d.id for d in devs[:2]] == [11, 10]
+        assert [d.id for d in devs] == [11, 12, 10]
         assert any(d.id == 12 and d.trade_names == ["PineTime DevKit"] for d in devs)
 
         instrs = await lookup.find_instructions([1], limit=5)
         assert [i.id for i in instrs] == [100]
+
+        # Słowa ogólne (rdzenie): kategoria/nazwa/tytuł, bez usuniętych rekordów.
+        by_stem = await lookup.search_components(["NE555"], limit=5, stems=["diod"])
+        assert [c.part_number for c in by_stem] == ["NE555", "LED-5MM"]
+        devs_by_stem = await lookup.search_devices([], limit=5, stems=["syntezator"])
+        assert [d.id for d in devs_by_stem] == [10, 11]
+        instrs_by_stem = await lookup.find_instructions([1], limit=5, stems=["led"])
+        assert [i.id for i in instrs_by_stem] == [100, 101]
 
         assert await lookup.resolve_user_id(" JAN ") == 1
         assert await lookup.resolve_user_id("nie_ma") is None

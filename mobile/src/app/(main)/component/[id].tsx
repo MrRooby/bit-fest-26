@@ -1,13 +1,15 @@
 /**
  * Szczegóły komponentu z projektu (`detail()`, GUI.md ekran 4): zdjęcie z podpisem, dane, dokumentacja,
- * urządzenia, „Kto ma”, instrukcje, wycena oraz „Potwierdzam” i „Edytuj”.
+ * urządzenia, „Kto ma”, instrukcje, wycena, „Like”/„Dislike”, „Dodaj do zapasu”, „Zaproponuj zmianę” i AI Kaczka.
  */
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pencil, ThumbsUp } from 'lucide-react-native';
-import { StyleSheet } from 'react-native';
+import { MessageCircle, PackagePlus, Pencil } from 'lucide-react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/api/client';
 import { imageUri, useItemImages } from '@/api/images';
+import { useApi } from '@/api/useApi';
 import { useT } from '@/i18n/useT';
 import { useSettings } from '@/settings/SettingsProvider';
 import { AppText } from '@/ui/AppText';
@@ -16,18 +18,28 @@ import { Card } from '@/ui/Card';
 import { Heading } from '@/ui/Heading';
 import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
+import { Tag } from '@/ui/Tag';
 import { useToast } from '@/ui/Toast';
-import { TrustBadge } from '@/ui/TrustBadge';
-import { TRUST_RANK_LABELS } from '@/ui/trust';
 
-import { useComponent, useInstructionsForComponent, useVote } from '@/features/catalog/api';
+import { useComponent, useInstructionsForComponent } from '@/features/catalog/api';
 import { CatalogCard } from '@/features/catalog/components/CatalogCard';
-import { Actions, DetailLine, DocsCard, PricesCard, Section, WhoHas } from '@/features/catalog/components/DetailParts';
+import {
+  CatalogActions,
+  DetailLine,
+  DocsCard,
+  PricesCard,
+  Section,
+  WhoHas,
+} from '@/features/catalog/components/DetailParts';
 import { HeroImages } from '@/features/catalog/components/HeroImages';
+import { ItemVotes } from '@/features/catalog/components/ItemVotes';
 import { ErrorCard, Loading, NotFoundScreen } from '@/features/catalog/components/StateViews';
 import { deviceTitle, routeId } from '@/features/catalog/logic';
 import { useLocalImages, usePackageReady } from '@/features/offline/api';
 import { OfflineDataScreen, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
+import { useInventory } from '@/features/stock/api';
+import { stockKeys } from '@/features/stock/logic';
+import type { InventoryItem } from '@/features/stock/types';
 import { DeskComponent } from '@/desk/screens/Component';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
@@ -37,6 +49,8 @@ function PhoneComponentScreen() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
+  const api = useApi();
+  const queryClient = useQueryClient();
   const { settings } = useSettings();
   const component = useComponent(id);
   const images = useItemImages('component', id);
@@ -44,7 +58,19 @@ function PhoneComponentScreen() {
   const ready = usePackageReady('catalog');
   const instructionsReady = usePackageReady('instructions');
   const instructions = useInstructionsForComponent(id);
-  const vote = useVote();
+  const inventory = useInventory();
+  const addStock = useMutation({
+    mutationFn: (componentId: number) =>
+      api<InventoryItem>('/api/inventory', {
+        method: 'POST',
+        json: { component_id: componentId, quantity: 1, is_public: false },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: stockKeys.all });
+      toast.show('Dodano do zapasu.');
+    },
+    onError: (error) => toast.show(describeError(error), { tone: 'error', raw: true }),
+  });
 
   if (settings.offline && ready !== true) {
     return ready === undefined ? (
@@ -58,17 +84,11 @@ function PhoneComponentScreen() {
   if (id === null) return <NotFoundScreen />;
 
   const c = component.data;
-
-  function confirm() {
-    if (id === null) return;
-    vote.mutate(
-      { item_type: 'component', item_id: id },
-      {
-        onSuccess: (result) => toast.show(`${t('Dziękujemy za potwierdzenie. Ranga')}: ${t(TRUST_RANK_LABELS[result.trust_rank])}`),
-        onError: (error) => toast.show(describeError(error)),
-      },
+  const isOwned =
+    c != null &&
+    inventory.data?.pages.some((page) =>
+      page.items.some((item) => item.component?.id === c.id && item.quantity > 0),
     );
-  }
 
   return (
     <Screen refreshing={component.isRefetching} onRefresh={() => component.refetch()}>
@@ -85,7 +105,7 @@ function PhoneComponentScreen() {
                 : (images.data?.items ?? []).map((img) => ({ ...img, uri: imageUri(settings.serverUrl, img) ?? '' }))
             }
           />
-          <TrustBadge rank={c.trust_rank} points={c.trust_points} />
+          <ItemVotes type="component" id={c.id} rank={c.trust_rank} points={c.trust_points} disabled={settings.offline} />
           <Card>
             <DetailLine label="Producent" value={c.manufacturer} />
             <DetailLine label="Oznaczenie" value={c.part_number} />
@@ -115,7 +135,18 @@ function PhoneComponentScreen() {
           </Section>
 
           <Section title="Kto ma">
-            {settings.offline ? <ServerOnlyNote /> : <WhoHas type="component" id={c.id} />}
+            {settings.offline ? (
+              <ServerOnlyNote />
+            ) : (
+              <>
+                {inventory.data ? (
+                  <View style={styles.availability}>
+                    <Tag label={isOwned ? 'w posiadaniu' : 'brakujące'} tone={isOwned ? 'good' : 'warn'} />
+                  </View>
+                ) : null}
+                <WhoHas type="component" id={c.id} />
+              </>
+            )}
           </Section>
 
           <Section title="Instrukcje">
@@ -139,28 +170,38 @@ function PhoneComponentScreen() {
           </Section>
 
           <Section title="Wycena / rynek">
-            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} />}
+            {settings.offline ? <ServerOnlyNote /> : <PricesCard type="component" id={c.id} name={c.name} />}
           </Section>
 
-          <Actions>
+          <CatalogActions>
             <Button
-              label="Potwierdzam"
-              icon={ThumbsUp}
-              variant="secondary"
-              onPress={confirm}
+              label="Dodaj do zapasu"
+              icon={PackagePlus}
+              variant="primary"
+              onPress={() => addStock.mutate(c.id)}
+              loading={addStock.isPending}
               disabled={settings.offline}
-              loading={vote.isPending}
+              small
               style={styles.action}
             />
             <Button
-              label="Edytuj"
+              label="Zaproponuj zmianę"
               icon={Pencil}
               variant="secondary"
               onPress={() => router.push({ pathname: '/component/edit', params: { id: String(c.id) } })}
               disabled={settings.offline}
+              small
               style={styles.action}
             />
-          </Actions>
+          </CatalogActions>
+          <Button
+            label="Zapytaj AI Kaczkę"
+            icon={MessageCircle}
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/duck-chat', params: { component_id: String(c.id), label: c.name } })}
+            disabled={settings.offline}
+            style={styles.askDuck}
+          />
           {settings.offline ? <ServerOnlyNote text="Potwierdzanie i edycja wymagają połączenia z serwerem." /> : null}
         </>
       ) : null}
@@ -169,7 +210,9 @@ function PhoneComponentScreen() {
 }
 
 const styles = StyleSheet.create({
-  action: { flex: 1, minWidth: 125 },
+  availability: { marginBottom: 6 },
+  action: { flex: 1, minWidth: 0, minHeight: 48, padding: 8, paddingVertical: 8, paddingHorizontal: 8 },
+  askDuck: { minHeight: 48, marginBottom: 13 },
 });
 
 export default function ComponentScreen() {

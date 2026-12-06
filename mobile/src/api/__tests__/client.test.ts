@@ -85,6 +85,13 @@ describe('apiRequest', () => {
     await expect(apiRequest('http://s', '/api/listings/1', { method: 'DELETE' })).resolves.toBeUndefined();
   });
 
+  it('zgłasza ApiError dla 200 OK z odpowiedzią niebędącą JSON-em', async () => {
+    mockFetch(200, '<html><body>Expo</body></html>');
+    await expect(apiRequest('http://s', '/api/users')).rejects.toEqual(
+      expect.objectContaining({ status: 200, message: 'Nieprawidłowa odpowiedź serwera.' }),
+    );
+  });
+
   it('zamienia błąd sieci na NetworkError', async () => {
     globalThis.fetch = jest.fn().mockRejectedValue(new TypeError('Network request failed')) as unknown as typeof fetch;
     await expect(apiRequest('http://s', '/api/server')).rejects.toBeInstanceOf(NetworkError);

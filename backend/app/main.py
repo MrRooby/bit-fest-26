@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine
+from app.core.knowledge_index import KnowledgeIndex
 from app.modules.assistant.config import AssistantSettings
 from app.modules.assistant.knowledge import AssistantKnowledgeLookup
 from app.modules.assistant.router import (
@@ -68,18 +69,26 @@ def create_app(
     assistant_settings: AssistantSettings | None = None,
     assistant_knowledge: AssistantKnowledgeLookup | None = None,
     assistant_service: AssistantService | None = None,
+    knowledge_index: KnowledgeIndex | None = None,
 ) -> FastAPI:
     """Tworzy skonfigurowaną instancję FastAPI z podpiętymi modułami AI."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            setup_identification(app, settings=settings, provider=provider, catalog=catalog)
             setup_assistant(
                 app,
                 settings=assistant_settings,
                 knowledge=assistant_knowledge,
                 service=assistant_service,
+                knowledge_index=knowledge_index,
+            )
+            setup_identification(
+                app,
+                settings=settings,
+                provider=provider,
+                catalog=catalog,
+                knowledge_index=knowledge_index,
             )
             await start_price_job(app)
             yield
@@ -107,6 +116,7 @@ def create_app(
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Retry-After"],
     )
 
     @application.exception_handler(RequestValidationError)

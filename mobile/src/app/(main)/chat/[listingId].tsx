@@ -122,6 +122,15 @@ function Conversation({ listingId, withParam, me }: { listingId: number; withPar
   const blocked = messages.isSuccess || !canLoad ? composeBlockReason(role, listing.data.is_active, count) : null;
   const sendError = send.error ? chatErrorText(send.error, role.amSeller) : null;
   const loadError = messages.error ? chatErrorText(messages.error, role.amSeller) : null;
+  const peer = role.peer;
+  const peerHeader = (
+    <View style={styles.peerRow}>
+      <ChatAvatar username={peer ?? listing.data.title} />
+      <AppText raw={!!peer} bold numberOfLines={1} style={styles.peer}>
+        {peer ?? 'Twoje ogłoszenie'}
+      </AppText>
+    </View>
+  );
 
   return (
     <Screen fixed>
@@ -131,27 +140,31 @@ function Conversation({ listingId, withParam, me }: { listingId: number; withPar
         style={[styles.flex, { paddingBottom: keyboardInset }]}
       >
         <View style={styles.header}>
-          <ChatAvatar username={role.peer ?? listing.data.title} />
-          <View style={styles.headerText}>
-            <AppText variant="eyebrow" style={styles.eyebrow}>
-              Społeczność / rozmowa
-            </AppText>
-            <AppText raw={!!role.peer} bold numberOfLines={1} style={styles.peer}>
-              {role.peer ?? 'Twoje ogłoszenie'}
-            </AppText>
+          {peer ? (
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel={listing.data.title}
+              accessibilityLabel={peer}
               hitSlop={6}
-              onPress={() => router.push(`/listing/${listingId}`)}
-              style={({ pressed }) => [styles.listing, pressed && styles.pressed]}
+              onPress={() => router.push(`/person/${encodeURIComponent(peer)}`)}
+              style={({ pressed }) => [styles.peerLink, pressed && styles.pressed]}
             >
-              <AppText variant="meta" raw numberOfLines={1} color={colors.accent} style={styles.listingTitle}>
-                {listing.data.title}
-              </AppText>
-              <ChevronRight size={14} color={colors.accent} />
+              {peerHeader}
             </Pressable>
-          </View>
+          ) : (
+            peerHeader
+          )}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={listing.data.title}
+            hitSlop={6}
+            onPress={() => router.push(`/listing/${listingId}`)}
+            style={({ pressed }) => [styles.listing, pressed && styles.pressed]}
+          >
+            <AppText variant="meta" raw numberOfLines={1} color={colors.accent} style={styles.listingTitle}>
+              {listing.data.title}
+            </AppText>
+            <ChevronRight size={14} color={colors.accent} />
+          </Pressable>
         </View>
         <View style={[styles.divider, { borderTopColor: colors.line }]} />
 
@@ -198,12 +211,12 @@ function Conversation({ listingId, withParam, me }: { listingId: number; withPar
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerText: { flex: 1, minWidth: 0 },
-  eyebrow: { marginBottom: 2 },
-  peer: { fontSize: 22, lineHeight: 28 },
-  listing: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' },
-  listingTitle: { marginTop: 2, flexShrink: 1 },
+  header: { alignItems: 'center', gap: 6 },
+  peerLink: { maxWidth: '100%' },
+  peerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, maxWidth: '100%' },
+  peer: { fontSize: 22, lineHeight: 28, flexShrink: 1 },
+  listing: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, maxWidth: '100%' },
+  listingTitle: { marginTop: 0, flexShrink: 1 },
   pressed: { opacity: 0.7 },
   divider: { borderTopWidth: 1, marginTop: 13, marginBottom: 4 },
   list: { paddingVertical: 8 },

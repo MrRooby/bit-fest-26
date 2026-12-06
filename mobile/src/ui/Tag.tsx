@@ -22,5 +22,5 @@ export function Tag({ label, tone = 'default', raw }: Props) {
 
 const styles = StyleSheet.create({
   tag: { alignSelf: 'flex-start', borderWidth: 1, paddingVertical: 3, paddingHorizontal: 5, marginTop: 4, marginRight: 5 },
-  text: { fontSize: 9, textTransform: 'uppercase' },
+  text: { fontSize: 11 },
 });

@@ -33,10 +33,10 @@ export function AskCompose({ value, onChange, onSend, sending, disabled, maxChar
           // Zapas na spacje na brzegach: backend liczy limit po ich obcięciu.
           maxLength={maxChars + 20}
           editable={!disabled}
-          placeholder={t('Zapytaj Naczelnego Złomiarza o części, naprawę albo odzysk…')}
+          placeholder={t('Zapytaj kaczkę o części, naprawę albo odzysk…')}
           placeholderTextColor={colors.placeholder}
           selectionColor={colors.accent}
-          accessibilityLabel={t('Pytanie do Naczelnego Złomiarza')}
+          accessibilityLabel={t('Pytanie do AI Kaczki')}
           style={[
             styles.input,
             { backgroundColor: colors.inputBg, borderColor: colors.line, color: colors.text, fontFamily: FONT.regular },

@@ -50,6 +50,8 @@ export type ListingImage = {
   source_url: string | null;
   author: string | null;
   license: string | null;
+  /** Ścieżka pliku z wersją (`/api/images/{id}?v=…`). */
+  url: string;
 };
 
 export type ItemRef = { item_type: CatalogKind; id: number; name: string };

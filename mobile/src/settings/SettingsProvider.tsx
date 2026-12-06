@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings';
+import { DEFAULT_SETTINGS, FIXED_SERVER_URL, loadSettings, saveSettings, type Settings } from './settings';
 
 type SettingsContextValue = {
   settings: Settings;
@@ -30,7 +30,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const update = useCallback((changes: Partial<Settings>) => {
-    const next = { ...latest.current, ...changes };
+    const next = { ...latest.current, ...changes, serverUrl: FIXED_SERVER_URL };
     latest.current = next;
     setSettings(next);
     saveSettings(next).catch(() => {

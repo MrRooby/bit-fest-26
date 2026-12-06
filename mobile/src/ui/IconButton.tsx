@@ -21,14 +21,14 @@ export function IconButton({ icon: Icon, label, onPress, badge }: Props) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={badge ? `${t(label)} (${badge})` : t(label)}
-      hitSlop={6}
+      hitSlop={4}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: colors.panel, borderColor: pressed ? colors.accent : colors.line },
       ]}
     >
-      <Icon size={16} color={colors.accent} />
+      <Icon size={18} color={colors.accent} />
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.accent, borderColor: colors.bg }]}>
           <Text style={[styles.badgeText, { color: colors.onAccent }]}>{badge}</Text>
@@ -39,11 +39,11 @@ export function IconButton({ icon: Icon, label, onPress, badge }: Props) {
 }
 
 const styles = StyleSheet.create({
-  button: { width: 32, height: 32, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  button: { width: 38, height: 38, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
-    top: -8,
-    right: -8,
+    top: -6,
+    right: -6,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 3,
@@ -51,5 +51,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontFamily: FONT.bold, fontSize: 9, lineHeight: 12 },
+  badgeText: { fontFamily: FONT.bold, fontSize: 10, lineHeight: 12 },
 });

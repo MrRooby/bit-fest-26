@@ -6,11 +6,13 @@
  */
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Plus } from 'lucide-react-native';
-import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { useT } from '@/i18n/useT';
 import { useSettings } from '@/settings/SettingsProvider';
+import { SPACE } from '@/theme/typography';
+import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -19,7 +21,6 @@ import { Field } from '@/ui/Field';
 import { Heading } from '@/ui/Heading';
 import { ItemCard } from '@/ui/ItemCard';
 import { Screen } from '@/ui/Screen';
-import type { TrustRank } from '@/ui/trust';
 
 import {
   useComponentCategories,
@@ -34,9 +35,8 @@ import {
   componentsCountLabel,
   deviceTitle,
   resultsLabel,
-  TRUST_FILTER_OPTIONS,
 } from '@/features/catalog/logic';
-import type { CatalogType } from '@/features/catalog/types';
+import type { CatalogType, ComponentOut, DeviceOut, InstructionSummary } from '@/features/catalog/types';
 import { useDebounced } from '@/features/catalog/useDebounced';
 import { usePackageReady } from '@/features/offline/api';
 import { OfflineDataNotice, ServerOnlyNote } from '@/features/offline/OfflineDataNotice';
@@ -57,6 +57,11 @@ const ADD: Record<CatalogType, { label: string; href: Href }> = {
 
 const ALL = '';
 
+type CatalogListItem =
+  | { kind: 'component'; item: ComponentOut }
+  | { kind: 'device'; item: DeviceOut }
+  | { kind: 'instruction'; item: InstructionSummary };
+
 function isCatalogType(value: unknown): value is CatalogType {
   return value === 'component' || value === 'device' || value === 'instruction';
 }
@@ -64,12 +69,12 @@ function isCatalogType(value: unknown): value is CatalogType {
 function PhoneCatalogScreen() {
   const router = useRouter();
   const t = useT();
+  const { colors } = useAppTheme();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ q?: string; type?: string }>();
   const [type, setType] = useState<CatalogType>(isCatalogType(params.type) ? params.type : 'component');
   const [search, setSearch] = useState(params.q ?? '');
   const [category, setCategory] = useState(ALL);
-  const [trust, setTrust] = useState<'' | TrustRank>('');
 
   // Nowe parametry z Home (lub po usunięciu instrukcji) nadpisują stan ekranu.
   const [seenParams, setSeenParams] = useState({ q: params.q, type: params.type });
@@ -80,7 +85,7 @@ function PhoneCatalogScreen() {
   }
 
   const q = useDebounced(search.trim());
-  const components = useComponentList({ q, category, trust }, type === 'component');
+  const components = useComponentList({ q, category, trust: '' }, type === 'component');
   const categories = useComponentCategories(type === 'component');
   const devices = useDeviceList(q, type === 'device');
   const instructions = useInstructionList(q, type === 'instruction');
@@ -95,8 +100,25 @@ function PhoneCatalogScreen() {
     ...(categories.data ?? []).map((c) => ({ value: c, label: c, raw: true })),
   ];
 
-  return (
-    <Screen refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => list.refetch()}>
+  const items = useMemo<CatalogListItem[]>(() => {
+    if (missingPackage || list.isPending || list.isError) return [];
+    if (type === 'component') {
+      return (components.data?.pages ?? []).flatMap((page) =>
+        page.items.map((item) => ({ kind: 'component' as const, item })),
+      );
+    }
+    if (type === 'device') {
+      return (devices.data?.pages ?? []).flatMap((page) =>
+        page.items.map((item) => ({ kind: 'device' as const, item })),
+      );
+    }
+    return (instructions.data?.pages ?? []).flatMap((page) =>
+      page.items.map((item) => ({ kind: 'instruction' as const, item })),
+    );
+  }, [missingPackage, list.isPending, list.isError, type, components.data, devices.data, instructions.data]);
+
+  const header = (
+    <View>
       <Heading
         title="Katalog"
         description={type === 'instruction' ? 'Instrukcje napraw i odzysku elektroniki.' : undefined}
@@ -112,21 +134,16 @@ function PhoneCatalogScreen() {
         accessibilityLabel={t('Szukaj w katalogu')}
       />
       <Chips options={TYPE_OPTIONS} value={type} onChange={setType} />
-      {missingPackage ? (
-        ready === undefined ? <Loading /> : <OfflineDataNotice name={packageName} />
-      ) : (
+      {!missingPackage ? (
         <>
           {type === 'component' ? (
-            <>
-              <Dropdown
-                label="Kategoria"
-                value={category}
-                options={categoryOptions}
-                onChange={setCategory}
-                placeholder={categories.isPending ? 'Wczytywanie…' : undefined}
-              />
-              <Dropdown label="Ranga zaufania" value={trust} options={TRUST_FILTER_OPTIONS} onChange={setTrust} />
-            </>
+            <Dropdown
+              label="Kategoria"
+              value={category}
+              options={categoryOptions}
+              onChange={setCategory}
+              placeholder={categories.isPending ? 'Wczytywanie…' : undefined}
+            />
           ) : null}
           <Button
             label={ADD[type].label}
@@ -142,64 +159,97 @@ function PhoneCatalogScreen() {
               {`${t(resultsLabel(total))} · ${t(settings.offline ? 'pobrane dane' : 'baza serwera')}`}
             </AppText>
           ) : null}
+        </>
+      ) : null}
+    </View>
+  );
 
-          {list.isPending ? <Loading /> : null}
-          {list.isError ? <ErrorCard error={list.error} onRetry={() => list.refetch()} /> : null}
-
-          {type === 'component'
-            ? components.data?.pages.flatMap((page) =>
-                page.items.map((c) => (
-                  <CatalogCard
-                    key={c.id}
-                    type="component"
-                    id={c.id}
-                    title={c.name}
-                    meta={c.category}
-                    extra={[c.part_number, c.manufacturer].filter(Boolean).join(' · ')}
-                    rank={c.trust_rank}
-                  />
-                )),
-              )
-            : null}
-          {type === 'device'
-            ? devices.data?.pages.flatMap((page) =>
-                page.items.map((d) => (
-                  <CatalogCard
-                    key={d.id}
-                    type="device"
-                    id={d.id}
-                    title={deviceTitle(d)}
-                    meta={d.category}
-                    extra={`${d.model} · ${d.manufacturer}`}
-                    rank={d.trust_rank}
-                  />
-                )),
-              )
-            : null}
-          {type === 'instruction'
-            ? instructions.data?.pages.flatMap((page) =>
-                page.items.map((i) => (
-                  <ItemCard
-                    key={i.id}
-                    noImage
-                    title={i.title}
-                    meta={[i.author.username, t(componentsCountLabel(i.component_count))].filter(Boolean).join(' · ')}
-                    onPress={() => router.push(`/instruction/${i.id}`)}
-                  />
-                )),
-              )
-            : null}
-
-          {total === 0 ? (
+  return (
+    <Screen fixed>
+      <FlatList
+        data={items}
+        keyExtractor={(entry) => `${entry.kind}-${entry.item.id}`}
+        renderItem={({ item: entry }) => {
+          if (entry.kind === 'component') {
+            const c = entry.item;
+            return (
+              <CatalogCard
+                type="component"
+                id={c.id}
+                title={c.name}
+                meta={c.category}
+                extra={[c.part_number, c.manufacturer].filter(Boolean).join(' · ')}
+                rank={c.trust_rank}
+              />
+            );
+          }
+          if (entry.kind === 'device') {
+            const d = entry.item;
+            return (
+              <CatalogCard
+                type="device"
+                id={d.id}
+                title={deviceTitle(d)}
+                meta={d.category}
+                extra={`${d.model} · ${d.manufacturer}`}
+                rank={d.trust_rank}
+              />
+            );
+          }
+          const i = entry.item;
+          return (
+            <ItemCard
+              noImage
+              title={i.title}
+              meta={[i.author.username, t(componentsCountLabel(i.component_count))].filter(Boolean).join(' · ')}
+              onPress={() => router.push(`/instruction/${i.id}`)}
+            />
+          );
+        }}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          missingPackage ? (
+            ready === undefined ? (
+              <Loading />
+            ) : (
+              <OfflineDataNotice name={packageName} />
+            )
+          ) : list.isPending ? (
+            <Loading />
+          ) : list.isError ? (
+            <ErrorCard error={list.error} onRetry={() => void list.refetch()} />
+          ) : (
             <Card notice>
               <AppText>{type === 'instruction' ? 'Brak dostępnych instrukcji.' : 'Brak pasujących wpisów.'}</AppText>
             </Card>
-          ) : null}
-          {list.hasNextPage ? (
-            <LoadMore onPress={() => list.fetchNextPage()} loading={list.isFetchingNextPage} />
-          ) : null}
-        </>
-      )}
+          )
+        }
+        ListFooterComponent={
+          !missingPackage && !list.isPending && !list.isError && list.hasNextPage ? (
+            <LoadMore onPress={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} />
+          ) : undefined
+        }
+        onEndReachedThreshold={0.4}
+        onEndReached={() => {
+          if (!missingPackage && list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+        }}
+        refreshControl={
+          missingPackage ? undefined : (
+            <RefreshControl
+              refreshing={list.isRefetching && !list.isFetchingNextPage}
+              onRefresh={() => {
+                void list.refetch();
+              }}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
+              progressBackgroundColor={colors.panel}
+            />
+          )
+        }
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      />
     </Screen>
   );
 }
@@ -207,6 +257,7 @@ function PhoneCatalogScreen() {
 const styles = StyleSheet.create({
   add: { marginBottom: 4 },
   count: { marginTop: 8 },
+  listContent: { paddingBottom: SPACE.screenBottom - 12 },
 });
 
 export default function CatalogScreen() {

@@ -1,15 +1,14 @@
-/** Przyciski „Lista / Mapa / Dodaj ogłoszenie” z projektu (`.btn.market-action`, wybrany z akcentem). */
+/** Przełącznik „Lista / Mapa” na ekranie Marketu (`.btn.market-action`, wybrany z akcentem). */
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 
-export type MarketAction = 'list' | 'map' | 'add';
+export type MarketAction = 'list' | 'map';
 
 const ACTIONS: readonly { value: MarketAction; label: string }[] = [
   { value: 'list', label: 'Lista' },
   { value: 'map', label: 'Mapa' },
-  { value: 'add', label: 'Dodaj ogłoszenie' },
 ];
 
 type Props = {
@@ -46,17 +45,15 @@ export function MarketActions({ selected, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  // `.actions .btn { flex: 1; min-width: 125px }`: dwa w rzędzie, „Dodaj ogłoszenie” pod spodem.
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
+  row: { flexDirection: 'row', gap: 7, marginVertical: 13 },
   button: {
-    flexGrow: 1,
-    flexBasis: 125,
-    minHeight: 40,
+    flex: 1,
+    minHeight: 44,
     borderWidth: 1,
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 11, textAlign: 'center' },
+  label: { fontSize: 12, textAlign: 'center' },
 });

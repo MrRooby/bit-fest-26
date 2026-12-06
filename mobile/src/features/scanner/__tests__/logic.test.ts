@@ -6,14 +6,17 @@ import {
   componentIds,
   cropLayout,
   deviceTitle,
+  expectedItemsFromIdentification,
   itemsFromIdentification,
   listingParams,
   priceFromInfo,
   priceLabel,
   rankItems,
+  scanContextFromResult,
   scanErrorView,
   splitForScene,
   summarize,
+  verificationMeta,
 } from '../logic';
 import type { ScanItem } from '../types';
 
@@ -154,6 +157,164 @@ describe('itemsFromIdentification', () => {
       detections: [{ ...DEVICE.detections[0], matched_component_id: 55 }],
     };
     expect(itemsFromIdentification(response)).toHaveLength(1);
+  });
+
+  it('kopiuje weryfikację, kandydatów, opisy i linki dokumentacji', () => {
+    const response: IdentificationResponse = {
+      ...PCB,
+      detections: [
+        {
+          ...PCB.detections[0],
+          verification: 'confirmed',
+        },
+        {
+          ...PCB.detections[1],
+          verification: 'candidate',
+          candidates: [
+            {
+              id: 77,
+              part_number: 'S8050',
+              name: 'Tranzystor NPN S8050',
+              manufacturer: 'CJ',
+              category: 'tranzystor',
+              trust_points: 40,
+              match_reason: 'ocr_marking',
+            },
+          ],
+        },
+      ],
+    };
+    const items = itemsFromIdentification(response);
+    expect(items[0]).toMatchObject({
+      verification: 'confirmed',
+      functionDescription: 'Główny mikrokontroler wykonujący program użytkownika.',
+      reusabilityNote: 'Warto odzyskać — popularny układ do projektów AVR.',
+      docUrl: 'https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega328P.pdf',
+      smdLookupUrl: null,
+    });
+    expect(items[1]).toMatchObject({
+      verification: 'candidate',
+      smdLookupUrl: 'https://www.smdcode.net/en/smd-code/J3Y',
+    });
+    expect(items[1].candidates).toHaveLength(1);
+    expect(items[1].candidates?.[0].id).toBe(77);
+  });
+});
+
+describe('expectedItemsFromIdentification', () => {
+  it('mapuje expected_components z pominięciem wykrytych i znanych', () => {
+    const response: IdentificationResponse = {
+      ...DEVICE,
+      detections: [{ ...DEVICE.detections[0], matched_component_id: 101 }],
+      device: {
+        ...DEVICE.device,
+        expected_components: [
+          {
+            component_id: 55,
+            part_number: 'AR9331',
+            name: 'SoC Wi-Fi Qualcomm Atheros AR9331',
+            manufacturer: 'Qualcomm Atheros',
+            category: 'układ scalony',
+            quantity: 1,
+            trust_points: 100,
+          },
+          {
+            component_id: 101,
+            part_number: 'LM1117',
+            name: 'Stabilizator LDO 3.3V',
+            manufacturer: 'TI',
+            category: 'układ scalony',
+            quantity: 1,
+            trust_points: 80,
+          },
+          {
+            component_id: 102,
+            part_number: 'W25Q32',
+            name: 'Pamięć Flash SPI 32Mb',
+            manufacturer: 'Winbond',
+            category: 'pamięć',
+            quantity: 2,
+            trust_points: 60,
+          },
+          {
+            component_id: 102,
+            part_number: 'W25Q32',
+            name: 'Duplikat',
+            manufacturer: 'Winbond',
+            category: 'pamięć',
+            quantity: 1,
+            trust_points: 60,
+          },
+        ],
+      },
+    };
+    const expected = expectedItemsFromIdentification(response);
+    expect(expected).toHaveLength(1);
+    expect(expected[0]).toMatchObject({
+      key: 'e102',
+      componentId: 102,
+      detail: 'W25Q32',
+      quantity: 2,
+      origin: 'expected',
+      unitPrice: null,
+    });
+  });
+});
+
+describe('verificationMeta i scanContextFromResult', () => {
+  it('zwraca etykiety i tony dla statusów weryfikacji', () => {
+    expect(verificationMeta('confirmed')).toEqual({ label: 'Potwierdzony', tone: 'good' });
+    expect(verificationMeta('candidate')).toEqual({ label: 'Kandydat', tone: 'default' });
+    expect(verificationMeta('visual_only')).toEqual({ label: 'Tylko wizualnie', tone: 'warn' });
+    expect(verificationMeta('generic')).toEqual({ label: 'Ogólny', tone: 'default' });
+    expect(verificationMeta(undefined)).toBeNull();
+  });
+
+  it('buduje scan_context z unikalnymi oznaczeniami i limitem 12', () => {
+    const items = Array.from({ length: 15 }, (_, idx) =>
+      item(`k${idx}`, null, {
+        detail: idx === 1 ? 'PART-0' : idx === 2 ? '   ' : `PART-${idx}`,
+        verification: 'confirmed',
+      }),
+    );
+    const ctx = scanContextFromResult({
+      deviceId: 9,
+      deviceTitle: 'TP-Link TL-WR740N',
+      summary: 'Router Wi-Fi',
+      items,
+    });
+    expect(ctx.device_id).toBe(9);
+    expect(ctx.device_name).toBe('TP-Link TL-WR740N');
+    expect(ctx.summary).toBe('Router Wi-Fi');
+    expect(ctx.part_numbers).toHaveLength(12);
+    expect(ctx.part_numbers?.[0]).toBe('PART-0');
+    expect(new Set(ctx.part_numbers).size).toBe(12);
+  });
+
+  it('wysyła do czatu tylko oznaczenia confirmed i candidate', () => {
+    const ctx = scanContextFromResult({
+      deviceId: null,
+      deviceTitle: null,
+      summary: null,
+      items: [
+        item('a', null, { detail: 'ATMEGA328P', verification: 'confirmed' }),
+        item('b', null, { detail: 'CH340G', verification: 'candidate' }),
+        item('c', null, { detail: 'XB8O89', verification: 'visual_only' }),
+        item('d', null, { detail: 'kondensator', verification: 'generic' }),
+        item('e', null, { detail: 'LM7805' }),
+      ],
+    });
+    expect(ctx.part_numbers).toEqual(['ATMEGA328P', 'CH340G']);
+  });
+
+  it('przycina zbyt długie oznaczenia do 80 znaków', () => {
+    const ctx = scanContextFromResult({
+      deviceId: null,
+      deviceTitle: null,
+      summary: null,
+      items: [item('a', null, { detail: 'X'.repeat(200), verification: 'confirmed' })],
+    });
+    expect(ctx.part_numbers).toEqual(['X'.repeat(80)]);
   });
 });
 

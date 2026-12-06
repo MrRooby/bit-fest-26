@@ -1,0 +1,59 @@
+{
+  "arduino_uno.jpg": {
+    "expected_device": {
+      "manufacturer": "Arduino",
+      "model": "UNO R3"
+    },
+    "expected_part_numbers": [
+      "ATmega328P",
+      "ATmega16U2"
+    ]
+  },
+  "arduino_mega.jpg": {
+    "expected_device": {
+      "manufacturer": "Arduino",
+      "model": "Mega 2560 R3"
+    },
+    "expected_part_numbers": [
+      "ATmega2560",
+      "ATmega16U2"
+    ]
+  },
+  "arduino_nano.jpg": {
+    "expected_device": {
+      "manufacturer": "Arduino",
+      "model": "Nano"
+    },
+    "expected_part_numbers": [
+      "ATmega328P"
+    ]
+  },
+  "esp32_board.jpg": {
+    "expected_device": null,
+    "expected_part_numbers": [
+      "ESP32-D0WDQ6"
+    ]
+  },
+  "raspberry_pi.jpg": {
+    "expected_device": {
+      "manufacturer": "Raspberry Pi",
+      "model": "4 Model B"
+    },
+    "expected_part_numbers": []
+  },
+  "amplifier_pcb.jpg": {
+    "expected_device": null,
+    "expected_part_numbers": [
+      "2068BD"
+    ]
+  },
+  "hdd_pcb.jpg": {
+    "expected_device": null,
+    "expected_part_numbers": [
+      "AIC-7165T",
+      "P45002087024",
+      "4169R",
+      "S27C19HD"
+    ]
+  }
+}

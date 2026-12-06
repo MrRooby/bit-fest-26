@@ -15,6 +15,7 @@ import { useToast } from '@/ui/Toast';
 import { usePrices, useItemListings } from '../api';
 import { formatPrice, LISTING_TYPE_LABELS, sortDocs } from '../logic';
 import type { DocLink } from '../types';
+import { PriceHistoryChart } from './PriceHistoryChart';
 import { ErrorCard, Loading } from './StateViews';
 
 /** Linia `Etykieta: wartość` z dolną kreską. Wartość z bazy, bez tłumaczenia. */
@@ -87,8 +88,8 @@ export function DocsCard({ docs }: { docs: readonly DocLink[] }) {
   );
 }
 
-/** Wycena: mediany 7 dni / 30 dni / całość oraz podaż i popyt. */
-export function PricesCard({ type, id }: { type: 'component' | 'device'; id: number }) {
+/** Wycena: mediany 7 dni / 30 dni / całość, podaż i popyt oraz wykres historii cen. */
+export function PricesCard({ type, id, name }: { type: 'component' | 'device'; id: number; name?: string }) {
   const t = useT();
   const prices = usePrices(type, id);
   if (prices.isPending) return <Loading />;
@@ -99,13 +100,18 @@ export function PricesCard({ type, id }: { type: 'component' | 'device'; id: num
     `${t('30 dni')} ${formatPrice(medians.month?.median_price)}`,
     `${t('całość')} ${formatPrice(medians.all?.median_price)}`,
   ].join(' · ');
+  const rawBase = medians.month?.median_price ?? medians.all?.median_price ?? medians.week?.median_price;
+  const basePrice = rawBase != null && Number.isFinite(Number(rawBase)) ? Number(rawBase) : null;
   return (
-    <Card>
-      <AppText raw>{`${t('Mediana')}: ${line}`}</AppText>
-      <AppText raw variant="p">
-        {`${t('Podaż')}: ${supply.listings + supply.inventory_users} · ${t('popyt')}: ${demand.listings}`}
-      </AppText>
-    </Card>
+    <>
+      <Card>
+        <AppText raw>{`${t('Mediana')}: ${line}`}</AppText>
+        <AppText raw variant="p">
+          {`${t('Podaż')}: ${supply.listings + supply.inventory_users} · ${t('popyt')}: ${demand.listings}`}
+        </AppText>
+      </Card>
+      <PriceHistoryChart id={id} name={name ?? String(id)} basePrice={basePrice} />
+    </>
   );
 }
 
@@ -149,6 +155,11 @@ export function Actions({ children }: { children: ReactNode }) {
   return <View style={styles.actions}>{children}</View>;
 }
 
+/** Dwukolumnowy rząd akcji katalogu (`.catalog-actions`): „Dodaj do zapasu” i „Zaproponuj zmianę”. */
+export function CatalogActions({ children }: { children: ReactNode }) {
+  return <View style={styles.catalogActions}>{children}</View>;
+}
+
 const styles = StyleSheet.create({
   line: { paddingVertical: 10 },
   lineText: { fontSize: 11, lineHeight: 17 },
@@ -156,4 +167,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   doc: { paddingVertical: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
+  catalogActions: { flexDirection: 'row', gap: 7, marginTop: 13, marginBottom: 7 },
 });

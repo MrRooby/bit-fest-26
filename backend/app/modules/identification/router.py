@@ -1,5 +1,6 @@
 """Router FastAPI oraz helpery cyklu życia dla modułu identyfikacji VLM."""
 
+import asyncio
 from collections import deque
 import logging
 import math
@@ -11,6 +12,13 @@ from typing import cast
 from fastapi import APIRouter, Depends, FastAPI, File, Form, Request, UploadFile, status
 from fastapi.responses import JSONResponse
 
+from app.core.knowledge_index import (
+    KnowledgeIndex,
+    KnowledgeIndexSettings,
+    MariaDBKnowledgeSource,
+    create_embedding_provider,
+    get_knowledge_index_settings,
+)
 from app.modules.identification.ai.base import (
     IdentificationProvider,
     VLMBusyError,
@@ -30,6 +38,7 @@ from app.modules.identification.image_utils import (
     ImageValidationError,
     UnsupportedImageFormatError,
 )
+from app.modules.identification.indexed_catalog import IndexedCatalogLookup
 from app.modules.identification.mariadb_catalog import MariaDBCatalogLookup
 from app.modules.identification.schemas import (
     IdentificationErrorResponse,
@@ -118,12 +127,23 @@ async def _read_upload_with_limit(file: UploadFile, max_size_mb: int) -> bytes:
     return b"".join(chunks)
 
 
+def _start_index(index: KnowledgeIndex) -> None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        logger.warning("Brak działającej pętli asyncio: indeks wiedzy nie zostanie uruchomiony.")
+        return
+    index.start()
+
+
 def setup_identification(
     app: FastAPI,
     *,
     settings: IdentificationSettings | None = None,
     provider: IdentificationProvider | None = None,
     catalog: CatalogLookup | None = None,
+    knowledge_index: KnowledgeIndex | None = None,
+    index_settings: KnowledgeIndexSettings | None = None,
 ) -> None:
     """Rejestruje singleton providera VLM, katalog oraz serwis identyfikacji w `app.state`."""
     resolved_settings = settings or get_identification_settings()
@@ -135,6 +155,9 @@ def setup_identification(
 
     owns_provider = provider is None
     owns_catalog = catalog is None
+    owns_index = False
+    resolved_index: KnowledgeIndex | None = None
+
     if provider is not None:
         resolved_provider: IdentificationProvider = provider
     else:
@@ -153,8 +176,21 @@ def setup_identification(
 
     if catalog is not None:
         resolved_catalog: CatalogLookup = catalog
-    elif resolved_settings.database_url:
-        resolved_catalog = MariaDBCatalogLookup.from_url(resolved_settings.database_url)
+    elif db_url := (resolved_settings.database_url or "").strip():
+        base = MariaDBCatalogLookup.from_url(db_url)
+        resolved_catalog = base
+        resolved_index = knowledge_index or getattr(app.state, "knowledge_index", None)
+        if resolved_index is None and resolved_settings.identification_enabled:
+            idx_settings = index_settings or get_knowledge_index_settings()
+            resolved_index = KnowledgeIndex(
+                idx_settings,
+                MariaDBKnowledgeSource(base.get_pool),
+                create_embedding_provider(idx_settings),
+            )
+            owns_index = True
+            _start_index(resolved_index)
+        if resolved_index is not None:
+            resolved_catalog = IndexedCatalogLookup(base, resolved_index)
     else:
         resolved_catalog = NullCatalogLookup()
 
@@ -162,6 +198,9 @@ def setup_identification(
     app.state.identification_owns_provider = owns_provider
     app.state.identification_catalog = resolved_catalog
     app.state.identification_owns_catalog = owns_catalog
+    app.state.identification_owns_knowledge_index = owns_index
+    if owns_index:
+        app.state.knowledge_index = resolved_index
     app.state.identification_rate_limiter = {}
     app.state.identification_service = IdentificationService(
         settings=resolved_settings,
@@ -171,20 +210,27 @@ def setup_identification(
 
 
 async def shutdown_identification(app: FastAPI) -> None:
-    """Zwalnia zasoby providera VLM oraz katalogu przy zamykaniu aplikacji FastAPI."""
+    """Zwalnia zasoby providera VLM, indeksu wiedzy oraz katalogu przy zamykaniu aplikacji."""
     provider: IdentificationProvider | None = getattr(
         app.state, "identification_provider", None
     )
     owns_provider: bool = getattr(app.state, "identification_owns_provider", True)
     catalog = getattr(app.state, "identification_catalog", None)
     owns_catalog: bool = getattr(app.state, "identification_owns_catalog", True)
+    owns_index: bool = getattr(app.state, "identification_owns_knowledge_index", False)
+    index: KnowledgeIndex | None = getattr(app.state, "knowledge_index", None)
 
     try:
         if provider is not None and owns_provider:
             await provider.aclose()
     finally:
-        if catalog is not None and owns_catalog and hasattr(catalog, "aclose"):
-            await catalog.aclose()
+        try:
+            if index is not None and owns_index:
+                await index.aclose()
+                app.state.knowledge_index = None
+        finally:
+            if catalog is not None and owns_catalog and hasattr(catalog, "aclose"):
+                await catalog.aclose()
 
 
 def get_identification_service(request: Request) -> IdentificationService:

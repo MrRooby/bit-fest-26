@@ -14,6 +14,8 @@ import { useAppTheme } from '@/theme/useAppTheme';
 import { AppText } from '@/ui/AppText';
 import { IconButton } from '@/ui/IconButton';
 
+import { TABS } from './tabs';
+
 export function TopBar({ wide = false }: { wide?: boolean }) {
   const { colors } = useAppTheme();
   const { settings } = useSettings();
@@ -22,8 +24,17 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
   const pathname = usePathname();
   const canGoBack = useCanGoBack();
   const isHome = pathname === '/';
+  const isRootTab = TABS.some((t) => pathname === t.href || pathname === `${t.href}/`);
   // Liczba nowych powiadomień od ostatniego obejrzenia (odświeżana co 60 s, tylko online).
   const newCount = useNewNotificationsCount();
+
+  const goHome = () => {
+    if (router.canDismiss()) {
+      router.dismissTo('/');
+    } else {
+      router.replace('/');
+    }
+  };
 
   return (
     <View
@@ -38,7 +49,7 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Bimity"
-            onPress={() => router.dismissTo('/')}
+            onPress={goHome}
             style={({ pressed }) => [styles.brand, { borderRightColor: colors.line }, pressed && { opacity: 0.7 }]}
           >
             <AppText raw bold color={colors.accent} style={styles.brandText}>
@@ -47,8 +58,10 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
             <View style={[styles.cursor, { backgroundColor: colors.accent }]} />
           </Pressable>
         ) : null}
-        {!isHome && canGoBack ? <IconButton icon={ArrowLeft} label="Wróć" onPress={() => router.back()} /> : null}
-        {!isHome ? <IconButton icon={House} label="Strona główna" onPress={() => router.dismissTo('/')} /> : null}
+        {!isHome && !isRootTab && canGoBack ? (
+          <IconButton icon={ArrowLeft} label="Wróć" onPress={() => router.back()} />
+        ) : null}
+        {!isHome ? <IconButton icon={House} label="Strona główna" onPress={goHome} /> : null}
       </View>
       <View style={styles.side}>
         {wide && settings.username ? (
@@ -78,7 +91,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     borderBottomWidth: 1,
   },
-  side: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 32 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 14, marginRight: 4, borderRightWidth: 1 },
   brandText: { fontSize: 18, letterSpacing: 2.5 },
   cursor: { width: 8, height: 14 },

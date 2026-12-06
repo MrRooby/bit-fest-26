@@ -82,7 +82,7 @@ export const MessageBubble = memo(function MessageBubble({ message, me, animate 
         </AppText>
       ) : (
         <AppText bold color={colors.accent} style={styles.head}>
-          Naczelny Złomiarz
+          AI Kaczka
         </AppText>
       )}
 

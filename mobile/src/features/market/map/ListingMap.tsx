@@ -14,11 +14,12 @@ import { buildMapHtml, parseMapMessage, type MapPoint } from './mapHtml';
 type Props = {
   points: readonly MapPoint[];
   onOpen: (id: number) => void;
+  fill?: boolean;
 };
 
 const BASE_URL = 'https://bimity.local/';
 
-export function ListingMap({ points, onOpen }: Props) {
+export function ListingMap({ points, onOpen, fill }: Props) {
   const { colors } = useAppTheme();
   const t = useT();
   const ids = useMemo(() => new Set(points.map((p) => p.id)), [points]);
@@ -33,7 +34,7 @@ export function ListingMap({ points, onOpen }: Props) {
   }
 
   return (
-    <View style={[styles.box, { borderColor: colors.line, backgroundColor: colors.bg }]}>
+    <View style={[styles.box, fill ? styles.fill : styles.fixed, { borderColor: colors.line, backgroundColor: colors.bg }]}>
       <WebView
         source={{ html, baseUrl: BASE_URL }}
         originWhitelist={['*']}
@@ -46,12 +47,15 @@ export function ListingMap({ points, onOpen }: Props) {
         setSupportMultipleWindows={false}
         javaScriptEnabled
         domStorageEnabled={false}
-        style={{ backgroundColor: colors.bg }}
+        style={[styles.webView, { backgroundColor: colors.bg }]}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { height: 360, borderWidth: 1, marginVertical: 12, overflow: 'hidden' },
+  box: { borderWidth: 1, marginVertical: 8, overflow: 'hidden' },
+  fixed: { height: 360 },
+  fill: { flex: 1, minHeight: 280 },
+  webView: { flex: 1 },
 });

@@ -97,3 +97,42 @@ def prepare_image_bytes(
         ) from exc
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise UnsupportedImageFormatError("Nie udało się przetworzyć obrazu.") from exc
+
+
+def crop_image_region(
+    raw_bytes: bytes,
+    *,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    margin: float = 0.12,
+    max_dimension_px: int = 512,
+    jpeg_quality: int = 90,
+) -> bytes:
+    """Wycina region `bbox` z oryginalnego zdjęcia w pamięci (bez EXIF) dla 2. przebiegu OCR."""
+    with Image.open(BytesIO(raw_bytes)) as img:
+        transposed = ImageOps.exif_transpose(img)
+        rgb_img = _to_rgb(transposed)
+        width, height = rgb_img.size
+
+        pad_x = w * margin
+        pad_y = h * margin
+        left = max(0, int(round((x - pad_x) * width)))
+        top = max(0, int(round((y - pad_y) * height)))
+        right = min(width, max(left + 1, int(round((x + w + pad_x) * width))))
+        bottom = min(height, max(top + 1, int(round((y + h + pad_y) * height))))
+
+        cropped = rgb_img.crop((left, top, right, bottom))
+        cw, ch = cropped.size
+        longest = max(cw, ch)
+        if longest > max_dimension_px:
+            scale = max_dimension_px / float(longest)
+            cropped = cropped.resize(
+                (max(1, int(round(cw * scale))), max(1, int(round(ch * scale)))),
+                Image.Resampling.LANCZOS,
+            )
+
+        output = BytesIO()
+        cropped.save(output, format="JPEG", quality=jpeg_quality, optimize=True)
+        return output.getvalue()

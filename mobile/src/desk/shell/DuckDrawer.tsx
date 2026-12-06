@@ -3,7 +3,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAskAssistant, useAssistantStatus } from '@/features/assistant/api';
-import { buildHistory, welcomeMessage } from '@/features/assistant/logic';
+import { buildHistory } from '@/features/assistant/logic';
 import type { ChatMessage } from '@/features/assistant/types';
 import { DuckChatter } from '@/duck/DuckChatter';
 
@@ -13,6 +13,8 @@ import { MessageInput } from '../ui/MessageInput';
 
 type Msg = ChatMessage & { error?: boolean };
 
+const WELCOME: Msg = { id: 'welcome', role: 'assistant', text: 'Kwa! Jestem Naczelny Złomiarz. Pogadajmy o odzysku elektroniki — co dziś naprawiasz?', welcome: true };
+
 let nextId = 0;
 const newId = () => `m${Date.now()}-${nextId++}`;
 
@@ -20,7 +22,7 @@ export function DuckDrawer({ onClose }: { onClose: () => void }) {
   const c = useDesk();
   const status = useAssistantStatus();
   const ask = useAskAssistant();
-  const [messages, setMessages] = useState<Msg[]>(() => [welcomeMessage()]);
+  const [messages, setMessages] = useState<Msg[]>(() => [WELCOME]);
   const [text, setText] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const enabled = status.data?.enabled === true;

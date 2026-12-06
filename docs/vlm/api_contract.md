@@ -74,7 +74,7 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 |---|---|---|---|
 | `summary` | `string` | nie | Krótki opis płytki lub urządzenia po polsku (1–2 zdania). |
 | `scan_type` | `"pcb" \| "device"` | nie | Tryb użyty podczas analizy. |
-| `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v5"`). |
+| `prompt_version` | `string` | nie | Wersja promptu użyta do analizy (np. `"v8"`). |
 | `model` | `string` | nie | Identyfikator modelu VLM użytego do analizy (głównego lub zapasowego). |
 | `device` | `IdentifiedDevice` | nie | Rozpoznane urządzenie i jego znane podzespoły z bazy. |
 | `detections` | `IdentifiedDetection[]` | nie | Lista wykrytych lub spodziewanych komponentów (może być `[]`). |
@@ -90,6 +90,7 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `trust_points` | `integer` | tak | Suma wag głosów (`devices.trust_points`, `null` gdy brak dopasowania w DB). |
 | `trust_rank` | `"new" \| "confirmed" \| "trusted" \| "verified"` | tak | Ranga zaufania wyliczona z `trust_points` (`null`, gdy brak dopasowania w DB). |
 | `known_components` | `KnownDeviceComponent[]` | nie | Komponenty powiązane z urządzeniem w `device_components` (pusta lista `[]`, gdy brak dopasowania). |
+| `expected_components` | `KnownDeviceComponent[]` | nie | Komponenty z `known_components`, które nie zostały jeszcze potwierdzone w `detections` (pod sekcję „W tym urządzeniu wg bazy”). |
 
 #### Obiekt `KnownDeviceComponent`
 
@@ -123,6 +124,20 @@ Analizuje przesłane zdjęcie płytki PCB lub urządzenia elektronicznego, usuwa
 | `doc_url` | `string` | tak | Najlepszy link do dokumentacji wg priorytetu `PLAN.md` (`manufacturer` → `alldatasheet` → `alldatasheet_search`). |
 | `doc_source` | `"manufacturer" \| "alldatasheet" \| "alldatasheet_search"` | tak | Źródło `doc_url` (`null`, gdy brak `doc_url`). |
 | `smd_lookup_url` | `string` | tak | Deterministyczny link do `smdcode.net` dla krótkich kodów SMD (2–4 znaki), gdy brak pełnego `part_number`. |
+| `verification` | `"confirmed" \| "candidate" \| "visual_only" \| "generic"` | nie | Status weryfikacji elementu względem bazy danych (`confirmed` — jednoznaczne trafienie, `candidate` — kandydaci z bazy, `visual_only` — widoczny na zdjęciu bez trafienia w DB, `generic` — bez `bbox` i bez OCR). |
+| `candidates` | `ComponentCandidate[]` | nie | Lista do 3 kandydatów z bazy przy `verification="candidate"` (w pozostałych przypadkach `[]`). |
+
+#### Obiekt `ComponentCandidate`
+
+| Pole | Typ | Nullable | Opis |
+|---|---|---|---|
+| `id` | `integer` | nie | `components.id` kandydata w MariaDB. |
+| `part_number` | `string` | nie | Oznaczenie katalogowe kandydata. |
+| `name` | `string` | nie | Nazwa komponentu w katalogu. |
+| `manufacturer` | `string` | tak | Producent komponentu. |
+| `category` | `string` | tak | Kategoria komponentu w katalogu. |
+| `trust_points` | `integer` | nie | Suma wag głosów kandydata (`components.trust_points`). |
+| `match_reason` | `string` | nie | Powód dopasowania (np. `"fuzzy_part_match"`, `"device_bom_category"`). |
 
 #### Obiekt `BBox`
 
@@ -147,7 +162,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 {
   "summary": "Płytka Arduino Uno R3 z mikrokontrolerem ATmega328P, konwerterem USB-UART i złączami I/O.",
   "scan_type": "pcb",
-  "prompt_version": "v5",
+  "prompt_version": "v8",
   "model": "qwen3-vl:4b-instruct",
   "device": {
     "manufacturer": "Arduino",
@@ -156,7 +171,8 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
     "manufacturer_doc_url": null,
     "trust_points": null,
     "trust_rank": null,
-    "known_components": []
+    "known_components": [],
+    "expected_components": []
   },
   "detections": [
     {
@@ -175,7 +191,9 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
       "trust_rank": "verified",
       "doc_url": "https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega328P.pdf",
       "doc_source": "manufacturer",
-      "smd_lookup_url": null
+      "smd_lookup_url": null,
+      "verification": "confirmed",
+      "candidates": []
     },
     {
       "category": "tranzystor",
@@ -193,7 +211,9 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
       "trust_rank": null,
       "doc_url": null,
       "doc_source": null,
-      "smd_lookup_url": "https://www.smdcode.net/en/smd-code/J3Y"
+      "smd_lookup_url": "https://www.smdcode.net/en/smd-code/J3Y",
+      "verification": "visual_only",
+      "candidates": []
     }
   ]
 }
@@ -204,7 +224,7 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
 {
   "summary": "Router bezprzewodowy TP-Link TL-WR740N z jedną anteną zewnętrzną.",
   "scan_type": "device",
-  "prompt_version": "v5",
+  "prompt_version": "v8",
   "model": "qwen3-vl:4b-instruct",
   "device": {
     "manufacturer": "TP-Link",
@@ -223,28 +243,20 @@ Współrzędne znormalizowane do przedziału `[0.0 .. 1.0]` względem wymiarów 
         "quantity": 1,
         "trust_points": 100
       }
+    ],
+    "expected_components": [
+      {
+        "component_id": 55,
+        "part_number": "AR9331",
+        "name": "SoC Wi-Fi Qualcomm Atheros AR9331",
+        "manufacturer": "Qualcomm Atheros",
+        "category": "układ scalony",
+        "quantity": 1,
+        "trust_points": 100
+      }
     ]
   },
-  "detections": [
-    {
-      "category": "układ scalony",
-      "name": "Procesor sieciowy i moduł Wi-Fi",
-      "manufacturer": null,
-      "part_number": null,
-      "package_type": "BGA",
-      "ocr_marking": null,
-      "function_description": "Obsługuje transmisję bezprzewodową i przełączanie pakietów.",
-      "reusability_note": "Możliwy odzysk stabilizatorów, złączy i anteny z wnętrza obudowy.",
-      "confidence": 0.6,
-      "bbox": null,
-      "matched_component_id": null,
-      "trust_points": null,
-      "trust_rank": null,
-      "doc_url": null,
-      "doc_source": null,
-      "smd_lookup_url": null
-    }
-  ]
+  "detections": []
 }
 ```
 

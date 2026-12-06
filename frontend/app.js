@@ -587,7 +587,7 @@
         <button id="duck-home" class="duck-tile canva-button" type="button" data-open="conversation" data-id="AI Kaczka">
           <img src="assets/duck/idle_closed.png" alt="AI Kaczka" style="width:96px;height:96px;object-fit:contain">
           <strong>AI Kaczka — Asystent Złomiarza</strong>
-          <small>KWA! ZAPYTAJ O CZĘŚCI, CENY I OGŁOSZENIA W BAZIE (${API.assistantStatus.enabled ? 'LLM LIVE' : 'TRYB DEMO + BAZA'})</small>
+          <small>KWA! POMOGĘ ROZPOZNAĆ URZĄDZENIE I WARTOŚCIOWE CZĘŚCI (${API.live && API.assistantStatus.enabled ? 'ASYSTENT AI ONLINE' : 'ASYSTENT AI NIEDOSTĘPNY'})</small>
         </button>
         <button id="photo-home" class="btn photo-home canva-button" type="button" data-action="open-duck-scanner">
           <i data-lucide="camera"></i>
@@ -772,7 +772,7 @@
       ${linked ? `<button type="button" class="card card-button" data-open="${l.component_id ? 'component' : 'device'}" data-id="${safe(linked.id)}">Przedmiot w katalogu: <strong>${safe(linked.name || `${linked.manufacturer} ${linked.model}`)}</strong> →</button>` : ''}
       <div class="actions">
         <button type="button" class="btn" data-action="vote" data-kind="listing" data-id="${safe(l.id)}">Potwierdzam (+głos)</button>
-        <button type="button" class="btn secondary" data-open="conversation" data-id="AI Kaczka">Zapytaj AI Kaczkę o wycenę</button>
+        <button type="button" class="btn secondary" data-open="conversation" data-id="AI Kaczka">Zapytaj AI Kaczkę</button>
       </div>`;
   }
 
@@ -795,7 +795,7 @@
   }
 
   function chatsListPage() {
-    return `${heading('Czaty warsztatowe', 'Rozmawiaj z AI Kaczką (LLM + Baza Ogłoszeń) lub innymi złomiarzami.')}
+    return `${heading('Czaty warsztatowe', 'Rozmawiaj z AI Kaczką (rozpoznawanie urządzeń i części) lub innymi złomiarzami.')}
       <div class="chips">
         <button class="chip" data-action="community-forum">Forum</button>
         <button class="chip active" data-action="community-chat">Czat / AI Kaczka</button>
@@ -825,7 +825,42 @@
   // =========================================================================
   // ZINTEGROWANY ANIMOWANY CZAT Z AI KACZKĄ (z duck-demo/chat.html + REAL API)
   // =========================================================================
+  // Czy asystent AI może odpowiadać (wymaga serwera z włączonym LLM)
+  function duckAssistantState() {
+    if (!API.live) return { ok: false, status: '◆ ASYSTENT AI NIEDOSTĘPNY · BRAK SERWERA', text: 'Brak połączenia z serwerem. Asystent AI działa tylko online.' };
+    if (!API.assistantStatus.enabled) return { ok: false, status: '◆ ASYSTENT AI NIEDOSTĘPNY NA TYM SERWERZE', text: 'Asystent AI jest wyłączony na tym serwerze (LLM nieaktywny).' };
+    return { ok: true, status: '■ ASYSTENT AI GOTOWY', text: '' };
+  }
+
+  // Jednoznaczny komunikat błędu (nie jest odpowiedzią modelu i nie trafia do historii)
+  function duckErrorText(err) {
+    const wait = err?.retryAfter;
+    if (err?.code === 'offline' || err?.name === 'TypeError') return 'Brak połączenia z serwerem. Asystent AI działa tylko online.';
+    if (err?.code === 'assistant_disabled') return 'Asystent AI jest wyłączony na tym serwerze.';
+    if (err?.name === 'AbortError' || err?.status === 504) return 'Model AI nie odpowiedział na czas. Zadaj pytanie jeszcze raz.';
+    if (err?.status === 429) return `Za dużo pytań w krótkim czasie. ${wait ? `Odczekaj ok. ${wait} s` : 'Odczekaj chwilę'} i spróbuj ponownie.`;
+    if (err?.status === 503) return `Asystent AI jest teraz zajęty. Spróbuj ponownie za ${wait ? `ok. ${wait} s` : 'kilka sekund'}.`;
+    if (err?.status === 502) return 'Błąd po stronie dostawcy modelu AI. Spróbuj ponownie za chwilę.';
+    if ([401, 404, 422].includes(err?.status) && err?.message) return err.message;
+    return `Nie udało się uzyskać odpowiedzi (${err?.status ? `HTTP ${err.status}` : (err?.message || 'nieznany błąd')}).`;
+  }
+
+  function duckChatAvailabilityUi() {
+    const st = duckAssistantState();
+    const statusEl = $('dc-status'), inp = $('duck-chat-input'), sendBtn = $('duck-chat-send');
+    if (statusEl && !duckChatBusy) statusEl.textContent = st.status;
+    if (inp) {
+      inp.disabled = !st.ok;
+      inp.placeholder = st.ok
+        ? 'Zapytaj, co to za urządzenie lub część, co warto odzyskać, co zbudować, jak bezpiecznie rozebrać (Enter)...'
+        : `${st.text} Czat jest wyłączony.`;
+    }
+    if (sendBtn) sendBtn.disabled = !st.ok || duckChatBusy;
+    document.querySelectorAll('[data-duck-q]').forEach(b => { b.disabled = !st.ok; });
+  }
+
   function duckConversationPage() {
+    const st = duckAssistantState();
     return `
       <div class="between" style="margin-bottom:10px">
         <h1 style="margin:0;border:0;padding:0">AI KACZKA // CZAT ZŁOMIARZA</h1>
@@ -833,12 +868,12 @@
       </div>
       <div class="duck-chat-layout">
         <aside class="duck-chat-stage">
-          <div class="duck-chat-status" id="dc-status">■ ${API.assistantStatus.enabled ? 'LLM LIVE · GOTOWY' : 'ONLINE · BAZA OGŁOSZEŃ'}</div>
+          <div class="duck-chat-status" id="dc-status">${safe(st.status)}</div>
           <div class="duck-chat-frame" id="dc-frame">
             <img id="dc-sprite" src="assets/duck/idle_closed.png" alt="Kaczka AI">
           </div>
           <div class="card" style="margin:0;padding:10px;width:100%;font-size:12px" id="dc-bubble">
-            &gt; Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?
+            &gt; ${st.ok ? 'Pomogę rozpoznać urządzenie i wartościowe części, podpowiem, co odzyskać, co z tego zbudować i jak robić to bezpiecznie.' : safe(st.text)}
           </div>
           <button type="button" class="btn" style="width:100%" data-action="open-duck-scanner">📷 Skanuj zdjęcie + Wycena</button>
         </aside>
@@ -847,12 +882,12 @@
           <div class="duck-chat-messages" id="dc-messages"></div>
           <div class="duck-chat-composer">
             <div class="chips" style="margin:0">
-              <button type="button" class="chip" data-duck-q="Szukam ESP32 lub RP2040 z demontażu">&gt; ESP32 / RP2040</button>
-              <button type="button" class="chip" data-duck-q="Jakie są ciekawe ogłoszenia w bazie?">&gt; Ogłoszenia w bazie</button>
+              <button type="button" class="chip" data-duck-q="Z jakich urządzeń odzyskam ESP32 lub RP2040?">&gt; ESP32 / RP2040</button>
+              <button type="button" class="chip" data-duck-q="Jakie wartościowe części są w starym routerze?">&gt; Co cennego w routerze?</button>
               <button type="button" class="chip" data-duck-q="Co mogę zbudować ze swojego zapasu?">&gt; Co mogę zrobić z zapasu?</button>
             </div>
             <form id="duck-chat-form" class="duck-chat-form">
-              <input id="duck-chat-input" type="text" autocomplete="off" placeholder="Napisz czego szukasz (Enter) — kaczka przeszuka bazę i poda wyceny od–do...">
+              <input id="duck-chat-input" type="text" autocomplete="off" placeholder="">
               <button id="duck-chat-send" type="submit" class="btn">WYŚLIJ ↵</button>
             </form>
           </div>
@@ -860,18 +895,29 @@
       </div>`;
   }
 
+  function duckWarningsHtml(warnings) {
+    if (!warnings?.length) return '';
+    return `<div class="duck-warnings"><div class="duck-warnings-title">▲ UWAGA, BEZPIECZEŃSTWO</div>${warnings.map(w => `<div>◆ ${safe(w)}</div>`).join('')}</div>`;
+  }
+  function duckSourcesHtml(sources) {
+    if (!sources?.length) return '';
+    return `<div style="margin-top:6px">${sources.map(s => `<span class="tag good">■ ${safe(s.title)}</span>`).join('')}</div>`;
+  }
+  const DUCK_OFFERS_LABEL = '<div class="duck-offers-label">POWIĄZANE OGŁOSZENIA Z BAZY (dopasowane po słowach z pytania, nie od asystenta)</div>';
+
   function renderDuckChatTurns() {
     const box = $('dc-messages');
     if (!box) return;
     box.innerHTML = '';
     duckChatTurns.forEach(turn => {
       const div = document.createElement('div');
-      div.className = `duck-msg ${turn.role === 'user' ? 'mine' : ''}`;
-      div.innerHTML = `<div class="who">${turn.role === 'user' ? `[ ${safe(user.toUpperCase())} ]` : '[ AI KACZKA ]'}</div><div class="txt">${safe(turn.text)}</div>`;
-      if (turn.sources?.length) {
-        div.innerHTML += `<div style="margin-top:6px">${turn.sources.map(s => `<span class="tag good">■ ${safe(s.title)}</span>`).join('')}</div>`;
-      }
+      const isErr = turn.kind === 'error';
+      div.className = `duck-msg ${turn.role === 'user' ? 'mine' : ''} ${isErr ? 'error' : ''}`;
+      const who = turn.role === 'user' ? `[ ${safe(user.toUpperCase())} ]` : (isErr ? '[ AI KACZKA · BŁĄD ]' : '[ AI KACZKA ]');
+      div.innerHTML = `<div class="who">${who}</div><div class="txt">${safe(turn.text)}</div>`;
+      div.innerHTML += duckWarningsHtml(turn.warnings) + duckSourcesHtml(turn.sources);
       if (turn.listings?.length) {
+        div.innerHTML += DUCK_OFFERS_LABEL;
         const grid = document.createElement('div');
         grid.className = 'chat-offers-grid';
         turn.listings.forEach(item => {
@@ -885,17 +931,18 @@
       box.appendChild(div);
     });
     box.scrollTop = box.scrollHeight;
+    duckChatAvailabilityUi();
   }
 
   function buildOfferCardInner(item) {
     return `
-      <img src="${item.img}" alt="${safe(item.title)}">
+      <img src="${safe(item.img)}" alt="${safe(item.title)}">
       <div class="chat-offer-body">
         <div class="card-title" style="font-size:13px">${safe(item.title)}</div>
-        <div class="meta">@${safe(item.seller)} · ${safe(item.place)}</div>
-        <div class="chat-offer-price"><span>ESTYMACJA</span><strong>${item.estMin}–${item.estMax} PLN</strong></div>
-        <div class="between" style="font-size:11px"><span style="color:var(--muted)">STAN</span><span style="color:${item.condType === 'good' ? 'var(--green)' : 'var(--caution)'};font-weight:700">${safe(item.condText)}</span></div>
-        <div class="cond-track"><div class="cond-fill ${item.condType}" style="width:${item.condPct}%"></div></div>
+        <div class="meta">${safe(item.typeLabel)} · @${safe(item.seller)}${item.place ? ` · ${safe(item.place)}` : ''}</div>
+        <div class="chat-offer-price"><span>W OGŁOSZENIU</span><strong>${safe(item.priceText)}</strong></div>
+        ${item.median != null ? `<div class="meta">Mediana z bazy: ${safe(item.median)} zł${item.salesCount ? ` (${safe(item.salesCount)} transakcji)` : ''}</div>` : ''}
+        ${item.faultText ? `<div style="font-size:11px;color:var(--caution);font-weight:700">▲ Z USTERKĄ: ${safe(item.faultText)}</div>` : ''}
         <button type="button" class="btn secondary" style="width:100%;min-height:34px;padding:6px;margin-top:4px;font-size:11px" data-open="listing" data-id="${safe(item.id)}">OTWÓRZ OGŁOSZENIE →</button>
       </div>`;
   }
@@ -918,103 +965,129 @@
     if (sp) { sp.classList.remove('bob'); sp.src = `assets/duck/${pose}.png`; }
   }
 
+  // Słowa zbyt ogólne, żeby uznać je za dopasowanie ogłoszenia
+  const DUCK_STOPWORDS = new Set(['jak', 'jaki', 'jaka', 'jakie', 'czy', 'się', 'sie', 'mam', 'mój', 'moj', 'moje', 'mogę', 'moge', 'dla', 'jest', 'są', 'ten', 'ta', 'to', 'tej', 'tym', 'oraz', 'albo', 'lub', 'który', 'która', 'które', 'gdzie', 'można', 'mnie', 'swojego', 'swoje', 'mojego', 'zrobić', 'zbudować', 'co', 'z', 'ze', 'do', 'na', 'w', 'we', 'od', 'po', 'za', 'i', 'a', 'o', 'u']);
+
+  // Ogłoszenia pokazywane pod odpowiedzią tylko przy realnym dopasowaniu słów (score > 0)
   async function matchRealListingsForQuery(query) {
-    const q = query.toLowerCase();
+    const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u))]
+      .filter(w => w.length >= 3 && !DUCK_STOPWORDS.has(w));
+    if (!words.length) return [];
     const active = listings.filter(l => l.is_active !== false);
-    // Najpierw dopasowania po słowach kluczowych, potem najciekawsze aktywne ogłoszenia z bazy
     const scored = active.map(l => {
       const hay = `${l.title} ${l.description || ''} ${itemLabel(l)} ${l.seller?.username || ''} ${l.place || ''}`.toLowerCase();
-      let score = 0;
-      q.split(/\s+/).filter(w => w.length >= 2).forEach(w => { if (hay.includes(w)) score += 3; });
-      if (l.type === 'give') score += 1;
+      const score = words.filter(w => hay.includes(w)).length;
       return { l, score };
-    }).sort((a, b) => b.score - a.score).slice(0, 4);
+    }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
 
-    const out = [];
-    for (const { l } of scored) {
-      let basePrice = l.price != null && Number(l.price) > 0 ? Number(l.price) : null;
-      if (basePrice == null && l.component_id) {
-        const p = await API.getPrice('component', l.component_id);
-        basePrice = p?.medians?.all?.median_price ?? findComponent(l.component_id)?.median_price ?? 18;
-      } else if (basePrice == null && l.device_id) {
-        const p = await API.getPrice('device', l.device_id);
-        basePrice = p?.medians?.all?.median_price ?? findDevice(l.device_id)?.median_price ?? 90;
+    return await Promise.all(scored.map(async ({ l }) => {
+      let priceText;
+      if (l.type === 'give') priceText = 'za darmo';
+      else if (l.type === 'trade') priceText = 'wymiana';
+      else if (l.type === 'seek') priceText = 'szukam';
+      else priceText = l.price != null && l.price !== '' ? `${Number(l.price).toFixed(0)} zł` : 'cena nie podana';
+
+      // Mediana tylko z prawdziwego API (bez seedowego zapasu), wyraźnie podpisana na karcie
+      let median = null, salesCount = null;
+      const itemType = l.component_id ? 'component' : (l.device_id ? 'device' : null);
+      if (API.live && itemType) {
+        const p = await API.req(`/api/prices/${itemType}/${l.component_id || l.device_id}`, { timeoutMs: 3000 }).catch(() => null);
+        median = p?.medians?.all?.median_price ?? null;
+        salesCount = p?.medians?.all?.sales_count ?? null;
       }
-      if (basePrice == null) basePrice = 25;
-      const estMin = Math.max(0, Math.round(basePrice * 0.8));
-      const estMax = Math.max(estMin + 5, Math.round(basePrice * 1.25));
-      const hasFault = (l.faults || []).length > 0 || /uszkodz|zbity|napraw/i.test(`${l.title} ${l.description || ''}`);
-      out.push({
+      const faults = (l.faults || []).map(f => f.description).filter(Boolean);
+      return {
         id: l.id,
         title: l.title,
+        typeLabel: (API.TYPE_PL[l.type] || l.type || '').toUpperCase(),
         seller: l.seller?.username || 'złomiarz',
-        place: l.place || 'Polska',
+        place: l.place || '',
         img: listingImg(l),
-        estMin: l.type === 'give' ? 0 : estMin,
-        estMax: l.type === 'give' ? Math.max(10, estMax) : estMax,
-        condText: hasFault ? '▲ DO NAPRAWY / USTERKA' : `■ ${String(l.trust_rank || 'SPRAWNY').toUpperCase()}`,
-        condPct: hasFault ? 54 : 88,
-        condType: hasFault ? 'mid' : 'good',
-      });
-    }
-    return out;
+        priceText,
+        median,
+        salesCount,
+        faultText: faults.length ? faults.join(', ') : ((l.faults || []).length ? 'tak' : ''),
+      };
+    }));
   }
 
-  async function handleDuckChatSubmit(rawText) {
+  async function handleDuckChatSubmit(rawText, context = {}) {
     const query = rawText.trim();
     if (!query || duckChatBusy) return;
-    duckChatBusy = true;
 
     const inp = $('duck-chat-input'), sendBtn = $('duck-chat-send');
+    const frame = $('dc-frame'), statusEl = $('dc-status'), bubbleEl = $('dc-bubble');
+    const box = $('dc-messages');
+    if (!box) return;
+
+    // Asystent niedostępny: jasny komunikat, nic nie trafia do historii
+    const st = duckAssistantState();
+    if (!st.ok) {
+      duckChatTurns.push({ role: 'user', text: query });
+      duckChatTurns.push({ role: 'assistant', kind: 'error', text: st.text });
+      renderDuckChatTurns();
+      return;
+    }
+
+    duckChatBusy = true;
     if (inp) inp.value = '';
     if (sendBtn) sendBtn.disabled = true;
 
-    duckChatTurns.push({ role: 'user', text: query, listings: [], sources: [] });
+    duckChatTurns.push({ role: 'user', text: query });
     renderDuckChatTurns();
 
-    const frame = $('dc-frame'), statusEl = $('dc-status'), bubbleEl = $('dc-bubble');
     if (frame) frame.classList.add('scanning');
-    if (statusEl) statusEl.textContent = '▲ PRZESZUKUJĘ BAZĘ I PYTAŃ LLM...';
-    if (bubbleEl) bubbleEl.textContent = '> Kwa! Sprawdzam bazę MariaDB i ogłoszenia...';
+    if (statusEl) statusEl.textContent = '▲ ASYSTENT AI ANALIZUJE PYTANIE...';
+    if (bubbleEl) bubbleEl.textContent = '> Kwa! Sprawdzam katalog części i instrukcje...';
     stopDuckChatter('gather');
 
-    const box = $('dc-messages');
     const thinking = document.createElement('div');
     thinking.className = 'duck-msg';
-    thinking.innerHTML = `<div class="who">[ AI KACZKA ]</div><div>Przeszukuję ogłoszenia i liczę estymacje cenowe z bazy...</div>`;
+    thinking.innerHTML = `<div class="who">[ AI KACZKA ]</div><div>Kwa, myślę... sprawdzam katalog części i pytam model AI.</div>`;
     box.appendChild(thinking);
     box.scrollTop = box.scrollHeight;
 
-    // Równolegle: prawdziwe LLM /api/assistant/ask (jeśli włączone) + dopasowanie realnych ogłoszeń z bazy!
-    let llmResp = null;
-    const [apiAns, matchedOffers] = await Promise.all([
-      API.askAssistant(query, duckChatHistory, user, true).catch(() => null),
-      matchRealListingsForQuery(query),
+    // Równolegle: /api/assistant/ask + powiązane ogłoszenia (tylko przy dopasowaniu słów)
+    let llmResp = null, llmErr = null;
+    const [, matchedOffers] = await Promise.all([
+      API.askAssistant(query, duckChatHistory, user, true, context)
+        .then(r => { llmResp = r; }, e => { llmErr = e; }),
+      matchRealListingsForQuery(query).catch(() => []),
     ]);
-    llmResp = apiAns;
-    await sleep(450);
+    if (!llmErr && !llmResp?.answer) llmErr = new Error('Pusta odpowiedź serwera.');
 
     thinking.remove();
     if (frame) frame.classList.remove('scanning');
 
-    const answerText = llmResp?.answer
-      || `Kwa! Przeszukałem bazę Elektroświadomości pod kątem „${query}”. Znalazłem ${matchedOffers.length} ogłoszenia z aktualnymi widełkami cenowymi (od–do) i oceną stanu:`;
+    if (llmErr) {
+      if (llmErr.code === 'assistant_disabled') API.assistantStatus.enabled = false;
+      duckChatTurns.push({ role: 'assistant', kind: 'error', text: duckErrorText(llmErr) });
+      duckChatBusy = false;
+      renderDuckChatTurns();
+      stopDuckChatter('idle_closed');
+      if (statusEl) statusEl.textContent = '◆ BŁĄD ASYSTENTA AI';
+      if (bubbleEl) bubbleEl.textContent = '> Kwa... coś poszło nie tak, szczegóły w czacie.';
+      if (inp && !inp.disabled) inp.focus();
+      return;
+    }
 
+    const answerText = llmResp.answer;
+    // Do historii tylko prawdziwa para pytanie/odpowiedź modelu (naprzemienne role, koniec na assistant)
     duckChatHistory.push({ role: 'user', content: query });
     duckChatHistory.push({ role: 'assistant', content: answerText });
 
-    const newTurn = { role: 'assistant', text: answerText, listings: [], sources: llmResp?.sources || [] };
+    const newTurn = { role: 'assistant', text: answerText, listings: [], sources: llmResp.sources || [], warnings: llmResp.warnings || [] };
     duckChatTurns.push(newTurn);
 
     // Wypisuj odpowiedź z kłapiącym dziobem!
     const msgDiv = document.createElement('div');
     msgDiv.className = 'duck-msg';
-    msgDiv.innerHTML = `<div class="who">[ AI KACZKA ${llmResp?.model ? '· ' + safe(llmResp.model) : ''} ]</div><div class="txt"></div>`;
+    msgDiv.innerHTML = `<div class="who">[ AI KACZKA ${llmResp.model ? '· ' + safe(llmResp.model) : ''} ]</div><div class="txt"></div>`;
     box.appendChild(msgDiv);
     const txtEl = msgDiv.querySelector('.txt');
 
-    if (statusEl) statusEl.textContent = `■ ZNALEZIONO ${matchedOffers.length} OFERTY`;
-    if (bubbleEl) bubbleEl.textContent = '> Mam oferty z bazy! Kliknij kartę, żeby otworzyć.';
+    if (statusEl) statusEl.textContent = '■ ODPOWIEDŹ ASYSTENTA AI';
+    if (bubbleEl) bubbleEl.textContent = '> Kwa! Oto co wiem.';
 
     startDuckChatter();
     const step = answerText.length > 160 ? 4 : 2;
@@ -1025,37 +1098,35 @@
     }
     txtEl.textContent = answerText;
 
-    if (newTurn.sources.length) {
-      const sDiv = document.createElement('div');
-      sDiv.style.marginTop = '6px';
-      sDiv.innerHTML = newTurn.sources.map(s => `<span class="tag good">■ ${safe(s.title)}</span>`).join('');
-      msgDiv.appendChild(sDiv);
-    }
+    msgDiv.insertAdjacentHTML('beforeend', duckWarningsHtml(newTurn.warnings) + duckSourcesHtml(newTurn.sources));
 
-    // Animowane wyskakiwanie kart ogłoszeń od scale(0) ze wskazaniem skrzydełkiem!
-    const grid = document.createElement('div');
-    grid.className = 'chat-offers-grid';
-    msgDiv.appendChild(grid);
-    const poses = ['point_tr', 'point_br', 'point_tl', 'point_tr'];
+    // Powiązane ogłoszenia: tylko przy realnym dopasowaniu, podpisane jako osobny blok
     newTurn.listings = matchedOffers;
-
-    for (let idx = 0; idx < matchedOffers.length; idx++) {
-      const cardEl = document.createElement('div');
-      cardEl.className = 'chat-offer-card';
-      cardEl.innerHTML = buildOfferCardInner(matchedOffers[idx]);
-      grid.appendChild(cardEl);
-      stopDuckChatter(poses[idx % poses.length]);
-      await sleep(70);
-      cardEl.classList.add('popped');
-      box.scrollTop = box.scrollHeight;
-      await sleep(340);
+    if (matchedOffers.length) {
+      if (bubbleEl) bubbleEl.textContent = '> Pod odpowiedzią są też powiązane ogłoszenia z bazy.';
+      msgDiv.insertAdjacentHTML('beforeend', DUCK_OFFERS_LABEL);
+      const grid = document.createElement('div');
+      grid.className = 'chat-offers-grid';
+      msgDiv.appendChild(grid);
+      const poses = ['point_tr', 'point_br', 'point_tl', 'point_tr'];
+      for (let idx = 0; idx < matchedOffers.length; idx++) {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'chat-offer-card';
+        cardEl.innerHTML = buildOfferCardInner(matchedOffers[idx]);
+        grid.appendChild(cardEl);
+        stopDuckChatter(poses[idx % poses.length]);
+        await sleep(70);
+        cardEl.classList.add('popped');
+        box.scrollTop = box.scrollHeight;
+        await sleep(340);
+      }
     }
+    box.scrollTop = box.scrollHeight;
 
     stopDuckChatter('idle_closed');
-    if (statusEl) statusEl.textContent = '■ ONLINE · GOTOWY';
     duckChatBusy = false;
-    if (sendBtn) sendBtn.disabled = false;
-    if (inp) inp.focus();
+    duckChatAvailabilityUi();
+    if (inp && !inp.disabled) inp.focus();
   }
 
   function guideDetailPage(id) {
@@ -1367,7 +1438,7 @@
     return new Promise(res => setTimeout(() => res(id === scanRunId), ms));
   }
 
-  async function runDuckValuationSequence(imageUrl, fileName, detectedParts, summaryNote, sourceLabel) {
+  async function runDuckValuationSequence(imageUrl, fileName, detectedParts, summaryNote, sourceLabel, matchedDevice = null) {
     const myRun = ++scanRunId;
     clearScTimers();
 
@@ -1516,11 +1587,18 @@
     $('sc-sum-desc').textContent = summaryNote || 'Rozpoznane komponenty gotowe do wystawienia jako jedno ogłoszenie.';
     $('sc-sum-count').textContent = `${sorted.length} SZT.`;
     $('sc-sum-total').textContent = String(totalVal);
-    $('sc-sum-list').innerHTML = sorted.map(p => `
+    // Przycisk „Zapytaj kaczkę” tylko dla prawdziwych dopasowań VLM do katalogu (askable)
+    const askBtn = (label, name, compId, devId) => `<button type="button" class="btn secondary sc-ask-duck" data-action="ask-duck-about" data-name="${safe(name)}" data-component-id="${safe(compId ?? '')}" data-device-id="${safe(devId ?? '')}">${label}</button>`;
+    $('sc-sum-list').innerHTML = (matchedDevice ? `
+      <div class="sc-item-row">
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Urządzenie: ${safe(matchedDevice.name)}</span>
+        ${askBtn('Zapytaj kaczkę o to urządzenie', matchedDevice.name, '', matchedDevice.id)}
+      </div>` : '') + sorted.map(p => `
       <div class="sc-item-row">
         <img src="${p.img}" alt="">
         <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${safe(p.name)}${p.ocr ? ` (${safe(p.ocr)})` : ''}</span>
         <strong style="color:var(--accent)">${Math.round(p.price)} PLN</strong>
+        ${p.askable && p.component_id ? askBtn('Zapytaj kaczkę o tę część', p.name, p.component_id, matchedDevice?.id) : ''}
       </div>`).join('');
     $('sc-interior').classList.add('active');
   }
@@ -1561,10 +1639,15 @@
           category: det.category,
           price: Number(price),
           component_id: det.matched_component_id || null,
+          askable: Boolean(det.matched_component_id),
           img: cropped,
         });
       }
-      await runDuckValuationSequence(objUrl, file.name, items, vlm.summary, `PRAWDA VLM (${vlm.model}) + BAZA CEN`);
+      const dev = vlm.device || {};
+      const matchedDevice = dev.matched_device_id
+        ? { id: dev.matched_device_id, name: [dev.manufacturer, dev.model].filter(Boolean).join(' ') || `Urządzenie #${dev.matched_device_id}` }
+        : null;
+      await runDuckValuationSequence(objUrl, file.name, items, vlm.summary, `PRAWDA VLM (${vlm.model}) + BAZA CEN`, matchedDevice);
     } else {
       // Fallback gdy serwer VLM nie jest uruchomiony: tniemy prawdziwe zdjęcie użytkownika na strefy + realne pozycje z bazy
       const fallbackBoxes = [
@@ -1741,9 +1824,22 @@
 
     if (act === 'nav-back') { back(); return; }
     if (act === 'open-duck-scanner') { openDuckScanner(); return; }
+    if (act === 'ask-duck-about') {
+      // Ze skanera: zamknij nakładkę, otwórz czat i wyślij pytanie z kontekstem ID z VLM
+      const compId = a.dataset.componentId || null, devId = a.dataset.deviceId || null;
+      const name = a.dataset.name || '';
+      const question = compId
+        ? `${name}: co to za element i do czego mogę go wykorzystać?`
+        : `${name}: co to za urządzenie i jakie wartościowe komponenty mogę z niego odzyskać?`;
+      if (duckChatBusy) { toast('Kaczka jeszcze odpowiada na poprzednie pytanie. Spróbuj za chwilę.'); return; }
+      closeDuckScanner();
+      await go('conversation', { id: 'AI Kaczka' });
+      handleDuckChatSubmit(question, { componentId: compId, deviceId: devId });
+      return;
+    }
     if (act === 'reset-duck-chat') {
       duckChatHistory = [];
-      duckChatTurns = [{ role: 'assistant', text: 'Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?', listings: [], sources: [] }];
+      duckChatTurns = [{ role: 'assistant', text: 'Witaj, naczelny złomiarzu. Czego dzisiaj szukasz?' }];
       renderDuckChatTurns();
       return;
     }

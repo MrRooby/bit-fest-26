@@ -12,6 +12,7 @@ import { Platform, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { defaultDeskServer } from '@/desk/shell/defaultServer';
+import { LoadingDuck } from '@/duck/LoadingDuck';
 import { isWideLayout } from '@/features/desk/logic';
 import { configureCamera, startUploadQueue } from '@/modules/camera';
 import { SettingsProvider, useSettings } from '@/settings/SettingsProvider';
@@ -60,9 +61,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const theme = useAppTheme();
   const { width } = useWindowDimensions();
   const wide = isWideLayout(width);
-  const ready = loaded && fontsReady;
+  const ready = loaded && fontsReady && (!wide || !!settings.serverUrl);
 
-  // Na PC aplikacja nie zaczyna od wyboru serwera: bez zapisanego adresu bierze domyślny.
+  // PC: aplikacja nie zaczyna od wyboru serwera — bez zapisanego adresu bierze domyślny.
   useEffect(() => {
     if (wide && loaded && !settings.serverUrl) {
       const url = defaultDeskServer();
@@ -74,29 +75,31 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  if (!ready) return null;
-
-  // Na PC przeglądanie działa bez wybranego użytkownika (wybór w panelu „Kto pracuje?”).
+  // PC: przeglądanie bez wybranego użytkownika (wybór w panelu „Kto pracuje?”). Telefon bez zmian.
   const configured = wide ? !!settings.serverUrl : !!settings.serverUrl && !!settings.username;
-  if (wide && !settings.serverUrl) return null;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <StatusBar style={theme.isLight ? 'dark' : 'light'} />
-      <ToastProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
-          <Stack.Protected guard={configured} redirectTo="/start">
-            <Stack.Screen name="(main)" />
-          </Stack.Protected>
-          <Stack.Screen name="start" />
-        </Stack>
-      </ToastProvider>
+      {ready ? (
+        <>
+          <StatusBar style={theme.isLight ? 'dark' : 'light'} />
+          <ToastProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+              <Stack.Protected guard={configured} redirectTo="/start">
+                <Stack.Screen name="(main)" />
+              </Stack.Protected>
+              <Stack.Screen name="start" />
+            </Stack>
+          </ToastProvider>
+        </>
+      ) : null}
+      <LoadingDuck visible={!ready} />
     </View>
   );
 }
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(
-    // Ikony Nerd Fonts tylko w widoku PC (www); telefon ich nie ładuje.
+    // Ikony Nerd Fonts tylko dla widoku PC (www); telefon ich nie ładuje.
     Platform.OS === 'web' ? { ...FONT_ASSETS, NerdSymbols: require('../../assets/fonts/SymbolsNerdFont-Regular.ttf') } : FONT_ASSETS,
   );
   const [queryClient] = useState(

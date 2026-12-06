@@ -1,4 +1,4 @@
-/** Pozycja zapasu z projektu (`stockDetail()`): ilość, widoczność, przedmiot, usterki egzemplarza, usuwanie. */
+/** Pozycja zapasu z projektu (`stockDetail()`): karta „Ilość · Widoczność”, usterki egzemplarza, „Dodaj ogłoszenie”. */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -8,15 +8,11 @@ import {
   useAddFault,
   useComponentNames,
   useDeleteFault,
-  useDeleteItem,
   useDeviceDetail,
   useInventoryItem,
-  useUpdateItem,
 } from '@/features/stock/api';
 import { ItemPicker } from '@/features/stock/ItemPicker';
-import { itemHref, itemTitle, parseQuantity, pickedFromComponent } from '@/features/stock/logic';
-import { PublicToggle } from '@/features/stock/PublicToggle';
-import { QuantityInput } from '@/features/stock/QuantityInput';
+import { itemTitle, pickedFromComponent } from '@/features/stock/logic';
 import { LoadError, Loading } from '@/features/stock/StateViews';
 import type { InventoryItem, PickedItem } from '@/features/stock/types';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -32,53 +28,13 @@ import { useToast } from '@/ui/Toast';
 import { DeskInventoryItem } from '@/desk/screens/InventoryItem';
 import { useWideLayout } from '@/navigation/useWideLayout';
 
-/** Ilość i widoczność. Montowana z kluczem ilości, więc po odświeżeniu pole wraca do wartości z serwera. */
-function QuantitySection({ item }: { item: InventoryItem }) {
-  const toast = useToast();
-  const update = useUpdateItem();
-  const [draft, setDraft] = useState(String(item.quantity));
-  const quantity = parseQuantity(draft);
-  const changed = quantity !== null && quantity !== item.quantity;
-
-  function save() {
-    if (quantity === null) return;
-    update.mutate(
-      { id: item.id, patch: { quantity } },
-      {
-        onSuccess: () => toast.show('Zapisano ilość.'),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
-  function togglePublic(value: boolean) {
-    update.mutate(
-      { id: item.id, patch: { is_public: value } },
-      {
-        onSuccess: () => toast.show(value ? 'Pozycja jest publiczna.' : 'Pozycja jest prywatna.'),
-        onError: (error) => toast.show(describeError(error)),
-      },
-    );
-  }
-
+/** Karta „Ilość: N · Widoczność: …” z projektu. */
+function InfoCard({ item }: { item: InventoryItem }) {
   return (
     <Card>
       <AppText variant="p" style={styles.flat}>
         {`Ilość: ${item.quantity} · Widoczność: ${item.is_public ? 'publiczna' : 'prywatna'}`}
       </AppText>
-      <QuantityInput value={draft} onChange={setDraft} />
-      <View style={styles.actions}>
-        <Button
-          label="Zapisz ilość"
-          variant="secondary"
-          disabled={!changed}
-          loading={update.isPending && update.variables?.patch.quantity !== undefined}
-          onPress={save}
-          style={styles.flex}
-        />
-      </View>
-      <PublicToggle value={item.is_public} onChange={togglePublic} />
-      <AppText variant="meta">Publiczną pozycję widzą inni w „Kto ma”.</AppText>
     </Card>
   );
 }
@@ -154,8 +110,10 @@ function FaultsSection({ item }: { item: InventoryItem }) {
         );
       })}
 
+      {/* `#fault-form`: 20 px od listy usterek (8 + 12 px marginesu etykiety pola). */}
+      <View style={styles.faultForm} />
       <Field
-        label="Opis usterki"
+        label="Opis usterki / Komponent"
         value={description}
         onChangeText={setDescription}
         placeholder="np. uszkodzone GPU"
@@ -191,43 +149,27 @@ function FaultsSection({ item }: { item: InventoryItem }) {
           )}
         </>
       ) : null}
-      <View style={styles.actions}>
-        <Button
-          label="Dodaj usterkę"
-          variant="secondary"
-          disabled={!description.trim()}
-          loading={addFault.isPending}
-          onPress={submit}
-          style={styles.flex}
-        />
-      </View>
+      <Button
+        label="Dodaj usterkę"
+        variant="secondary"
+        small
+        disabled={!description.trim()}
+        loading={addFault.isPending}
+        onPress={submit}
+        style={styles.faultButton}
+      />
     </>
   );
 }
 
 function PhoneStockItemScreen() {
-  const { colors } = useAppTheme();
   const router = useRouter();
-  const toast = useToast();
   const { settings } = useSettings();
   const params = useLocalSearchParams<{ id: string }>();
   const id = Number(params.id);
   const query = useInventoryItem(id);
-  const deleteItem = useDeleteItem();
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const item = query.data;
-
-  function remove() {
-    deleteItem.mutate(id, {
-      onSuccess: () => {
-        toast.show('Usunięto pozycję z zapasu.');
-        if (router.canGoBack()) router.back();
-        else router.replace('/stock');
-      },
-      onError: (error) => toast.show(describeError(error)),
-    });
-  }
 
   if (settings.offline) {
     return (
@@ -247,53 +189,43 @@ function PhoneStockItemScreen() {
     );
   }
 
-  const href = itemHref(item);
   return (
     <Screen>
       <Heading title={itemTitle(item)} raw />
-      {href ? (
-        <Card onPress={() => router.push(href)} accessibilityLabel={itemTitle(item)}>
-          <AppText variant="label" style={styles.noTop}>
-            {item.component ? 'Komponent z katalogu' : 'Urządzenie z katalogu'}
-          </AppText>
-          <AppText variant="title" raw>
-            {itemTitle(item)}
-            <AppText raw color={colors.muted} style={styles.arrow}>
-              {' →'}
-            </AppText>
-          </AppText>
-          {item.device ? (
-            <AppText variant="meta">W „Co mogę zrobić” liczą się też komponenty tego urządzenia.</AppText>
-          ) : null}
-        </Card>
-      ) : null}
-
-      <QuantitySection key={`${item.id}-${item.quantity}`} item={item} />
+      <InfoCard item={item} />
       <FaultsSection item={item} />
 
-      <AppText variant="h2">Usuwanie</AppText>
-      {confirmDelete ? (
-        <Card notice>
-          <AppText bold>Usunąć pozycję z zapasu?</AppText>
-          <AppText variant="p">Usterki tego egzemplarza też zostaną usunięte.</AppText>
-          <View style={styles.actions}>
-            <Button label="Usuń" loading={deleteItem.isPending} onPress={remove} style={styles.flex} />
-            <Button label="Anuluj" variant="muted" onPress={() => setConfirmDelete(false)} style={styles.flex} />
-          </View>
-        </Card>
-      ) : (
-        <Button label="Usuń z zapasu" variant="muted" onPress={() => setConfirmDelete(true)} />
-      )}
+      <View style={styles.actions}>
+        <Button
+          label="Dodaj ogłoszenie"
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: '/listing/edit',
+              params: {
+                type: 'sell',
+                title: itemTitle(item),
+                ...(item.component
+                  ? { component_id: String(item.component.id) }
+                  : item.device
+                    ? { device_id: String(item.device.id) }
+                    : {}),
+              },
+            })
+          }
+          style={styles.flex}
+        />
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flat: { marginTop: 0 },
-  noTop: { marginTop: 0 },
-  arrow: { fontSize: 11 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginVertical: 13 },
   flex: { flex: 1 },
+  faultForm: { height: 8 },
+  faultButton: { alignSelf: 'flex-start', marginTop: 12 },
   listline: {
     flexDirection: 'row',
     alignItems: 'center',
