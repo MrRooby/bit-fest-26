@@ -29,6 +29,8 @@ import { Heading } from '@/ui/Heading';
 import { OfflineNotice } from '@/ui/OfflineNotice';
 import { Screen } from '@/ui/Screen';
 import { useToast } from '@/ui/Toast';
+import { DeskInventoryItem } from '@/desk/screens/InventoryItem';
+import { useWideLayout } from '@/navigation/useWideLayout';
 
 /** Ilość i widoczność. Montowana z kluczem ilości, więc po odświeżeniu pole wraca do wartości z serwera. */
 function QuantitySection({ item }: { item: InventoryItem }) {
@@ -203,7 +205,7 @@ function FaultsSection({ item }: { item: InventoryItem }) {
   );
 }
 
-export default function StockItemScreen() {
+function PhoneStockItemScreen() {
   const { colors } = useAppTheme();
   const router = useRouter();
   const toast = useToast();
@@ -303,3 +305,9 @@ const styles = StyleSheet.create({
   lineText: { fontSize: 11 },
   dim: { opacity: 0.55 },
 });
+
+export default function StockItemScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const wide = useWideLayout();
+  return wide ? <DeskInventoryItem id={Number(params.id)} /> : <PhoneStockItemScreen />;
+}
