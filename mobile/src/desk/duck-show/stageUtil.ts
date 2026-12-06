@@ -65,38 +65,3 @@ export function drawBoxBubble(ctx: CanvasRenderingContext2D, text: string, cx: n
   ctx.fillText(text, bx + tw / 2, cy);
   ctx.restore();
 }
-
-export function drawDuckWing(
-  ctx: CanvasRenderingContext2D,
-  pivotX: number,
-  pivotY: number,
-  tipX: number,
-  tipY: number,
-  flip = false,
-): void {
-  // Stylizowane skrzydełko kaczki (ciepły żółto-pomarańczowy odcień spójny z modelem 3D) do gestów przesuwania/trzymania
-  const ang = Math.atan2(tipY - pivotY, tipX - pivotX);
-  const len = Math.max(16, Math.hypot(tipX - pivotX, tipY - pivotY));
-  ctx.save();
-  ctx.translate(pivotX, pivotY);
-  ctx.rotate(ang);
-  if (flip) ctx.scale(1, -1);
-
-  const grad = ctx.createLinearGradient(0, -10, len, 10);
-  grad.addColorStop(0, '#e39c2b');
-  grad.addColorStop(0.65, '#f2b844');
-  grad.addColorStop(1, '#d1821c');
-
-  ctx.fillStyle = grad;
-  ctx.strokeStyle = '#5c360c';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -7);
-  ctx.quadraticCurveTo(len * 0.55, -13, len, -2);
-  ctx.quadraticCurveTo(len * 0.85, 8, len * 0.45, 9);
-  ctx.quadraticCurveTo(len * 0.15, 8, 0, 5);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}

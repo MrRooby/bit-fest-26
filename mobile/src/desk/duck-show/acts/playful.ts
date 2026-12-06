@@ -12,7 +12,6 @@ import {
   drawBoxBubble,
   drawBoxDuck,
   drawBoxShadow,
-  drawDuckWing,
 } from '../stageUtil';
 import { clamp, easeInOut, easeOut, lerp, type ActStepResult, type DuckAct, type SceneLayout } from '../types';
 
@@ -60,7 +59,7 @@ export function createRadarAct(): DuckAct {
           const sweep = Math.sin(st * 1.9);
           dishAngle = -Math.PI * 0.65 + sweep * 0.65;
           signal = clamp(0.2 + 0.78 * Math.exp(-Math.pow(dishAngle + 2.55, 2) * 4), 0.12, 0.98);
-          sprite = sweep > 0 ? 'basket_look_r' : 'basket_look_l';
+          sprite = 'ws_reach_left';
           duckRot = sweep * 4;
           const dbm = Math.round(lerp(-88, -36, signal));
           say = `Skanuję pasmo... ${dbm} dBm`;
@@ -92,9 +91,8 @@ export function createRadarAct(): DuckAct {
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
 
-      const dishX = duckX - 52;
-      const dishY = duckY - 6;
-      drawDuckWing(ctx, duckX - 18, duckY + 14, dishX + 12, dishY + 12, true);
+      const dishX = duckX - 44;
+      const dishY = duckY + 8;
 
       // Fale radarowe wychodzące z talerza
       ctx.save();
@@ -250,11 +248,13 @@ export function createJuggleAct(): DuckAct {
         juggling = true;
         jTime = t - 2.0;
         duckX = 170;
-        // Kaczka śledzi wzrokiem lecące komponenty w rytm rzutów
-        const sway = Math.sin(jTime * 4.4);
-        duckRot = sway * 5;
-        duckY = BOX_DUCK_Y - Math.abs(Math.cos(jTime * 4.4)) * 3;
-        sprite = sway < -0.2 ? 'basket_look_l' : sway > 0.2 ? 'basket_look_r' : 'coffee_happy_0';
+        // Prawdziwe 3D pozy żonglerki (juggle_l / juggle_r) — oba białe 3D skrzydła na zmianę podrzucają komponenty!
+        const tossCycle = 0.72;
+        const beat = Math.floor(jTime / tossCycle) % 2;
+        const sway = Math.sin(jTime * (Math.PI / tossCycle));
+        duckRot = sway * 3.5;
+        duckY = BOX_DUCK_Y - Math.abs(sway) * 3;
+        sprite = beat === 0 ? 'ws_juggle_l' : 'ws_juggle_r';
         say = 'Rezystor, zębatka, LED — wszystko pod kontrolą!';
       } else if (t < 9.4) {
         const bt = t - 8.2;
@@ -278,21 +278,15 @@ export function createJuggleAct(): DuckAct {
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
 
-      // Fizyczna 3-obiektowa kaskada paraboliczna (y = y0 - 4*H*u*(1-u), naprzemienne ręce lewo/prawo!)
+      // Fizyczna 3-obiektowa kaskada paraboliczna prosto z prawdziwych końcówek 3D skrzydeł!
       if (juggling) {
-        const leftHandX = duckX - 46;
-        const rightHandX = duckX + 46;
-        const handY = duckY + 26;
-        const tossCycle = 0.72; // czas jednego rzutu
-
-        // Skrzydła podrzucające w rytm kaskady
-        const lLift = Math.sin(jTime * (Math.PI / tossCycle)) * 10;
-        const rLift = Math.sin(jTime * (Math.PI / tossCycle) + Math.PI) * 10;
-        drawDuckWing(ctx, duckX - 24, duckY + 14, leftHandX, handY - Math.max(0, lLift), true);
-        drawDuckWing(ctx, duckX + 24, duckY + 14, rightHandX, handY - Math.max(0, rLift), false);
+        const leftHandX = duckX - 58;
+        const rightHandX = duckX + 58;
+        const handY = duckY + 8;
+        const tossCycle = 0.72;
 
         const fadeOut = jTime > 5.4 ? clamp(1 - (jTime - 5.4) / 0.8, 0, 1) : 1;
-        const arcH = 112 * fadeOut;
+        const arcH = 108 * fadeOut;
 
         for (let i = 0; i < 3; i++) {
           const local = jTime + i * (tossCycle * 0.6667);
@@ -351,7 +345,7 @@ export function createBlueprintAct(): DuckAct {
       } else if (t < 3.0) {
         duckX = 212;
         unroll = easeOut((t - 2.0) / 1.0);
-        sprite = 'duck_idle';
+        sprite = 'ws_reach_left';
         say = 'Zobaczmy ten schemat...';
       } else if (t < 5.6) {
         // Zakłopotane kręcenie głową lewo-prawo — trzyma schemat do góry nogami!
@@ -361,7 +355,7 @@ export function createBlueprintAct(): DuckAct {
         flipDeg = 180;
         const tilt = Math.sin(ct * 3.4);
         duckRot = tilt * 9;
-        sprite = tilt < 0 ? 'basket_look_l' : 'basket_look_r';
+        sprite = 'ws_reach_left';
         bubble = ct > 0.7 ? 'HMM...?' : '';
         say = 'Zaraz... dlaczego ten tranzystor wisi w dół?';
       } else if (t < 6.5) {
@@ -370,7 +364,7 @@ export function createBlueprintAct(): DuckAct {
         duckX = 212;
         unroll = 1;
         flipDeg = lerp(180, 0, fp);
-        sprite = 'duck_idle';
+        sprite = 'ws_reach_left';
         say = 'Chwileczkę... obróćmy kartkę...';
       } else if (t < 8.4) {
         // ŻARÓWKA AHA!
@@ -406,13 +400,11 @@ export function createBlueprintAct(): DuckAct {
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
 
-      // Schemat techniczny (rulon -> rozwinięty blueprint -> obrót 180°)
-      const bpX = duckX - 96;
-      const bpY = duckY + 12;
-      const bw = lerp(16, 108, unroll);
-      const bh = 74;
-
-      drawDuckWing(ctx, duckX - 22, duckY + 16, bpX + bw * 0.48, bpY + 10, true);
+      // Schemat techniczny trzymany bezpośrednio w prawdziwym 3D skrzydełku (rulon -> blueprint -> obrót 180°)
+      const bpX = duckX - 88;
+      const bpY = duckY + 14;
+      const bw = lerp(16, 104, unroll);
+      const bh = 72;
 
       ctx.save();
       ctx.translate(bpX, bpY);

@@ -12,7 +12,6 @@ import {
   drawBoxBubble,
   drawBoxDuck,
   drawBoxShadow,
-  drawDuckWing,
 } from '../stageUtil';
 import { clamp, easeInOut, easeOut, lerp, type ActStepResult, type DuckAct, type SceneLayout } from '../types';
 
@@ -261,40 +260,42 @@ export function createTabletAct(): DuckAct {
           scrollVel = Math.min(0, -scrollVel * 0.2);
         }
 
-        // Kiwanie głową i patrzenie z góry na dół (zastanawianie się nad ofertami!)
-        const nod = Math.sin(bt * 3.1) * 4.5 + Math.sin(bt * 1.4) * 3.0;
+        // Kiwanie głową i patrzenie z góry na dół z prawdziwymi 3D pozami skrzydeł z Blendera!
+        const nod = Math.sin(bt * 3.1) * 4.0 + Math.sin(bt * 1.4) * 2.5;
         duckRot = nod;
-        duckY = BOX_DUCK_Y + Math.sin(bt * 3.1) * 2.2;
-        if (bt > 1.3 && bt < 2.0) {
-          sprite = 'basket_look_r';
+        duckY = BOX_DUCK_Y + Math.sin(bt * 3.1) * 2.0;
+        if (swipeAmt < -0.25) {
+          sprite = 'ws_tablet_up';
+          say = 'Przesuwam listę ofert w górę...';
+        } else if (swipeAmt > 0.25) {
+          sprite = 'ws_tablet_dn';
+          say = 'Sprawdzam niżej... ciekawe graty!';
+        } else if (bt > 1.3 && bt < 2.0) {
+          sprite = 'ws_tablet_ponder';
           say = 'Hmm... zasilacz albo kondensatory?';
-        } else if (bt > 3.0 && bt < 3.8) {
-          sprite = 'basket_look_l';
-          say = 'Patrzę góra-dół... ciekawe graty!';
-        } else if (bt > 4.8 && bt < 5.4) {
-          sprite = 'basket_look_r';
+        } else if (bt > 4.7 && bt < 5.4) {
+          sprite = 'ws_tablet_ponder';
           bubble = 'HMM...';
           say = 'Zastanawiam się nad tym OLED-em...';
         } else {
-          sprite = Math.sin(bt * 2.2) > 0.35 ? 'duck_idle' : 'basket_look_r';
+          sprite = Math.sin(bt * 2.1) > 0.2 ? 'ws_tablet_hold' : 'ws_tablet_ponder';
         }
 
-        tabX = duckX + 74;
-        tabY = duckY + 8 + Math.sin(bt * 2.4) * 1.5;
+        tabX = duckX + 64;
+        tabY = duckY + 12 + Math.sin(bt * 2.4) * 1.5;
         tabTilt = -5 + swipeAmt * 2.5;
       } else if (t < 11.4) {
-        // 3. Znalazła super okazję — tapnięcie skrzydłem i radosne kwaknięcie!
+        // 3. Znalazła super okazję — tapnięcie 3D skrzydłem i radosne kwaknięcie!
         const ct = t - 9.6; // 0..1.8s
         duckX = 126;
         selectedIdx = 3;
         tapRipple = ct < 0.65 ? 1 - ct / 0.65 : 0;
-        swipeAmt = ct < 0.3 ? Math.sin((ct / 0.3) * Math.PI) * 0.45 : 0;
         const talk = ct > 0.35 && ct < 1.35 && Math.floor(ct * 6) % 2 === 0;
-        sprite = talk ? 'duck_talk' : 'coffee_happy_0';
+        sprite = ct < 0.3 ? 'ws_tablet_dn' : talk ? 'ws_tablet_up' : 'ws_tablet_hold';
         duckY = BOX_DUCK_Y - (talk ? 4 : 0);
         duckRot = talk ? -4 : 2;
-        tabX = duckX + 74;
-        tabY = duckY + 8;
+        tabX = duckX + 64;
+        tabY = duckY + 12;
         tabTilt = -3;
         bubble = ct > 0.3 ? 'KWA! BIORĘ!' : '';
         say = 'O! Kondensatory za darmo — biorę!';
@@ -306,8 +307,8 @@ export function createTabletAct(): DuckAct {
         duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5;
         duckRot = 3 + Math.sin(stp) * 3.2;
         sprite = strollSeq[Math.floor(t * 5) % 4];
-        tabX = duckX + 66;
-        tabY = duckY + 12 - Math.abs(Math.sin(stp)) * 3;
+        tabX = duckX + 60;
+        tabY = duckY + 14 - Math.abs(Math.sin(stp)) * 3;
         tabTilt = 4 + Math.sin(stp) * 3;
         say = 'Idę odebrać części!';
       }
@@ -316,19 +317,13 @@ export function createTabletAct(): DuckAct {
 
       drawBoxShadow(ctx, duckX + 12, 62, 0.36);
 
-      // 1. Kaczka (tylne skrzydło trzymające bazę tabletu od spodu)
+      // 1. Prawdziwa kaczka 3D (jej własne białe 3D skrzydła trzymają i przesuwają ekran!)
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
-      drawDuckWing(ctx, duckX + 18, duckY + 26, tabX - 18, tabY + 34, false);
 
-      // 2. Mini-laptop / tablet z ruchomą mini-apką
+      // 2. Mini-laptop / tablet z ruchomą mini-apką idealnie w zasięgu 3D skrzydeł
       drawMiniTabletApp(ctx, tabX, tabY, tabTilt, scrollPx, selectedIdx, tapRipple);
 
-      // 3. Drugie skrzydło z przodu przesuwające ekran góra-dół!
-      const swipeTipX = tabX - 8 + Math.abs(swipeAmt) * 14;
-      const swipeTipY = tabY + 4 + swipeAmt * 22;
-      drawDuckWing(ctx, duckX + 24, duckY + 10, swipeTipX, swipeTipY, true);
-
-      // 4. Dymek nad głową
+      // 3. Dymek nad głową
       if (bubble) drawBoxBubble(ctx, bubble, duckX + 10, 26);
 
       ctx.restore();

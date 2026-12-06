@@ -38,6 +38,17 @@ const RAW_ASSETS = {
   coffee_slip: require('../../../assets/duck_coffee/slip_panic.png'),
   coffee_backfall: require('../../../assets/duck_coffee/fall_on_back.png'),
   coffee_belly: require('../../../assets/duck_coffee/belly_slide_normal.png'),
+
+  // Warsztat 3D (prawdziwe 3D pozy skrzydeł z Blendera — zero płaskich 2D rąk!)
+  ws_tablet_hold: require('../../../assets/duck_workshop/tablet_hold.png'),
+  ws_tablet_up: require('../../../assets/duck_workshop/tablet_swipe_up.png'),
+  ws_tablet_dn: require('../../../assets/duck_workshop/tablet_swipe_dn.png'),
+  ws_tablet_ponder: require('../../../assets/duck_workshop/tablet_ponder.png'),
+  ws_reach_right: require('../../../assets/duck_workshop/reach_right.png'),
+  ws_reach_left: require('../../../assets/duck_workshop/reach_left.png'),
+  ws_reach_left_low: require('../../../assets/duck_workshop/reach_left_low.png'),
+  ws_juggle_l: require('../../../assets/duck_workshop/juggle_l.png'),
+  ws_juggle_r: require('../../../assets/duck_workshop/juggle_r.png'),
 } as const;
 
 export type ShowSpriteKey = keyof typeof RAW_ASSETS;

@@ -13,7 +13,6 @@ import {
   drawBoxBubble,
   drawBoxDuck,
   drawBoxShadow,
-  drawDuckWing,
 } from '../stageUtil';
 import { clamp, easeInOut, easeOut, lerp, type ActStepResult, type DuckAct, type SceneLayout } from '../types';
 
@@ -313,11 +312,11 @@ export function createMagnifierAct(): DuckAct {
         const it = t - 2.0;
         duckX = 114;
         const sweep = Math.sin(it * 1.45);
-        lensX = 216 + sweep * 42;
-        lensY = 205 + Math.cos(it * 2.1) * 7;
-        duckRot = 7 + sweep * 4;
-        duckY = BOX_DUCK_Y + 4;
-        sprite = sweep < 0 ? 'basket_look_l' : 'basket_look_r';
+        lensX = 198 + sweep * 36;
+        lensY = 202 + Math.cos(it * 2.1) * 7;
+        duckRot = 5 + sweep * 4;
+        duckY = BOX_DUCK_Y + 3;
+        sprite = 'ws_reach_right';
         if (Math.abs(lensX - 223) < 16) {
           sparkle = 1;
           bubble = 'ATMEGA328P!';
@@ -351,13 +350,12 @@ export function createMagnifierAct(): DuckAct {
       // 1. Płytka PCB na stole
       drawBoard(ctx);
 
-      // 2. Kaczka i skrzydło trzymające rączkę lupy
+      // 2. Kaczka 3D (jej prawdziwe prawe 3D skrzydło trzyma rączkę lupy!)
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
 
-      const handleEndX = lensX - 22;
-      const handleEndY = lensY + 18;
-      drawDuckWing(ctx, duckX + 20, duckY + 18, handleEndX, handleEndY, false);
+      const handleEndX = duckX + 34;
+      const handleEndY = duckY + 26;
 
       // 3. Prawdziwe optyczne powiększenie 2.2× wewnątrz soczewki!
       const lensR = 23;
@@ -453,12 +451,12 @@ export function createOscilloscopeAct(): DuckAct {
         knobTurn = st * 2.6;
         if (st < 2.0) {
           mode = 'noise';
-          sprite = 'duck_push';
+          sprite = 'ws_reach_left';
           duckRot = -3 + Math.sin(st * 8) * 1.5;
           say = 'Szum na linii... kręcę podstawą czasu...';
         } else if (st < 4.2) {
           mode = 'sine';
-          sprite = 'basket_look_l';
+          sprite = 'ws_reach_left';
           duckRot = -2;
           say = 'O, wchodzi czysta sinusoida 1 kHz!';
         } else {
@@ -591,11 +589,6 @@ export function createOscilloscopeAct(): DuckAct {
         ctx.stroke();
       }
       ctx.restore();
-
-      // Skrzydełko strojące pokrętło
-      if (t >= 2.2 && t < 6.4) {
-        drawDuckWing(ctx, duckX - 24, duckY + 12, sx + 104, sy + 38 + Math.sin(t * 7) * 4, true);
-      }
 
       if (bubble) drawBoxBubble(ctx, bubble, duckX - 24, 26, '#4bff9e');
       ctx.restore();

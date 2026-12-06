@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elektroświadomość // Przeglądarka 10 Nowych Animacji Kaczki (← / →)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b0a12;
+      color: #e4d8c8;
+      font-family: "Space Mono", ui-monospace, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .screen-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 1024 / 576));
+      aspect-ratio: 1024 / 576;
+      background: #14131e;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .bg-screenshot {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      transition: filter 0.25s ease;
+    }
+    .screen-frame.zoomed .bg-screenshot {
+      filter: brightness(0.32) blur(2px);
+    }
+
+    /* Okienko Naczelny Złomiarz — domyślnie 1:1 w prawym dolnym rogu, z trybem powiększenia Z */
+    .duck-widget {
+      position: absolute;
+      left: 83.3984%;
+      top: 70.6597%;
+      width: 16.6016%;
+      height: 29.3403%;
+      background-color: #11111b;
+      background-image:
+        linear-gradient(to right, rgba(255, 198, 130, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 198, 130, 0.045) 1px, transparent 1px);
+      background-size: 9.5% 9.5%;
+      border: 1px solid #35324a;
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+      overflow: hidden;
+      transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease, box-shadow 0.25s ease;
+    }
+    .screen-frame.zoomed .duck-widget {
+      left: 29%;
+      top: 9%;
+      width: 42%;
+      height: 74.6%;
+      border-color: #d97a32;
+      box-shadow: 0 24px 90px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(217, 122, 50, 0.45);
+    }
+
+    .dw-header {
+      flex: none;
+      height: 13.5%;
+      padding: 0 5.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 5;
+    }
+    .dw-title {
+      color: #d97a32;
+      font-size: clamp(6px, 0.72vw, 13px);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .screen-frame.zoomed .dw-title { font-size: clamp(12px, 1.45vw, 22px); }
+
+    .dw-status {
+      color: #53c978;
+      font-size: clamp(5px, 0.56vw, 10px);
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .screen-frame.zoomed .dw-status { font-size: clamp(10px, 1.05vw, 15px); gap: 7px; }
+    .dw-dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+
+    .dw-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    #act-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dw-input-wrap {
+      flex: none;
+      height: 15.5%;
+      padding: 2% 4.5% 4.5%;
+      z-index: 5;
+    }
+    .dw-input {
+      width: 100%;
+      height: 100%;
+      background: #14131e;
+      border: 1px solid #3c3a4c;
+      color: #a8a0b8;
+      font-size: clamp(5.5px, 0.62vw, 10.5px);
+      display: flex;
+      align-items: center;
+      padding: 0 5%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .screen-frame.zoomed .dw-input { font-size: clamp(11px, 1.15vw, 16px); }
+
+    /* Pasek nawigacji strzałkami u dołu ekranu */
+    .demo-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 24px);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      background: rgba(17, 17, 27, 0.94);
+      border: 1px solid #3c3a4c;
+      padding: 7px 11px;
+      font-size: 11px;
+      color: #c5bed4;
+      z-index: 50;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+    }
+    .demo-hud button {
+      background: #1e1c2c;
+      border: 1px solid #d97a32;
+      color: #ffad5c;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      cursor: pointer;
+    }
+    .demo-hud button:hover { background: #d97a32; color: #11111b; }
+    .demo-hud button.active { background: #53c978; border-color: #53c978; color: #11111b; }
+
+    .act-pill {
+      padding: 4px 10px;
+      background: #14131e;
+      border: 1px solid #4c4863;
+      color: #ffdfb8;
+      font-weight: 700;
+      min-width: 245px;
+      text-align: center;
+    }
+
+    .dots {
+      display: flex;
+      gap: 4px;
+      margin: 0 4px;
+    }
+    .dot-btn {
+      width: 22px;
+      height: 22px;
+      padding: 0 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-color: #45425a !important;
+      color: #a8a0b8 !important;
+      font-size: 10px !important;
+    }
+    .dot-btn.cur {
+      background: #d97a32 !important;
+      border-color: #ffad5c !important;
+      color: #11111b !important;
+    }
+
+    /* Pełnoekranowe plansze prezentacyjne pod klawiszami 4 (biały Apple) i 5 (czarny) */
+    .curtain-black {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: #000000;
+      display: none;
+      cursor: none;
+    }
+    .curtain-black.open { display: block; }
+
+    .curtain-white {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      background: #ffffff;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: none;
+    }
+    .curtain-white.open { display: flex; }
+    .curtain-white-word {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: clamp(76px, 14.5vw, 236px);
+      font-weight: 600;
+      letter-spacing: -0.042em;
+      line-height: 1;
+      color: #0e0e10;
+      user-select: none;
+      opacity: 0;
+      transform: scale(0.965) translateY(10px);
+      filter: blur(12px);
+      transition:
+        opacity 2.8s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 2.8s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 2.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .curtain-white.revealed .curtain-white-word {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      filter: blur(0px);
+    }
+  </style>
+</head>
+<body>
+  <div class="curtain-black" id="curtain-black" aria-label="Czarny ekran"></div>
+  <div class="curtain-white" id="curtain-white" aria-label="Biały ekran — świadomość">
+    <span class="curtain-white-word">świadomość</span>
+  </div>
+  <div class="screen-frame zoomed" id="screen-frame">
+    <img class="bg-screenshot" src="assets/market_bg.jpg" alt="BIMITY Market" />
+
+    <div class="duck-widget" aria-label="Naczelny Złomiarz — 10 animacji">
+      <div class="dw-header">
+        <span class="dw-title">NACZELNY ZŁOMIARZ</span>
+        <span class="dw-status"><span class="dw-dot"></span>ONLINE</span>
+      </div>
+      <div class="dw-stage">
+        <canvas id="act-canvas" width="680" height="496"></canvas>
+      </div>
+      <div class="dw-input-wrap">
+        <div class="dw-input" id="dw-say">Kwa! Zapytaj o części...</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-hud">
+    <button type="button" id="btn-prev">◀ (←)</button>
+    <span class="act-pill" id="act-label">1/10 · TABLET Z MINI-APKĄ</span>
+    <button type="button" id="btn-next">(→) ▶</button>
+    <div class="dots" id="dots-bar"></div>
+    <button type="button" id="btn-replay">OD NOWA (R)</button>
+    <button type="button" id="btn-pause">PAUZA (SPACJA)</button>
+    <button type="button" id="btn-auto">TRYB: PĘTLA (A)</button>
+    <button type="button" id="btn-zoom" class="active">POWIĘKSZENIE (Z)</button>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('act-canvas');
+      const ctx = canvas.getContext('2d');
+      const sayEl = document.getElementById('dw-say');
+      const labelEl = document.getElementById('act-label');
+      const dotsBar = document.getElementById('dots-bar');
+      const frameEl = document.getElementById('screen-frame');
+
+      const BOX_CW = 340, BOX_CH = 248, BOX_DUCK_Y = 144, BOX_FLOOR_Y = 232, BOX_DUCK_SIZE = 184;
+      const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOut = t => 1 - Math.pow(1 - t, 3);
+      const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+
+      // Preload wszystkich potrzebnych sprite'ów z duck-demo/assets/
+      const SPRITE_PATHS = {
+        duck_walk_0: 'assets/duck/walk_0.png',
+        duck_walk_1: 'assets/duck/walk_1.png',
+        duck_walk_2: 'assets/duck/walk_2.png',
+        duck_walk_3: 'assets/duck/walk_3.png',
+        duck_push: 'assets/duck/push.png',
+        duck_idle: 'assets/duck/idle_closed.png',
+        duck_talk: 'assets/duck/talk_open.png',
+        basket_stroll_0: 'assets/duck_basket/stroll_0_c.png',
+        basket_stroll_1: 'assets/duck_basket/stroll_1_l.png',
+        basket_stroll_2: 'assets/duck_basket/stroll_2_c.png',
+        basket_stroll_3: 'assets/duck_basket/stroll_3_r.png',
+        basket_look_l: 'assets/duck_basket/look_left.png',
+        basket_look_r: 'assets/duck_basket/look_right.png',
+        basket_set_down: 'assets/duck_basket/set_down.png',
+        basket_flap_up: 'assets/duck_basket/flap_up.png',
+        basket_flap_dn: 'assets/duck_basket/flap_down.png',
+        coffee_happy_0: 'assets/duck_coffee/happy_walk_0.png',
+        coffee_happy_1: 'assets/duck_coffee/happy_walk_1.png',
+        coffee_slip: 'assets/duck_coffee/slip_panic.png',
+        ws_tablet_hold: 'assets/duck_workshop/tablet_hold.png',
+        ws_tablet_up: 'assets/duck_workshop/tablet_swipe_up.png',
+        ws_tablet_dn: 'assets/duck_workshop/tablet_swipe_dn.png',
+        ws_tablet_ponder: 'assets/duck_workshop/tablet_ponder.png',
+        ws_reach_right: 'assets/duck_workshop/reach_right.png',
+        ws_reach_left: 'assets/duck_workshop/reach_left.png',
+        ws_reach_left_low: 'assets/duck_workshop/reach_left_low.png',
+        ws_juggle_l: 'assets/duck_workshop/juggle_l.png',
+        ws_juggle_r: 'assets/duck_workshop/juggle_r.png',
+      };
+      const imgs = {};
+      for (const [k, src] of Object.entries(SPRITE_PATHS)) {
+        const im = new Image();
+        im.src = src;
+        imgs[k] = im;
+      }
+      function getSprite(k) {
+        const im = imgs[k];
+        return im && im.complete && im.naturalWidth > 0 ? im : null;
+      }
+
+      const WALKS = ['duck_walk_0', 'duck_walk_1', 'duck_walk_2', 'duck_walk_3'];
+      const STROLLS = ['basket_stroll_0', 'basket_stroll_1', 'basket_stroll_2', 'basket_stroll_3'];
+
+      function drawBoxShadow(cx, rx = 56, alpha = 0.36) {
+        ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, BOX_FLOOR_Y + 2, rx, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      function drawBoxDuck(sprite, cx, cy, rotDeg = 0, sx = 1, sy = 1, size = BOX_DUCK_SIZE) {
+        const im = getSprite(sprite);
+        if (!im) return;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.scale(sx, sy);
+        ctx.drawImage(im, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
+      function drawBoxBubble(text, cx, cy, accent = '#d97a32') {
+        ctx.save();
+        ctx.font = '700 12px "Space Mono", monospace';
+        const tw = ctx.measureText(text).width + 14;
+        const bx = Math.max(8, Math.min(BOX_CW - tw - 8, cx - tw / 2));
+        ctx.fillStyle = '#161422';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(bx, cy - 11, tw, 22);
+        ctx.strokeRect(bx, cy - 11, tw, 22);
+        ctx.fillStyle = '#ffdfb8';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, bx + tw / 2, cy);
+        ctx.restore();
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 1. TABLET / MINI-LAPTOP Z RUCHOMĄ MINI-APKĄ MARKETU
+      // ────────────────────────────────────────────────────────────────────────
+      const MINI_ITEMS = [
+        { tag: 'ODDAM', tagCol: '#53c978', title: 'TP-Link WR841N', price: '0 zł', icon: '#3b82f6' },
+        { tag: 'SPRZEDAM', tagCol: '#ff963f', title: 'ESP32-S3 DevKit', price: '28 zł', icon: '#22c55e' },
+        { tag: 'WYMIANA', tagCol: '#a78bfa', title: 'Zasilacz ATX 550W', price: 'swap', icon: '#eab308' },
+        { tag: 'ODDAM', tagCol: '#53c978', title: 'Kondensatory 470uF', price: '0 zł', icon: '#06b6d4' },
+        { tag: 'SPRZEDAM', tagCol: '#ff963f', title: 'Ekran OLED 1.3"', price: '19 zł', icon: '#f43f5e' },
+        { tag: 'ODDAM', tagCol: '#53c978', title: 'Silnik krokowy NEMA', price: '0 zł', icon: '#f97316' },
+        { tag: 'SPRZEDAM', tagCol: '#ff963f', title: 'Raspberry Pi Zero', price: '65 zł', icon: '#10b981' },
+      ];
+      function drawMiniTabletApp(cx, cy, tiltDeg, scrollPx, selectedIdx, tapRipple) {
+        const tw = 96, th = 72;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((tiltDeg * Math.PI) / 180);
+        const glow = ctx.createRadialGradient(0, -4, 6, 0, -4, 72);
+        glow.addColorStop(0, 'rgba(90, 210, 255, 0.22)');
+        glow.addColorStop(1, 'rgba(90, 210, 255, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(-72, -72, 144, 144);
+
+        ctx.fillStyle = '#252736';
+        ctx.strokeStyle = '#5a607a';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-tw / 2 - 4, th / 2 - 2);
+        ctx.lineTo(tw / 2 + 4, th / 2 - 2);
+        ctx.lineTo(tw / 2 + 12, th / 2 + 10);
+        ctx.lineTo(-tw / 2 - 12, th / 2 + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#3b3f54';
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 7; c++) ctx.fillRect(-tw / 2 + 4 + c * 12.5, th / 2 + 1 + r * 4, 9.5, 2.5);
+
+        ctx.fillStyle = '#1b1d2b';
+        ctx.strokeStyle = '#6d7494';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-tw / 2, -th / 2, tw, th, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        const sx = -tw / 2 + 5, sy = -th / 2 + 5, sw = tw - 10, sh = th - 10;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+        ctx.fillStyle = '#0f101a';
+        ctx.fillRect(sx, sy, sw, sh);
+
+        const headH = 11;
+        ctx.fillStyle = '#171726';
+        ctx.fillRect(sx, sy, sw, headH);
+        ctx.fillStyle = '#d97a32';
+        ctx.font = 'bold 6.5px "Space Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('MARKET // LIVE', sx + 3, sy + headH / 2);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx, sy + headH, sw, sh - headH);
+        ctx.clip();
+        const itemH = 18, stride = 21, totalH = MINI_ITEMS.length * stride;
+        for (let i = 0; i < MINI_ITEMS.length; i++) {
+          const it = MINI_ITEMS[i];
+          const iy = sy + headH + 3 + i * stride - scrollPx;
+          if (iy + itemH < sy + headH - 2 || iy > sy + sh + 2) continue;
+          const isSel = i === selectedIdx;
+          ctx.fillStyle = isSel ? '#24223a' : '#161624';
+          ctx.strokeStyle = isSel ? '#ffad5c' : '#2d2f45';
+          ctx.lineWidth = isSel ? 1.2 : 0.8;
+          ctx.fillRect(sx + 3, iy, sw - 9, itemH);
+          ctx.strokeRect(sx + 3, iy, sw - 9, itemH);
+          ctx.fillStyle = it.icon;
+          ctx.fillRect(sx + 5, iy + 3, 12, 12);
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.fillRect(sx + 7, iy + 5, 4, 4);
+          ctx.fillStyle = it.tagCol;
+          ctx.fillRect(sx + 20, iy + 2.5, 22, 4.5);
+          ctx.fillStyle = '#e5def0';
+          ctx.font = 'bold 5.6px "Space Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(it.title.slice(0, 12), sx + 20, iy + 9);
+          ctx.fillStyle = '#ffad5c';
+          ctx.textAlign = 'right';
+          ctx.fillText(it.price, sx + sw - 8, iy + 3);
+        }
+        if (tapRipple > 0.01) {
+          ctx.strokeStyle = `rgba(255, 195, 110, ${tapRipple})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx + sw * 0.45, sy + headH + 24, (1 - tapRipple) * 18 + 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        const maxScroll = Math.max(1, totalH - (sh - headH - 4));
+        const thumbH = Math.max(10, ((sh - headH) / totalH) * (sh - headH));
+        const thumbY = sy + headH + 1 + clamp(scrollPx / maxScroll, 0, 1) * (sh - headH - thumbH - 2);
+        ctx.fillStyle = '#25263a';
+        ctx.fillRect(sx + sw - 4, sy + headH + 1, 2.5, sh - headH - 2);
+        ctx.fillStyle = '#ff963f';
+        ctx.fillRect(sx + sw - 4, thumbY, 2.5, thumbH);
+        ctx.restore();
+        ctx.restore();
+        ctx.restore();
+      }
+      function createTabletAct() {
+        const TOTAL = 13.8;
+        let t = 0, scrollPx = 0, scrollVel = 0, lastSwipe = -1;
+        return {
+          title: 'TABLET Z MINI-APKĄ',
+          reset() { t = 0; scrollPx = 0; scrollVel = 0; lastSwipe = -1; },
+          step(dt) {
+            t += dt;
+            if (t >= TOTAL) return { done: true, say: '' };
+            const maxScroll = 7 * 21 - 46;
+            let duckX = -65, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0';
+            let tabX = duckX + 62, tabY = duckY + 12, tabTilt = -5, swipeAmt = 0, selectedIdx = -1, tapRipple = 0, bubble = '', say = 'Przeglądam oferty na tablecie...';
+            if (t < 2.1) {
+              const p = easeOut(t / 2.1); duckX = lerp(-68, 126, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3.2;
+              sprite = STROLLS[Math.floor(t * 5) % 4]; tabX = duckX + 68; tabY = duckY + 10 - Math.abs(Math.sin(stp)) * 3; tabTilt = -6 + Math.sin(stp) * 3;
+            } else if (t < 9.6) {
+              const bt = t - 2.1; duckX = 126;
+              const slots = [{ start: 0.5, dur: 0.75, impulse: 64 }, { start: 2.1, dur: 0.75, impulse: 72 }, { start: 3.9, dur: 0.75, impulse: 58 }, { start: 5.5, dur: 0.7, impulse: -48 }];
+              let activeSwipe = 0;
+              slots.forEach((sw, idx) => {
+                if (bt >= sw.start && bt <= sw.start + sw.dur) {
+                  const u = (bt - sw.start) / sw.dur;
+                  activeSwipe = Math.sin(u * Math.PI) * (sw.impulse > 0 ? -1 : 1);
+                  if (lastSwipe !== idx && u > 0.25) { lastSwipe = idx; scrollVel += sw.impulse; }
+                }
+              });
+              swipeAmt = activeSwipe;
+              scrollPx += scrollVel * dt; scrollVel *= Math.exp(-3.4 * dt);
+              if (scrollPx < 0) { scrollPx = 0; scrollVel = Math.max(0, -scrollVel * 0.2); }
+              else if (scrollPx > maxScroll) { scrollPx = maxScroll; scrollVel = Math.min(0, -scrollVel * 0.2); }
+              duckRot = Math.sin(bt * 3.1) * 4.0 + Math.sin(bt * 1.4) * 2.5;
+              duckY = BOX_DUCK_Y + Math.sin(bt * 3.1) * 2.0;
+              if (swipeAmt < -0.25) { sprite = 'ws_tablet_up'; say = 'Przesuwam listę ofert w górę...'; }
+              else if (swipeAmt > 0.25) { sprite = 'ws_tablet_dn'; say = 'Sprawdzam niżej... ciekawe graty!'; }
+              else if (bt > 1.3 && bt < 2.0) { sprite = 'ws_tablet_ponder'; say = 'Hmm... zasilacz albo kondensatory?'; }
+              else if (bt > 4.7 && bt < 5.4) { sprite = 'ws_tablet_ponder'; bubble = 'HMM...'; say = 'Zastanawiam się nad tym OLED-em...'; }
+              else { sprite = Math.sin(bt * 2.1) > 0.2 ? 'ws_tablet_hold' : 'ws_tablet_ponder'; }
+              tabX = duckX + 64; tabY = duckY + 12 + Math.sin(bt * 2.4) * 1.5; tabTilt = -5 + swipeAmt * 2.5;
+            } else if (t < 11.4) {
+              const ct = t - 9.6; duckX = 126; selectedIdx = 3;
+              tapRipple = ct < 0.65 ? 1 - ct / 0.65 : 0;
+              const talk = ct > 0.35 && ct < 1.35 && Math.floor(ct * 6) % 2 === 0;
+              sprite = ct < 0.3 ? 'ws_tablet_dn' : talk ? 'ws_tablet_up' : 'ws_tablet_hold'; duckY = BOX_DUCK_Y - (talk ? 4 : 0); duckRot = talk ? -4 : 2;
+              tabX = duckX + 64; tabY = duckY + 12; tabTilt = -3;
+              bubble = ct > 0.3 ? 'KWA! BIORĘ!' : ''; say = 'O! Kondensatory za darmo — biorę!';
+            } else {
+              const p = easeInOut(clamp((t - 11.4) / 2.3, 0, 1)); duckX = lerp(126, BOX_CW + 72, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = 3 + Math.sin(stp) * 3.2;
+              sprite = STROLLS[Math.floor(t * 5) % 4]; tabX = duckX + 60; tabY = duckY + 14 - Math.abs(Math.sin(stp)) * 3; tabTilt = 4 + Math.sin(stp) * 3;
+              say = 'Idę odebrać części!';
+            }
+            drawBoxShadow(duckX + 12, 62, 0.36);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            drawMiniTabletApp(tabX, tabY, tabTilt, scrollPx, selectedIdx, tapRipple);
+            if (bubble) drawBoxBubble(bubble, duckX + 10, 26);
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 2. MULTIMETR CYFROWY
+      // ────────────────────────────────────────────────────────────────────────
+      function createMultimeterAct() {
+        const TOTAL = 11.8; let t = 0;
+        return {
+          title: 'MULTIMETR (POMIAR 12V)',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = BOX_CW + 68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'duck_walk_0', meterX = duckX - 58, meterY = 188, probing = false, probeP = 0, voltage = 0, beepWave = 0, bubble = '', say = 'Sprawdźmy napięcie na tym ogniwie...';
+            const battX = 56, battY = BOX_FLOOR_Y - 22;
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(BOX_CW + 68, 224, p);
+              const stp = t * 9.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3;
+              sprite = WALKS[Math.floor(t * 9) % 4]; meterX = duckX - 56; meterY = 176 - Math.abs(Math.sin(stp)) * 3;
+            } else if (t < 7.8) {
+              const pt = t - 2.0; duckX = 224; meterX = 148; meterY = BOX_FLOOR_Y - 29;
+              if (pt < 1.1) { probeP = easeInOut(pt / 1.1); sprite = 'basket_set_down'; duckRot = -4 * probeP; say = 'Przykładam sondy do biegunów...'; }
+              else if (pt < 4.8) {
+                probing = true; probeP = 1; const mt = pt - 1.1; sprite = mt > 2.4 ? 'duck_talk' : 'duck_push'; duckRot = -5 + Math.sin(mt * 5) * 1.2;
+                if (mt < 1.1) { voltage = lerp(0.12, 3.84, easeOut(mt / 1.1)) + (Math.random() - 0.5) * 0.08; say = `Mierzę... ${voltage.toFixed(2)}V`; }
+                else if (mt < 2.5) { voltage = lerp(3.84, 12.42, easeInOut((mt - 1.1) / 1.4)) + (Math.random() - 0.5) * 0.06; say = `Rośnie! ${voltage.toFixed(2)}V!`; }
+                else { voltage = 12.42 + (Math.random() - 0.5) * 0.02; beepWave = (mt - 2.5) % 0.75; bubble = 'BEEP! 12.4V!'; say = 'Ogniwo sprawne! Trzyma 12.42V!'; }
+              } else { probeP = 1 - easeInOut((pt - 4.8) / 1.0); sprite = 'coffee_happy_0'; bubble = 'IGŁA!'; say = 'Biorę miernik, dobry towar!'; }
+            } else if (t < 9.5) {
+              const pt = t - 7.8; duckX = 224; meterX = lerp(148, 168, easeInOut(clamp(pt / 0.8, 0, 1))); meterY = lerp(BOX_FLOOR_Y - 29, 176, easeInOut(clamp(pt / 0.8, 0, 1)));
+              sprite = pt < 0.7 ? 'basket_set_down' : 'duck_idle'; say = 'Zwijam przewody...';
+            } else {
+              const p = easeInOut(clamp((t - 9.5) / 2.2, 0, 1)); duckX = lerp(224, -76, p);
+              const stp = t * 9.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = -3 + Math.sin(stp) * 3;
+              sprite = WALKS[Math.floor(t * 9) % 4]; meterX = duckX - 54; meterY = 176 - Math.abs(Math.sin(stp)) * 3; say = 'Idę sprawdzić kolejne ogniwa...';
+            }
+            ctx.fillStyle = '#243045'; ctx.strokeStyle = '#5c7299'; ctx.lineWidth = 2;
+            ctx.fillRect(battX - 28, battY - 20, 56, 42); ctx.strokeRect(battX - 28, battY - 20, 56, 42);
+            ctx.fillStyle = '#d93838'; ctx.fillRect(battX - 18, battY - 26, 10, 6);
+            ctx.fillStyle = '#383d4f'; ctx.fillRect(battX + 8, battY - 26, 10, 6);
+            ctx.fillStyle = '#a7c0eb'; ctx.font = 'bold 8px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('12V LiFe', battX, battY + 3);
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            ctx.save(); ctx.translate(meterX, meterY);
+            ctx.fillStyle = '#e5a928'; ctx.strokeStyle = '#4f3506'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(-22, -30, 44, 58, 5); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#7ea37a'; ctx.strokeStyle = '#263325'; ctx.lineWidth = 1.2;
+            ctx.fillRect(-17, -25, 34, 15); ctx.strokeRect(-17, -25, 34, 15);
+            ctx.fillStyle = '#121d12'; ctx.font = 'bold 8.5px "Space Mono", monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+            ctx.fillText(`${voltage.toFixed(2)}V`, 15, -17.5);
+            ctx.fillStyle = '#2a2c38'; ctx.beginPath(); ctx.arc(0, 4, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#f0c458'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(-6, -3); ctx.stroke();
+            ctx.fillStyle = '#d93838'; ctx.beginPath(); ctx.arc(-8, 21, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1c1d26'; ctx.beginPath(); ctx.arc(8, 21, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            const redTipX = lerp(meterX - 28, battX - 13, probeP), redTipY = lerp(meterY + 14, battY - 26, probeP);
+            const blkTipX = lerp(meterX - 16, battX + 13, probeP), blkTipY = lerp(meterY + 18, battY - 26, probeP);
+            ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+            ctx.strokeStyle = '#e03c3c'; ctx.beginPath(); ctx.moveTo(meterX - 8, meterY + 21); ctx.quadraticCurveTo((meterX - 8 + redTipX) * 0.5, Math.max(meterY + 34, redTipY + 34), redTipX, redTipY); ctx.stroke();
+            ctx.strokeStyle = '#262936'; ctx.beginPath(); ctx.moveTo(meterX + 8, meterY + 21); ctx.quadraticCurveTo((meterX + 8 + blkTipX) * 0.5, Math.max(meterY + 38, blkTipY + 38), blkTipX, blkTipY); ctx.stroke();
+            ctx.strokeStyle = '#dce6f5'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(redTipX, redTipY); ctx.lineTo(redTipX + 8, redTipY - 12); ctx.moveTo(blkTipX, blkTipY); ctx.lineTo(blkTipX + 8, blkTipY - 12); ctx.stroke();
+            if (probing && Math.random() < 0.35) { ctx.fillStyle = '#fff2a8'; ctx.beginPath(); ctx.arc(redTipX, redTipY, 2.8, 0, Math.PI * 2); ctx.fill(); }
+            if (beepWave > 0.01 && beepWave < 0.5) {
+              const u = beepWave / 0.5; ctx.strokeStyle = `rgba(120, 235, 165, ${1 - u})`; ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.arc(meterX, meterY - 18, 12 + u * 28, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
+            }
+            if (bubble) drawBoxBubble(bubble, duckX - 18, 28, '#53c978');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 3. DETEKTYW Z LUPĄ (2.2× POWIĘKSZENIE PCB)
+      // ────────────────────────────────────────────────────────────────────────
+      function createMagnifierAct() {
+        const TOTAL = 11.4; let t = 0;
+        function drawBoard() {
+          ctx.fillStyle = '#143326'; ctx.strokeStyle = '#3f785c'; ctx.lineWidth = 2;
+          ctx.fillRect(154, 186, 134, 46); ctx.strokeRect(154, 186, 134, 46);
+          ctx.strokeStyle = '#2d825a'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(164, 198); ctx.lineTo(205, 198); ctx.lineTo(215, 208); ctx.lineTo(276, 208);
+          ctx.moveTo(164, 220); ctx.lineTo(232, 220); ctx.lineTo(242, 212); ctx.stroke();
+          ctx.fillStyle = '#151721'; ctx.strokeStyle = '#5a627a'; ctx.lineWidth = 1.2;
+          ctx.fillRect(206, 196, 34, 24); ctx.strokeRect(206, 196, 34, 24);
+          ctx.fillStyle = '#f2be42';
+          for (let p = 0; p < 6; p++) { ctx.fillRect(209 + p * 5, 192, 2.5, 4); ctx.fillRect(209 + p * 5, 220, 2.5, 4); }
+          ctx.fillStyle = '#d4dce8'; ctx.font = 'bold 4.4px monospace'; ctx.textAlign = 'center'; ctx.fillText('ATMEGA328', 223, 210);
+        }
+        return {
+          title: 'DETEKTYW Z LUPĄ (2.2×)',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', lensX = duckX + 66, lensY = 176, sparkle = 0, bubble = '', say = 'Obejrzyjmy luty pod lupą...';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(-68, 114, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3;
+              sprite = STROLLS[Math.floor(t * 5) % 4]; lensX = duckX + 66; lensY = 170 - Math.abs(Math.sin(stp)) * 3;
+            } else if (t < 7.6) {
+              const it = t - 2.0; duckX = 114; const sweep = Math.sin(it * 1.45);
+              lensX = 198 + sweep * 36; lensY = 202 + Math.cos(it * 2.1) * 7; duckRot = 5 + sweep * 4; duckY = BOX_DUCK_Y + 3;
+              sprite = 'ws_reach_right';
+              if (Math.abs(lensX - 223) < 16) { sparkle = 1; bubble = 'ATMEGA328P!'; say = 'O! Złote styki i oryginalny ATMEGA328P!'; }
+              else say = 'Skanuję ścieżki i luty na płytce...';
+            } else if (t < 9.2) {
+              const ct = t - 7.6; duckX = 114; lensX = 223; lensY = 196; sparkle = 0.6 + 0.4 * Math.sin(ct * 14);
+              sprite = Math.floor(ct * 5) % 2 === 0 ? 'coffee_happy_0' : 'coffee_happy_1'; bubble = 'ZŁOTO! KWA!'; say = 'Stan kolekcjonerski — zero zimnych lutów!';
+            } else {
+              const p = easeInOut(clamp((t - 9.2) / 2.1, 0, 1)); duckX = lerp(114, BOX_CW + 72, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = 3 + Math.sin(stp) * 3;
+              sprite = STROLLS[Math.floor(t * 5) % 4]; lensX = duckX + 66; lensY = 172; say = 'Wracam po kolejną płytkę...';
+            }
+            drawBoard();
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            const handleEndX = duckX + 34, handleEndY = duckY + 26;
+            const lensR = 23;
+            ctx.save(); ctx.beginPath(); ctx.arc(lensX, lensY, lensR, 0, Math.PI * 2); ctx.clip();
+            ctx.fillStyle = '#0f131f'; ctx.fillRect(lensX - lensR, lensY - lensR, lensR * 2, lensR * 2);
+            ctx.translate(lensX, lensY); ctx.scale(2.2, 2.2); ctx.translate(-lensX, -lensY);
+            drawBoard(); ctx.restore();
+            ctx.strokeStyle = '#6e471a'; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(lensX - 15, lensY + 15); ctx.lineTo(handleEndX - 10, handleEndY + 8); ctx.stroke();
+            ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 3.8; ctx.beginPath(); ctx.arc(lensX, lensY, lensR, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = 'rgba(220, 245, 255, 0.52)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(lensX, lensY, lensR - 5, -Math.PI * 0.82, -Math.PI * 0.42); ctx.stroke();
+            if (sparkle > 0.1) { ctx.fillStyle = `rgba(255, 240, 145, ${sparkle})`; ctx.beginPath(); ctx.arc(lensX + 10, lensY - 10, 4 * sparkle, 0, Math.PI * 2); ctx.fill(); }
+            if (bubble) drawBoxBubble(bubble, duckX + 26, 26, '#f2be42');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 4. OSCYLOSKOP CRT (LISSAJOUS)
+      // ────────────────────────────────────────────────────────────────────────
+      function createOscilloscopeAct() {
+        const TOTAL = 11.6; let t = 0;
+        return {
+          title: 'OSCYLOSKOP CRT',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = BOX_CW + 72, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'duck_walk_0', scopeX = duckX - 110, mode = 'noise', knobTurn = 0, locked = false, bubble = '', say = 'Wytaczam oscyloskop CRT...';
+            if (t < 2.2) {
+              const p = easeOut(t / 2.2); duckX = lerp(BOX_CW + 72, 236, p); scopeX = duckX - 120;
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 4; duckRot = -4 + Math.sin(stp) * 2.5; sprite = WALKS[Math.floor(t * 9) % 4];
+            } else if (t < 8.4) {
+              const st = t - 2.2; duckX = 236; scopeX = 114; knobTurn = st * 2.6;
+              if (st < 2.0) { mode = 'noise'; sprite = 'ws_reach_left'; duckRot = -3 + Math.sin(st * 8) * 1.5; say = 'Szum na linii... kręcę podstawą czasu...'; }
+              else if (st < 4.2) { mode = 'sine'; sprite = 'ws_reach_left'; duckRot = -2; say = 'O, wchodzi czysta sinusoida 1 kHz!'; }
+              else { mode = 'lissajous'; locked = true; const talk = Math.floor(st * 5) % 2 === 0; sprite = talk ? 'duck_talk' : 'duck_idle'; duckY = BOX_DUCK_Y - (talk ? 3 : 0); bubble = 'SYNC LOCK!'; say = 'Idealna figura Lissajous — sprzęt klasa!'; }
+            } else {
+              const p = easeInOut(clamp((t - 8.4) / 3.1, 0, 1)); duckX = lerp(236, -68, p); scopeX = duckX - 120;
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 4; duckRot = -4 + Math.sin(stp) * 2.5;
+              sprite = WALKS[Math.floor(t * 9) % 4]; mode = 'lissajous'; locked = true; say = 'Odstawiam oscyloskop na półkę...';
+            }
+            drawBoxShadow(duckX, 52, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            const sx = scopeX - 60, sy = BOX_FLOOR_Y - 86, sw = 120, sh = 82;
+            ctx.fillStyle = '#2a2d3a'; ctx.strokeStyle = '#5c637d'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 5); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#15161f'; ctx.beginPath(); ctx.arc(sx + 18, BOX_FLOOR_Y - 1, 5, 0, Math.PI * 2); ctx.arc(sx + sw - 18, BOX_FLOOR_Y - 1, 5, 0, Math.PI * 2); ctx.fill();
+            const ex = sx + 8, ey = sy + 9, ew = 72, eh = 58;
+            ctx.fillStyle = '#071c12'; ctx.strokeStyle = '#1f4d36'; ctx.lineWidth = 1.5; ctx.fillRect(ex, ey, ew, eh); ctx.strokeRect(ex, ey, ew, eh);
+            ctx.strokeStyle = 'rgba(65, 195, 120, 0.18)'; ctx.lineWidth = 0.8;
+            for (let g = 1; g < 4; g++) { ctx.beginPath(); ctx.moveTo(ex + (ew / 4) * g, ey); ctx.lineTo(ex + (ew / 4) * g, ey + eh); ctx.moveTo(ex, ey + (eh / 4) * g); ctx.lineTo(ex + ew, ey + (eh / 4) * g); ctx.stroke(); }
+            ctx.save(); ctx.beginPath(); ctx.rect(ex + 1, ey + 1, ew - 2, eh - 2); ctx.clip();
+            ctx.strokeStyle = '#4bff9e'; ctx.shadowColor = '#28ff86'; ctx.shadowBlur = 7; ctx.lineWidth = 1.8; ctx.beginPath();
+            if (mode === 'lissajous') {
+              for (let k = 0; k <= 80; k++) { const a = (k / 80) * Math.PI * 2; const px = ex + ew * 0.5 + Math.sin(3 * a + t * 2.2) * (ew * 0.36); const py = ey + eh * 0.5 + Math.sin(2 * a) * (eh * 0.36); k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); }
+            } else {
+              for (let k = 0; k <= 48; k++) { const u = k / 48; const px = ex + 2 + u * (ew - 4); const raw = mode === 'noise' ? Math.sin(u * 26 + t * 14) * 10 + Math.sin(u * 61 - t * 21) * 7 : Math.sin(u * Math.PI * 4 + t * 7) * 18; const py = ey + eh * 0.5 + raw; k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py); }
+            }
+            ctx.stroke(); ctx.restore();
+            const kx = sx + 98;
+            ctx.fillStyle = locked ? '#4bff9e' : '#ff6b4a'; ctx.beginPath(); ctx.arc(kx, sy + 16, 4, 0, Math.PI * 2); ctx.fill();
+            for (let k = 0; k < 2; k++) {
+              const ky = sy + 36 + k * 24; ctx.fillStyle = '#1b1d28'; ctx.strokeStyle = '#8b95b3'; ctx.lineWidth = 1.5;
+              ctx.beginPath(); ctx.arc(kx, ky, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              const ang = knobTurn * (k === 0 ? 1 : -0.7); ctx.strokeStyle = '#ffad5c'; ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(kx + Math.cos(ang) * 7, ky + Math.sin(ang) * 7); ctx.stroke();
+            }
+            if (bubble) drawBoxBubble(bubble, duckX - 24, 26, '#4bff9e');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 5. MAGNES I SORTOWANIE ZŁOMU (F ~ 1/r²)
+      // ────────────────────────────────────────────────────────────────────────
+      function createMagnetAct() {
+        const TOTAL = 11.4; let t = 0, scraps = [];
+        function reset() {
+          t = 0;
+          scraps = [
+            { x: 64, y: BOX_FLOOR_Y - 5, vx: 0, vy: 0, rot: 0.2, ferrous: true, stuck: false, offX: -12, offY: 6, kind: 'nut' },
+            { x: 84, y: BOX_FLOOR_Y - 4, vx: 0, vy: 0, rot: 0.6, ferrous: true, stuck: false, offX: 11, offY: 5, kind: 'screw' },
+            { x: 102, y: BOX_FLOOR_Y - 5, vx: 0, vy: 0, rot: 0, ferrous: false, stuck: false, offX: 0, offY: 0, kind: 'copper' },
+            { x: 120, y: BOX_FLOOR_Y - 4, vx: 0, vy: 0, rot: -0.3, ferrous: true, stuck: false, offX: -4, offY: 12, kind: 'washer' },
+            { x: 138, y: BOX_FLOOR_Y - 5, vx: 0, vy: 0, rot: 0.9, ferrous: true, stuck: false, offX: 7, offY: 13, kind: 'nut' },
+            { x: 74, y: BOX_FLOOR_Y - 10, vx: 0, vy: 0, rot: -0.5, ferrous: true, stuck: false, offX: 2, offY: 6, kind: 'screw' },
+          ];
+        }
+        reset();
+        return {
+          title: 'MAGNES I SORTOWANIE ZŁOMU',
+          reset,
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = BOX_CW + 70, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'duck_walk_0', magX = duckX - 58, magY = 166, magRot = 0.25, magActive = false, bubble = '', say = 'Sortujemy złom magnesem neodymowym!';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(BOX_CW + 70, 212, p);
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3;
+              sprite = WALKS[Math.floor(t * 9) % 4]; magX = duckX - 58; magY = 164 - Math.abs(Math.sin(stp)) * 3;
+            } else if (t < 7.2) {
+              const st = t - 2.0; duckX = 212; magActive = true;
+              if (st < 3.4) { const sw = Math.sin((st / 3.4) * Math.PI * 1.6); magX = 148 - sw * 26; magY = 186 + Math.sin(st * 4) * 5; magRot = 0.1 + sw * 0.2; sprite = 'ws_reach_left_low'; duckRot = -4; say = 'Stal łapie! Miedź zostaje na stole...'; }
+              else { const lift = easeOut(clamp((st - 3.4) / 1.0, 0, 1)); magX = lerp(148, 162, lift); magY = lerp(186, 152, lift); magRot = -0.15; const talk = st > 4.2 && Math.floor(st * 6) % 2 === 0; sprite = talk ? 'duck_talk' : 'ws_reach_left'; bubble = 'ZŁOM ZEBRANY!'; say = '5 stalowych śrubek złapanych! Miedź osobno.'; }
+            } else {
+              const p = easeInOut(clamp((t - 7.2) / 3.8, 0, 1)); duckX = lerp(212, -74, p);
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = -3 + Math.sin(stp) * 3;
+              sprite = WALKS[Math.floor(t * 9) % 4]; magX = duckX - 58; magY = 152 - Math.abs(Math.sin(stp)) * 3; magRot = -0.1; say = 'Niosę złom do pojemnika na stal!';
+            }
+            const poleX = magX, poleY = magY + 14;
+            for (const s of scraps) {
+              if (s.stuck) { s.x = poleX + s.offX; s.y = poleY + s.offY; continue; }
+              if (magActive && s.ferrous) {
+                const dx = poleX - s.x, dy = poleY - s.y, d2 = dx * dx + dy * dy;
+                if (d2 < 324) { s.stuck = true; s.vx = 0; s.vy = 0; }
+                else if (d2 < 9025) { const d = Math.sqrt(d2), f = 520000 / (d2 + 120); s.vx += (dx / d) * f * dt; s.vy += (dy / d) * f * dt; s.rot += 6 * dt; }
+              }
+              s.vy += 420 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+              if (s.y > BOX_FLOOR_Y - 4) { s.y = BOX_FLOOR_Y - 4; s.vy = 0; s.vx *= 0.78; }
+            }
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            if (magActive) {
+              for (let r = 0; r < 3; r++) {
+                const u = (t * 1.8 + r * 0.33) % 1;
+                ctx.strokeStyle = `rgba(110, 225, 255, ${(1 - u) * 0.52})`; ctx.lineWidth = 1.4;
+                ctx.beginPath(); ctx.arc(poleX, poleY, 12 + u * 36, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+              }
+            }
+            ctx.save(); ctx.translate(magX, magY); ctx.rotate(magRot);
+            ctx.strokeStyle = '#d93232'; ctx.lineWidth = 9; ctx.lineCap = 'butt';
+            ctx.beginPath(); ctx.arc(0, 0, 16, Math.PI, 0, false); ctx.lineTo(16, 14); ctx.moveTo(-16, 0); ctx.lineTo(-16, 14); ctx.stroke();
+            ctx.fillStyle = '#dce5f2'; ctx.fillRect(-20.5, 9, 9, 8); ctx.fillRect(11.5, 9, 9, 8);
+            ctx.restore();
+            for (const s of scraps) {
+              ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+              if (s.kind === 'copper') { ctx.fillStyle = '#d97a32'; ctx.strokeStyle = '#5c2d0b'; ctx.lineWidth = 1.2; ctx.fillRect(-7, -4, 14, 8); ctx.strokeRect(-7, -4, 14, 8); }
+              else if (s.kind === 'screw') { ctx.fillStyle = '#a8b5cc'; ctx.fillRect(-7, -2, 11, 4); ctx.fillRect(3, -4.5, 4, 9); }
+              else if (s.kind === 'washer') { ctx.strokeStyle = '#c0cce0'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.stroke(); }
+              else { ctx.fillStyle = '#9aa8bf'; ctx.strokeStyle = '#333b4a'; ctx.lineWidth = 1.2; ctx.fillRect(-4.5, -4.5, 9, 9); ctx.strokeRect(-4.5, -4.5, 9, 9); }
+              ctx.restore();
+            }
+            if (bubble) drawBoxBubble(bubble, duckX - 10, 26, '#78d2ff');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 6. WENTYLATOR PC 120MM
+      // ────────────────────────────────────────────────────────────────────────
+      function createFanAct() {
+        const TOTAL = 11.8; let t = 0, bladeAngle = 0, bladeVel = 0, motes = [];
+        return {
+          title: 'WENTYLATOR PC 120MM',
+          reset() { t = 0; bladeAngle = 0; bladeVel = 0; motes = []; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', fanX = duckX + 64, fanY = BOX_FLOOR_Y - 38, powerOn = false, bubble = '', say = 'Testujemy wentylator 120mm ze starego PC!';
+            if (t < 2.1) {
+              const p = easeOut(t / 2.1); duckX = lerp(-68, 174, p); fanX = lerp(-4, 72, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 4; duckRot = Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4];
+            } else if (t < 8.4) {
+              const ft = t - 2.1; fanX = 72;
+              if (ft < 4.2) {
+                powerOn = true; const wf = clamp(bladeVel / 42, 0, 1);
+                duckX = 174 + wf * 42 + Math.sin(t * 28) * 1.8 * wf; duckY = BOX_DUCK_Y + wf * 3; duckRot = -10 * wf + Math.sin(t * 22) * 2.5 * wf;
+                sprite = wf > 0.35 ? 'duck_push' : 'duck_idle';
+                if (wf > 0.65) { bubble = 'HURAGAN!!'; say = 'Łożyska zdrowe — wieje jak 4000 RPM!!'; } else say = 'Rozkręcam obroty wentylatora...';
+              } else {
+                const wf = clamp(bladeVel / 42, 0, 1); duckX = 174 + wf * 42; duckRot = -6 * wf;
+                sprite = ft > 5.0 ? 'coffee_happy_0' : 'duck_idle'; bubble = ft > 5.2 ? 'CHŁODZI!' : ''; say = 'Wyłączam! Łopatki gładko wyhamowują.';
+              }
+            } else {
+              const p = easeInOut(clamp((t - 8.4) / 3.2, 0, 1)); duckX = lerp(174, BOX_CW + 72, p); fanX = lerp(72, BOX_CW + 120, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 4; duckRot = 3 + Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4]; say = 'Wentylator trafia na Market!';
+            }
+            bladeVel += ((powerOn ? 44 : 0) - bladeVel) * (powerOn ? 2.4 : 1.7) * dt;
+            bladeAngle += bladeVel * dt;
+            if (bladeVel > 12 && Math.random() < clamp(bladeVel / 32, 0, 1)) {
+              motes.push({ x: fanX + 26, y: fanY + (Math.random() - 0.5) * 56, vx: 160 + bladeVel * 7.5 + Math.random() * 90, vy: (Math.random() - 0.5) * 26, len: 14 + Math.random() * 24, alpha: 0.45 + Math.random() * 0.4 });
+            }
+            for (let i = motes.length - 1; i >= 0; i--) { const m = motes[i]; m.x += m.vx * dt; m.y += m.vy * dt; m.alpha -= 0.9 * dt; if (m.alpha <= 0 || m.x > BOX_CW + 20) motes.splice(i, 1); }
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            ctx.lineCap = 'round';
+            for (const m of motes) { ctx.strokeStyle = `rgba(185, 232, 255, ${m.alpha})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.len, m.y - m.vy * 0.04); ctx.stroke(); }
+            ctx.save(); ctx.translate(fanX, fanY);
+            ctx.fillStyle = '#1e202d'; ctx.strokeStyle = '#5a627d'; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.roundRect(-34, -34, 68, 68, 6); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#10121a'; ctx.beginPath(); ctx.arc(0, 0, 29, 0, Math.PI * 2); ctx.fill();
+            if (bladeVel > 8) { ctx.strokeStyle = `rgba(80, 215, 255, ${clamp(bladeVel / 42, 0, 0.75)})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.stroke(); }
+            ctx.save(); ctx.rotate(bladeAngle);
+            for (let b = 0; b < 7; b++) { ctx.rotate((Math.PI * 2) / 7); ctx.fillStyle = bladeVel > 24 ? 'rgba(130, 145, 175, 0.55)' : '#5d667e'; ctx.beginPath(); ctx.ellipse(14, 0, 12, 4.2, 0.35, 0, Math.PI * 2); ctx.fill(); }
+            ctx.restore();
+            ctx.fillStyle = '#2d3245'; ctx.strokeStyle = '#7c86a6'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+            if (bubble) drawBoxBubble(bubble, duckX, 26, '#78d2ff');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 7. KONDENSATOR 4700µF 63V
+      // ────────────────────────────────────────────────────────────────────────
+      function createCapacitorAct() {
+        const TOTAL = 11.4; let t = 0, popped = false, flash = 0, puffs = [];
+        return {
+          title: 'KONDENSATOR 4700µF (PSTRYK!)',
+          reset() { t = 0; popped = false; flash = 0; puffs = []; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', capX = duckX + 68, capY = BOX_FLOOR_Y - 34, charge = 0, poke = false, bubble = '', say = 'Sprawdźmy ten wielki kondensator 4700µF...';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(-68, 120, p); capX = lerp(0, 232, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4];
+            } else if (t < 5.2) {
+              const ct = t - 2.0; duckX = 120; capX = 232; charge = clamp(ct / 2.8, 0, 1);
+              sprite = ct > 2.2 ? 'basket_look_r' : 'duck_idle'; duckRot = Math.sin(ct * 3) * 2; say = `Ładuje się... ${Math.round(charge * 100)}% (63V!)`;
+            } else if (t < 6.4) {
+              const pt = t - 5.2; duckX = 120; capX = 232;
+              if (pt < 0.35) { charge = 1; poke = true; sprite = 'ws_reach_right'; duckRot = 5; say = 'Dotknę śrubokrętem nóżek...'; }
+              else {
+                if (!popped) {
+                  popped = true; flash = 1.0;
+                  for (let k = 0; k < 10; k++) puffs.push({ x: capX + (Math.random() - 0.5) * 14, y: capY - 38, vx: (Math.random() - 0.5) * 45, vy: -35 - Math.random() * 55, r: 5 + Math.random() * 6, a: 0.72 });
+                }
+                const hop = clamp((pt - 0.35) / 0.6, 0, 1);
+                duckX = 120 - Math.sin(hop * Math.PI) * 18; duckY = BOX_DUCK_Y - Math.sin(hop * Math.PI) * 34; duckRot = -Math.sin(hop * Math.PI) * 22;
+                sprite = hop < 0.75 ? 'coffee_slip' : 'duck_idle'; bubble = 'PSTRYK!! KWA!!'; say = 'AŁA! Ten kondensator jeszcze trzymał!';
+              }
+            } else if (t < 8.6) {
+              duckX = 120; capX = 232; sprite = Math.floor(t * 5) % 2 === 0 ? 'duck_talk' : 'duck_idle'; bubble = 'JUŻ BEZPIECZNY!'; say = 'Rozładowany do 0V — można lutować!';
+            } else {
+              const p = easeInOut(clamp((t - 8.6) / 2.7, 0, 1)); duckX = lerp(120, BOX_CW + 72, p); capX = lerp(232, BOX_CW + 124, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = 3 + Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4]; say = 'Wracam po rezystor rozładowczy...';
+            }
+            flash = Math.max(0, flash - dt * 4.5);
+            for (let i = puffs.length - 1; i >= 0; i--) { const pf = puffs[i]; pf.x += pf.vx * dt; pf.y += pf.vy * dt; pf.r += 14 * dt; pf.a -= 0.85 * dt; if (pf.a <= 0) puffs.splice(i, 1); }
+            drawBoxShadow(duckX, 52, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            const vib = charge > 0.6 ? (Math.random() - 0.5) * 1.8 * charge : 0;
+            ctx.save(); ctx.translate(capX + vib, capY);
+            ctx.strokeStyle = '#cfd8e8'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-10, -28); ctx.lineTo(-10, -44); ctx.moveTo(10, -28); ctx.lineTo(10, -44); ctx.stroke();
+            ctx.fillStyle = '#1b4f9c'; ctx.strokeStyle = '#0d264d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-24, -30, 48, 64, 6); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#c9daf5'; ctx.fillRect(10, -28, 9, 60);
+            ctx.fillStyle = '#0f2d5c'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.fillText('-', 14.5, -12); ctx.fillText('-', 14.5, 6); ctx.fillText('-', 14.5, 22);
+            ctx.fillStyle = '#e8f1ff'; ctx.font = 'bold 7.5px "Space Mono", monospace'; ctx.fillText('4700uF', -5, -2); ctx.fillText('63V', -5, 10);
+            if (charge > 0.02) { ctx.fillStyle = '#111622'; ctx.fillRect(-19, 21, 26, 6); ctx.fillStyle = charge > 0.8 ? '#ff6b4a' : '#53c978'; ctx.fillRect(-18, 22, 24 * charge, 4); }
+            ctx.restore();
+            if (poke) {
+              ctx.strokeStyle = '#d4dce8'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(duckX + 42, capY - 38); ctx.lineTo(capX + 10, capY - 40); ctx.stroke();
+              ctx.fillStyle = '#e07b28'; ctx.fillRect(duckX + 26, capY - 43, 22, 10);
+            }
+            for (const pf of puffs) { ctx.fillStyle = `rgba(195, 215, 235, ${pf.a})`; ctx.beginPath(); ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2); ctx.fill(); }
+            if (flash > 0.04) {
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              const g = ctx.createRadialGradient(capX, capY - 40, 2, capX, capY - 40, 56 * flash);
+              g.addColorStop(0, `rgba(255,255,255,${flash})`); g.addColorStop(0.35, `rgba(110,225,255,${0.7 * flash})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = g; ctx.beginPath(); ctx.arc(capX, capY - 40, 56 * flash, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+            if (bubble) drawBoxBubble(bubble, duckX + 12, 26, '#78d2ff');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 8. ANTENA RADAROWA / WYKRYWACZ SYGNAŁU
+      // ────────────────────────────────────────────────────────────────────────
+      function createRadarAct() {
+        const TOTAL = 11.2; let t = 0;
+        return {
+          title: 'ANTENA RADAROWA (SONAR)',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = BOX_CW + 72, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'duck_walk_0', dishAngle = -2.6, signal = 0.15, locked = false, bubble = '', say = 'Skanuję pasmo w poszukiwaniu sprzętu...';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(BOX_CW + 72, 184, p);
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3; sprite = WALKS[Math.floor(t * 9) % 4]; dishAngle = -2.7;
+            } else if (t < 7.6) {
+              const st = t - 2.0; duckX = 184;
+              if (st < 3.6) {
+                const sw = Math.sin(st * 1.9); dishAngle = -Math.PI * 0.65 + sw * 0.65;
+                signal = clamp(0.2 + 0.78 * Math.exp(-Math.pow(dishAngle + 2.55, 2) * 4), 0.12, 0.98);
+                sprite = 'ws_reach_left'; duckRot = sw * 4;
+                say = `Skanuję pasmo... ${Math.round(lerp(-88, -36, signal))} dBm`;
+              } else {
+                dishAngle = -2.55; signal = 0.98; locked = true; const flap = st < 4.5;
+                sprite = flap ? (Math.floor(t * 11) % 2 === 0 ? 'basket_flap_up' : 'basket_flap_dn') : 'duck_talk';
+                duckY = BOX_DUCK_Y - (flap ? Math.abs(Math.sin(st * 10)) * 12 : 0); bubble = 'SYGNAŁ 5/5!'; say = 'Namierzyłem ukryty magazyn elektroniki!';
+              }
+            } else {
+              const p = easeInOut(clamp((t - 7.6) / 3.4, 0, 1)); duckX = lerp(184, -74, p);
+              const stp = t * 9.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = -4 + Math.sin(stp) * 3;
+              sprite = WALKS[Math.floor(t * 9) % 4]; dishAngle = -2.75; signal = 0.95; locked = true; say = 'Ruszam w stronę sygnału!';
+            }
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            const dishX = duckX - 44, dishY = duckY + 8;
+            ctx.save(); ctx.translate(dishX, dishY); ctx.rotate(dishAngle);
+            for (let w = 0; w < 3; w++) {
+              const u = (t * (locked ? 2.4 : 1.5) + w * 0.33) % 1;
+              ctx.strokeStyle = locked ? `rgba(83, 201, 120, ${(1 - u) * 0.78})` : `rgba(110, 215, 255, ${(1 - u) * 0.55})`;
+              ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(10, 0, 14 + u * 54, -0.55, 0.55); ctx.stroke();
+            }
+            ctx.strokeStyle = '#cfd8e8'; ctx.fillStyle = '#31374a'; ctx.lineWidth = 2.4;
+            ctx.beginPath(); ctx.arc(12, 0, 24, Math.PI * 0.65, Math.PI * 1.35); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#8b95b3'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(14, 0); ctx.stroke();
+            ctx.fillStyle = locked ? '#53c978' : '#ff963f'; ctx.beginPath(); ctx.arc(15, 0, 3.8, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            for (let b = 0; b < 5; b++) { const on = signal >= (b + 1) / 5 - 0.08; ctx.fillStyle = on ? (locked ? '#53c978' : '#ffad5c') : '#282a3b'; ctx.fillRect(14 + b * 8, 36 - (b + 1) * 4, 5, (b + 1) * 4); }
+            if (bubble) drawBoxBubble(bubble, duckX - 10, 26, '#53c978');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 9. ŻONGLERKA KOMPONENTAMI
+      // ────────────────────────────────────────────────────────────────────────
+      function createJuggleAct() {
+        const TOTAL = 11.6; let t = 0;
+        function drawProp(kind, x, y, rot) {
+          ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+          if (kind === 0) {
+            ctx.strokeStyle = '#cfd8e8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.stroke();
+            ctx.fillStyle = '#d9b57e'; ctx.strokeStyle = '#5c4119'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.roundRect(-8, -4.5, 16, 9, 3); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#d93838'; ctx.fillRect(-5, -4, 2, 8); ctx.fillStyle = '#38a169'; ctx.fillRect(-1, -4, 2, 8); ctx.fillStyle = '#d97a32'; ctx.fillRect(3, -4, 2, 8);
+          } else if (kind === 1) {
+            ctx.fillStyle = '#e0a93b'; ctx.strokeStyle = '#5c3c09'; ctx.lineWidth = 1.4;
+            for (let g = 0; g < 8; g++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-2, -10.5, 4, 4); }
+            ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#151622'; ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.strokeStyle = '#cfd8e8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-2.5, 4); ctx.lineTo(-2.5, 12); ctx.moveTo(2.5, 4); ctx.lineTo(2.5, 14); ctx.stroke();
+            ctx.fillStyle = '#4bff9e'; ctx.strokeStyle = '#145935'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, -1, 6, Math.PI, 0); ctx.lineTo(6, 5); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        return {
+          title: 'ŻONGLERKA CZĘŚCIAMI',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = -68, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'basket_stroll_0', juggling = false, jTime = 0, bubble = '', say = 'Czas rozprostować skrzydełka!';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(-68, 170, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4];
+            } else if (t < 8.2) {
+              juggling = true; jTime = t - 2.0; duckX = 170;
+              const cycle = 0.72, beat = Math.floor(jTime / cycle) % 2, sway = Math.sin(jTime * (Math.PI / cycle));
+              duckRot = sway * 3.5; duckY = BOX_DUCK_Y - Math.abs(sway) * 3;
+              sprite = beat === 0 ? 'ws_juggle_l' : 'ws_juggle_r';
+              say = 'Rezystor, zębatka, LED — wszystko pod kontrolą!';
+            } else if (t < 9.4) {
+              const bt = t - 8.2; duckX = 170; sprite = bt < 0.65 ? 'basket_set_down' : 'coffee_happy_1';
+              duckRot = bt < 0.65 ? 8 * Math.sin((bt / 0.65) * Math.PI) : 0; bubble = 'TA-DAA!!'; say = 'Zero upuszczonych części!';
+            } else {
+              const p = easeInOut(clamp((t - 9.4) / 2.1, 0, 1)); duckX = lerp(170, BOX_CW + 72, p);
+              const stp = t * 8.5; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = 3 + Math.sin(stp) * 3; sprite = STROLLS[Math.floor(t * 5) % 4]; say = 'Idę po następne graty...';
+            }
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            if (juggling) {
+              const lX = duckX - 58, rX = duckX + 58, hY = duckY + 8, cycle = 0.72;
+              const arcH = 108 * (jTime > 5.4 ? clamp(1 - (jTime - 5.4) / 0.8, 0, 1) : 1);
+              for (let i = 0; i < 3; i++) {
+                const loc = jTime + i * (cycle * 0.6667), idx = Math.floor(loc / cycle), u = (loc % cycle) / cycle, fromL = idx % 2 === 0;
+                drawProp(i, lerp(fromL ? lX : rX, fromL ? rX : lX, u), hY - 4 * arcH * u * (1 - u), loc * (fromL ? 8 : -8));
+              }
+            }
+            if (bubble) drawBoxBubble(bubble, duckX, 26, '#ffad5c');
+            return { done: false, say };
+          }
+        };
+      }
+
+      // ────────────────────────────────────────────────────────────────────────
+      // 10. SCHEMAT DO GÓRY NOGAMI + ŻARÓWKA AHA!
+      // ────────────────────────────────────────────────────────────────────────
+      function createBlueprintAct() {
+        const TOTAL = 11.6; let t = 0;
+        return {
+          title: 'SCHEMAT DO GÓRY NOGAMI (AHA!)',
+          reset() { t = 0; },
+          step(dt) {
+            t += dt; if (t >= TOTAL) return { done: true, say: '' };
+            let duckX = BOX_CW + 70, duckY = BOX_DUCK_Y, duckRot = 0, sprite = 'duck_walk_0', unroll = 0, flipDeg = 180, bulb = 0, bubble = '', say = 'Rozwijam schemat nowego projektu...';
+            if (t < 2.0) {
+              const p = easeOut(t / 2.0); duckX = lerp(BOX_CW + 70, 212, p);
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = Math.sin(stp) * 3; sprite = WALKS[Math.floor(t * 9) % 4];
+            } else if (t < 3.0) { duckX = 212; unroll = easeOut((t - 2.0) / 1.0); sprite = 'ws_reach_left'; say = 'Zobaczmy ten schemat...'; }
+            else if (t < 5.6) {
+              const ct = t - 3.0; duckX = 212; unroll = 1; flipDeg = 180; const tilt = Math.sin(ct * 3.4);
+              duckRot = tilt * 9; sprite = 'ws_reach_left'; bubble = ct > 0.7 ? 'HMM...?' : ''; say = 'Zaraz... dlaczego ten tranzystor wisi w dół?';
+            } else if (t < 6.5) {
+              duckX = 212; unroll = 1; flipDeg = lerp(180, 0, easeInOut((t - 5.6) / 0.9)); sprite = 'ws_reach_left'; say = 'Chwileczkę... obróćmy kartkę...';
+            } else if (t < 8.4) {
+              const at = t - 6.5; duckX = 212; unroll = 1; flipDeg = 0; bulb = clamp(at / 0.25, 0, 1);
+              const talk = Math.floor(at * 5) % 2 === 0; sprite = talk ? 'duck_talk' : 'coffee_happy_0'; duckY = BOX_DUCK_Y - (talk ? 4 : 0);
+              bubble = 'AHA! DO GÓRY NOGAMI!'; say = 'Aaa! Trzymałem schemat do góry nogami!';
+            } else if (t < 9.3) {
+              duckX = 212; unroll = 1 - easeInOut((t - 8.4) / 0.9); flipDeg = 0; sprite = 'basket_set_down'; say = 'Zwijam plan — teraz wszystko jasne!';
+            } else {
+              const p = easeInOut(clamp((t - 9.3) / 2.2, 0, 1)); duckX = lerp(212, -72, p);
+              const stp = t * 9; duckY = BOX_DUCK_Y - Math.abs(Math.sin(stp)) * 5; duckRot = -3 + Math.sin(stp) * 3; sprite = WALKS[Math.floor(t * 9) % 4]; say = 'Idę złożyć ten układ!';
+            }
+            drawBoxShadow(duckX, 54, 0.34);
+            drawBoxDuck(sprite, duckX, duckY, duckRot);
+            const bpX = duckX - 88, bpY = duckY + 14, bw = lerp(16, 104, unroll), bh = 72;
+            ctx.save(); ctx.translate(bpX, bpY); ctx.rotate((flipDeg * Math.PI) / 180);
+            ctx.fillStyle = '#123e7a'; ctx.strokeStyle = '#7bb8ff'; ctx.lineWidth = 1.8;
+            ctx.fillRect(-bw / 2, -bh / 2, bw, bh); ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+            if (unroll > 0.35) {
+              ctx.save(); ctx.beginPath(); ctx.rect(-bw / 2 + 3, -bh / 2 + 3, bw - 6, bh - 6); ctx.clip();
+              ctx.strokeStyle = 'rgba(180, 224, 255, 0.85)'; ctx.lineWidth = 1.2;
+              ctx.beginPath(); ctx.strokeRect(-42, -26, 84, 52);
+              ctx.moveTo(-34, 0); ctx.lineTo(-14, 0); ctx.moveTo(-14, -14); ctx.lineTo(12, 0); ctx.lineTo(-14, 14); ctx.closePath();
+              ctx.moveTo(12, 0); ctx.lineTo(34, 0); ctx.stroke();
+              ctx.fillStyle = '#a8dcff'; ctx.font = 'bold 7px monospace'; ctx.textAlign = 'center'; ctx.fillText('▲ TOP PCB ▲', 0, -16);
+              ctx.restore();
+            }
+            ctx.restore();
+            if (bulb > 0.05) {
+              const bx = duckX + 8, by = 48;
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              const g = ctx.createRadialGradient(bx, by, 2, bx, by, 26 * bulb);
+              g.addColorStop(0, `rgba(255, 245, 160, ${0.95 * bulb})`); g.addColorStop(0.5, `rgba(255, 200, 60, ${0.45 * bulb})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, 26 * bulb, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+              ctx.fillStyle = '#ffe566'; ctx.strokeStyle = '#996b00'; ctx.lineWidth = 1.4;
+              ctx.beginPath(); ctx.arc(bx, by, 9 * bulb, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = '#8b95b3'; ctx.fillRect(bx - 4, by + 8, 8, 5);
+            }
+            if (bubble) drawBoxBubble(bubble, duckX - 18, 22, '#ffe566');
+            return { done: false, say };
+          }
+        };
+      }
+
+      const ACTS = [
+        createTabletAct(),
+        createMultimeterAct(),
+        createMagnifierAct(),
+        createOscilloscopeAct(),
+        createMagnetAct(),
+        createFanAct(),
+        createCapacitorAct(),
+        createRadarAct(),
+        createJuggleAct(),
+        createBlueprintAct(),
+      ];
+
+      let curIdx = 0;
+      let paused = false;
+      let autoAdvance = false;
+      let lastTs = null;
+
+      // Przyciski numerków 1..10
+      const dotBtns = ACTS.map((a, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dot-btn';
+        b.textContent = String(i + 1);
+        b.title = a.title;
+        b.addEventListener('click', () => selectAct(i));
+        dotsBar.appendChild(b);
+        return b;
+      });
+
+      function selectAct(idx) {
+        curIdx = (idx + ACTS.length) % ACTS.length;
+        ACTS[curIdx].reset();
+        labelEl.textContent = `${curIdx + 1}/${ACTS.length} · ${ACTS[curIdx].title}`;
+        dotBtns.forEach((b, i) => b.classList.toggle('cur', i === curIdx));
+      }
+
+      document.getElementById('btn-prev').addEventListener('click', () => selectAct(curIdx - 1));
+      document.getElementById('btn-next').addEventListener('click', () => selectAct(curIdx + 1));
+      document.getElementById('btn-replay').addEventListener('click', () => { paused = false; btnPause.textContent = 'PAUZA (SPACJA)'; ACTS[curIdx].reset(); });
+      const btnPause = document.getElementById('btn-pause');
+      btnPause.addEventListener('click', () => { paused = !paused; btnPause.textContent = paused ? 'WZNÓW (SPACJA)' : 'PAUZA (SPACJA)'; });
+      const btnAuto = document.getElementById('btn-auto');
+      btnAuto.addEventListener('click', () => {
+        autoAdvance = !autoAdvance;
+        btnAuto.classList.toggle('active', autoAdvance);
+        btnAuto.textContent = autoAdvance ? 'TRYB: AUTO (A)' : 'TRYB: PĘTLA (A)';
+      });
+      const btnZoom = document.getElementById('btn-zoom');
+      btnZoom.addEventListener('click', () => {
+        const z = frameEl.classList.toggle('zoomed');
+        btnZoom.classList.toggle('active', z);
+      });
+
+      const curtainBlack = document.getElementById('curtain-black');
+      const curtainWhite = document.getElementById('curtain-white');
+      let curtainMode = null;
+      let whiteTimer = null;
+
+      function setCurtain(nextMode) {
+        if (whiteTimer) { clearTimeout(whiteTimer); whiteTimer = null; }
+        curtainMode = curtainMode === nextMode ? null : nextMode;
+        curtainBlack.classList.toggle('open', curtainMode === 'black');
+        curtainWhite.classList.toggle('open', curtainMode === 'white');
+        curtainWhite.classList.remove('revealed');
+        if (curtainMode === 'white') {
+          whiteTimer = setTimeout(() => { curtainWhite.classList.add('revealed'); }, 4000);
+        }
+      }
+
+      window.addEventListener('keydown', e => {
+        if (e.key === '4') { e.preventDefault(); setCurtain('white'); return; }
+        if (e.key === '5') { e.preventDefault(); setCurtain('black'); return; }
+        if (e.key === 'Escape' && curtainMode) { e.preventDefault(); setCurtain(curtainMode); return; }
+        if (e.key === 'ArrowRight') { e.preventDefault(); selectAct(curIdx + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); selectAct(curIdx - 1); }
+        else if (e.code === 'Space') { e.preventDefault(); btnPause.click(); }
+        else if (e.key === 'r' || e.key === 'R') document.getElementById('btn-replay').click();
+        else if (e.key === 'a' || e.key === 'A') btnAuto.click();
+        else if (e.key === 'z' || e.key === 'Z') btnZoom.click();
+      });
+
+      selectAct(0);
+
+      function loop(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = Math.min(0.033, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        if (!paused) {
+          ctx.setTransform(canvas.width / BOX_CW, 0, 0, canvas.height / BOX_CH, 0, 0);
+          ctx.clearRect(0, 0, BOX_CW, BOX_CH);
+          const res = ACTS[curIdx].step(dt);
+          if (res.say) sayEl.textContent = res.say;
+          if (res.done) {
+            if (autoAdvance) selectAct(curIdx + 1);
+            else ACTS[curIdx].reset();
+          }
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

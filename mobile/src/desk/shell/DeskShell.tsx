@@ -21,6 +21,7 @@ import { Avatar, Icon, IconBtn, Txt } from '../ui/kit';
 import { DuckWindow } from './DuckWindow';
 import { DuckDrawer } from './DuckDrawer';
 import { NotificationsPop } from './NotificationsPop';
+import { PresentationCurtain } from './PresentationCurtain';
 import { ServerPop } from './ServerPop';
 
 type Tab = { key: string; label: string; icon: IconName; href: Href; match: string[] };
@@ -137,6 +138,7 @@ export function DeskShell({ children }: { children: ReactNode }) {
       </View>
 
       <MarketDuckShow active={!duckOpen} screen={deskScreen} onHudChange={setShowHud} />
+      <PresentationCurtain />
       {pop === 'server' ? <ServerPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {pop === 'notes' ? <NotificationsPop top={toolsY} onClose={() => setPop(null)} /> : null}
       {duckOpen ? <DuckDrawer onClose={() => setDuckOpen(false)} /> : null}

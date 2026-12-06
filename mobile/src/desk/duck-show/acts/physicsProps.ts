@@ -13,7 +13,6 @@ import {
   drawBoxBubble,
   drawBoxDuck,
   drawBoxShadow,
-  drawDuckWing,
 } from '../stageUtil';
 import { clamp, easeInOut, easeOut, lerp, type ActStepResult, type DuckAct, type SceneLayout } from '../types';
 
@@ -89,19 +88,19 @@ export function createMagnetAct(): DuckAct {
         magActive = true;
         if (st < 3.4) {
           const sweep = Math.sin((st / 3.4) * Math.PI * 1.6);
-          magX = 114 - sweep * 36;
-          magY = 196 + Math.sin(st * 4) * 5;
+          magX = 148 - sweep * 26;
+          magY = 186 + Math.sin(st * 4) * 5;
           magRot = 0.1 + sweep * 0.2;
-          sprite = 'duck_push';
-          duckRot = -6;
+          sprite = 'ws_reach_left_low';
+          duckRot = -4;
           say = 'Stal łapie! Miedź zostaje na stole...';
         } else {
           const lift = easeOut(clamp((st - 3.4) / 1.0, 0, 1));
-          magX = lerp(114, 146, lift);
-          magY = lerp(196, 148, lift);
+          magX = lerp(148, 162, lift);
+          magY = lerp(186, 152, lift);
           magRot = -0.15;
           const talk = st > 4.2 && Math.floor(st * 6) % 2 === 0;
-          sprite = talk ? 'duck_talk' : 'coffee_happy_0';
+          sprite = talk ? 'duck_talk' : 'ws_reach_left';
           bubble = 'ZŁOM ZEBRANY!';
           say = '5 stalowych śrubek złapanych! Miedź osobno.';
         }
@@ -157,7 +156,6 @@ export function createMagnetAct(): DuckAct {
 
       drawBoxShadow(ctx, duckX, 54, 0.34);
       drawBoxDuck(ctx, sprite, duckX, duckY, duckRot);
-      drawDuckWing(ctx, duckX - 20, duckY + 14, magX + 10, magY - 6, true);
 
       // Linie pola magnetycznego
       if (magActive) {
@@ -468,7 +466,7 @@ export function createCapacitorAct(): DuckAct {
         if (pt < 0.35) {
           charge = 1;
           poke = true;
-          sprite = 'duck_push';
+          sprite = 'ws_reach_right';
           duckRot = 5;
           say = 'Dotknę śrubokrętem nóżek...';
         } else {
@@ -574,17 +572,16 @@ export function createCapacitorAct(): DuckAct {
       }
       ctx.restore();
 
-      // Śrubokręt w skrzydełku przy zwieraniu
+      // Śrubokręt trzymany bezpośrednio w prawdziwym 3D skrzydełku przy zwieraniu
       if (poke) {
-        drawDuckWing(ctx, duckX + 20, duckY + 12, capX - 42, capY - 38, false);
         ctx.strokeStyle = '#d4dce8';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(capX - 44, capY - 38);
+        ctx.moveTo(duckX + 42, capY - 38);
         ctx.lineTo(capX + 10, capY - 40);
         ctx.stroke();
         ctx.fillStyle = '#e07b28';
-        ctx.fillRect(capX - 64, capY - 43, 22, 10);
+        ctx.fillRect(duckX + 26, capY - 43, 22, 10);
       }
 
       // Obłoczek ozonu po strzale
