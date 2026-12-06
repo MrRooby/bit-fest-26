@@ -30,14 +30,28 @@ function measureMarketLayout(): SceneLayout | null {
   if (vw < 1024 || vh < 480) return null;
 
   const boxEl = document.querySelector<HTMLElement>('[data-testid="duck-window-box"]');
-  const stageEl = document.querySelector<HTMLElement>('[data-testid="duck-window-stage"]');
+  const hudEl = document.querySelector<HTMLElement>('[data-testid="duck-window-hud"]');
+  const sayEl = document.querySelector<HTMLElement>('[data-testid="duck-window-say"]');
   const mainEl = document.querySelector<HTMLElement>('[data-testid="desk-main-pane"]');
-  if (!boxEl || !stageEl || !mainEl) return null;
+  if (!boxEl || !mainEl) return null;
 
   const duckBox = toBoxRect(boxEl.getBoundingClientRect());
-  const duckStage = toBoxRect(stageEl.getBoundingClientRect());
   const mainPane = toBoxRect(mainEl.getBoundingClientRect());
-  if (duckBox.width < 40 || duckStage.width < 40) return null;
+  if (duckBox.width < 40) return null;
+
+  // Ścisłe wnętrze okienka między nagłówkiem „Naczelny Złomiarz” a dolnym paskiem wypowiedzi
+  // (proporcja ~320×226 = 1.416:1 — dokładnie jak 170×120 = 1.417:1 w naszych demach!)
+  const hudBottom = hudEl ? hudEl.getBoundingClientRect().bottom + 2 : duckBox.top + duckBox.height * 0.14;
+  const sayTop = sayEl ? sayEl.getBoundingClientRect().top - 2 : duckBox.bottom - duckBox.height * 0.16;
+  const stageH = Math.max(80, sayTop - hudBottom);
+  const duckStage: BoxRect = {
+    left: duckBox.left,
+    top: hudBottom,
+    width: duckBox.width,
+    height: stageH,
+    right: duckBox.right,
+    bottom: hudBottom + stageH,
+  };
 
   // Znajdź widoczne wiersze ogłoszeń na Markecie (górne -> pożar, dolne -> rozlana kawa + zwarcie!)
   const rowEls = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="duck-listing-row"]'));

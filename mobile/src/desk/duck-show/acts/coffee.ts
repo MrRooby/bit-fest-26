@@ -2,8 +2,6 @@
 import { getShowSprite, type ShowSpriteKey } from '../sprites';
 import { clamp, easeInOut, easeOut, lerp, type ActStepResult, type DuckAct, type SceneLayout } from '../types';
 
-const CW = 1024;
-const CH = 576;
 const GRAVITY = 1050.0;
 const MUG_SCALE = 0.96;
 const MUG_INNER_W = 15.6;
@@ -15,10 +13,11 @@ const FLUID_CELL = 0;
 const AIR_CELL = 1;
 const SOLID_CELL = 2;
 
-const GRID_OX = -10;
-const GRID_OY = 120;
-const GRID_W = 1150;
-const GRID_H = 450;
+// Siatka MAC obejmująca jednolitą przestrzeń kanoniczną (worldScale = duckStage.height / 120) aż po szerokie monitory 4K!
+const GRID_OX = -20;
+const GRID_OY = 40;
+const GRID_W = 1520;
+const GRID_H = 820;
 const FLIP_H = 2.5;
 const fInvSpacing = 1.0 / FLIP_H;
 const fNumX = Math.floor(GRID_W / FLIP_H) + 2;
@@ -160,15 +159,15 @@ export function createCoffeeAct(): DuckAct {
     if (smOffCtx) smImg = smOffCtx.createImageData(SW, SH);
   }
 
-  // Dynamiczna geometria w przestrzeni kanonicznej 1024×576 (pobierana z żywego DOM Marketu!)
+  // Dynamiczna geometria w JEDNOLITEJ przestrzeni kanonicznej (worldScale = duckStage.height / 120 -> 1:1 z coffee_spill_demo.html!)
+  let worldScale = 1.0;
+  let worldW = 1024;
+  let worldH = 576;
   let STAGE_X = 854;
   let STAGE_Y = 430;
   let STAGE_W = 170;
   let STAGE_H = 120;
   let BOX_LEFT = 854;
-  let BOX_TOP = 407;
-  let BOX_W = 170;
-  let BOX_H = 169;
   let FLOOR_Y = 540;
   let WIDGET_FLOOR_Y = 543;
   let LEFT_WALL = 18;
@@ -223,31 +222,31 @@ export function createCoffeeAct(): DuckAct {
   };
 
   function captureGeometry(layout: SceneLayout) {
-    const sx = CW / Math.max(1, layout.vw);
-    const sy = CH / Math.max(1, layout.vh);
+    // Jednolite skalowanie (zero rozciągania na dowolnych proporcjach okna!): 120 jednostek = czysta wysokość sceny w DuckWindow!
+    worldScale = clamp(layout.duckStage.height / 120, 0.8, 3.0);
+    const inv = 1 / worldScale;
+    worldW = layout.vw * inv;
+    worldH = layout.vh * inv;
 
-    BOX_LEFT = layout.duckBox.left * sx;
-    BOX_TOP = layout.duckBox.top * sy;
-    BOX_W = layout.duckBox.width * sx;
-    BOX_H = layout.duckBox.height * sy;
+    BOX_LEFT = layout.duckBox.left * inv;
 
-    STAGE_X = layout.duckStage.left * sx;
-    STAGE_Y = layout.duckStage.top * sy;
-    STAGE_W = layout.duckStage.width * sx;
-    STAGE_H = layout.duckStage.height * sy;
-    WIDGET_FLOOR_Y = clamp(STAGE_Y + STAGE_H * 0.93, 360, CH - 8);
+    STAGE_X = layout.duckStage.left * inv;
+    STAGE_Y = layout.duckStage.top * inv;
+    STAGE_W = layout.duckStage.width * inv;
+    STAGE_H = layout.duckStage.height * inv;
+    WIDGET_FLOOR_Y = clamp(STAGE_Y + STAGE_H * 0.94, GRID_OY + 120, GRID_OY + GRID_H - 16);
 
     const bRow = layout.bottomRow;
     const bPhoto = layout.bottomPhoto;
-    LEFT_WALL = clamp((bRow ? bRow.left : layout.mainPane.left + 20) * sx, 8, 200);
-    RIGHT_WALL = clamp((bRow ? bRow.right : layout.mainPane.right - 20) * sx, LEFT_WALL + 220, BOX_LEFT - 12);
-    FLOOR_Y = clamp((bRow ? bRow.bottom - 4 : layout.vh - 36) * sy, 360, CH - 16);
+    LEFT_WALL = clamp((bRow ? bRow.left : layout.mainPane.left + 20) * inv, 6, 200);
+    RIGHT_WALL = clamp((bRow ? bRow.right : layout.mainPane.right - 20) * inv, LEFT_WALL + 220, BOX_LEFT - 10);
+    FLOOR_Y = clamp((bRow ? bRow.bottom - 4 : layout.vh - 36) * inv, GRID_OY + 160, GRID_OY + GRID_H - 16);
 
     if (bPhoto) {
-      PHOTO_X0 = clamp(bPhoto.left * sx, LEFT_WALL, RIGHT_WALL - 40);
-      PHOTO_X1 = clamp(bPhoto.right * sx, PHOTO_X0 + 36, RIGHT_WALL);
-      PHOTO_Y0 = clamp(bPhoto.top * sy, 200, FLOOR_Y - 30);
-      SHORT_Y = clamp((bPhoto.top + bPhoto.height * 0.68) * sy, PHOTO_Y0 + 14, FLOOR_Y - 10);
+      PHOTO_X0 = clamp(bPhoto.left * inv, LEFT_WALL, RIGHT_WALL - 40);
+      PHOTO_X1 = clamp(bPhoto.right * inv, PHOTO_X0 + 36, RIGHT_WALL);
+      PHOTO_Y0 = clamp(bPhoto.top * inv, GRID_OY + 40, FLOOR_Y - 30);
+      SHORT_Y = clamp((bPhoto.top + bPhoto.height * 0.68) * inv, PHOTO_Y0 + 14, FLOOR_Y - 10);
     } else {
       PHOTO_X0 = LEFT_WALL;
       PHOTO_X1 = LEFT_WALL + 145;
@@ -255,8 +254,8 @@ export function createCoffeeAct(): DuckAct {
       SHORT_Y = FLOOR_Y - 26;
     }
 
-    SM_X = clamp((PHOTO_X0 + PHOTO_X1) * 0.5 - SM_W * 0.5, 0, CW - SM_W);
-    SM_Y = clamp(SHORT_Y - SM_H + 38, 120, CH - SM_H);
+    SM_X = clamp((PHOTO_X0 + PHOTO_X1) * 0.5 - SM_W * 0.5, 0, Math.max(0, worldW - SM_W));
+    SM_Y = clamp(SHORT_Y - SM_H + 38, GRID_OY, Math.max(GRID_OY, worldH - SM_H));
   }
 
   function resetShortCircuit() {
@@ -690,7 +689,7 @@ export function createCoffeeAct(): DuckAct {
           y = GRID_OY + FLIP_H;
           particleVel[2 * i + 1] = 0;
         }
-        if (x < -30 || y > CH + 20) {
+        if (x < -30 || y > worldH + 24) {
           alive[i] = 0;
           continue;
         }
@@ -1337,19 +1336,19 @@ export function createCoffeeAct(): DuckAct {
       stepFLIP(dt, fluidTimeScale);
       stepShortCircuit(dt);
 
-      // Renderowanie w przestrzeni kanonicznej 1024×576 -> idealnie skalowane do rozmiaru okna PC!
+      // Renderowanie z JEDNOLITYM skalowaniem worldScale (identyczne proporcje kaczki, kubka i 1 500 kropel jak w coffee_spill_demo.html!)
       ctx.save();
-      ctx.scale(layout.vw / CW, layout.vh / CH);
+      ctx.scale(worldScale, worldScale);
 
-      // 0. Kaczka w okienku DuckWindow (klipowana do kwadratu DuckWindow!)
+      // 0. Kaczka w czystym wnętrzu okienka DuckWindow (nigdy nie nachodzi na nagłówek ani dolny pasek!)
       if (boxDuckVisible) {
         const bImg = getShowSprite(boxDuckSprite);
         if (bImg) {
           ctx.save();
           ctx.beginPath();
-          ctx.rect(BOX_LEFT + 1, BOX_TOP + 1, BOX_W - 2, BOX_H - 2);
+          ctx.rect(STAGE_X + 0.5, STAGE_Y, STAGE_W - 1, STAGE_H);
           ctx.clip();
-          const dSize = Math.min(STAGE_W * 0.72, STAGE_H * 0.86);
+          const dSize = Math.min(STAGE_W * 0.64, STAGE_H * 0.74);
           ctx.translate(STAGE_X + (boxDuckX / 100) * STAGE_W, STAGE_Y + (boxDuckY / 100) * STAGE_H);
           ctx.rotate((boxDuckRot * Math.PI) / 180);
           ctx.scale(boxDuckSx, boxDuckSy);

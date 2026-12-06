@@ -562,26 +562,28 @@ export function createWeldingAct(): DuckAct {
       }
       stepSmokeFluid(Math.min(0.022, dt));
 
-      // Renderowanie w przestrzeni okienka DuckWindow (mapowanie 340×248 na duckStage!)
+      // Renderowanie w przestrzeni czystego wnętrza okienka DuckWindow z JEDNOLITYM skalowaniem (zero rozciągania!)
       const stage = layout.duckStage;
-      const box = layout.duckBox;
+      const sc = Math.min(stage.width / CW, stage.height / CH);
+      const ox = stage.left + (stage.width - CW * sc) * 0.5;
+      const oy = stage.bottom - CH * sc;
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(box.left + 1, box.top + 1, box.width - 2, box.height - 2);
+      ctx.rect(stage.left + 1, stage.top, stage.width - 2, stage.height);
       ctx.clip();
-      ctx.translate(stage.left, stage.top);
-      ctx.scale(stage.width / CW, stage.height / CH);
+      ctx.translate(ox, oy);
+      ctx.scale(sc, sc);
 
       // 1. Płytki PCB
       drawWorkpiecePCB(ctx);
 
-      // 2. Kaczka steampunk + kompaktowa lutownica
+      // 2. Kaczka steampunk + kompaktowa lutownica (identyczny rozmiar 74% wysokości co w welding_demo.html!)
       const duckImg = getShowSprite(sprite);
       const duckCx = (dx / 100) * CW;
       const duckCy = (dy / 100) * CH;
       if (duckImg) {
-        const dSize = 190;
+        const dSize = 184;
         ctx.save();
         ctx.translate(duckCx, duckCy);
         ctx.rotate((drot * Math.PI) / 180);

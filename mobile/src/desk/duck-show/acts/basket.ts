@@ -124,7 +124,6 @@ export function createBasketAct(): DuckAct {
       }
 
       const stage = layout.duckStage;
-      const box = layout.duckBox;
       const sw = stage.width;
       const sh = stage.height;
 
@@ -284,19 +283,19 @@ export function createBasketAct(): DuckAct {
         shadowScale = 0;
       }
 
-      // Klipuj ściśle do wnętrza okienka DuckWindow!
+      // Klipuj ściśle do czystego wnętrza sceny między nagłówkiem a dolnym paskiem wypowiedzi!
       ctx.save();
       ctx.beginPath();
-      ctx.rect(box.left + 1, box.top + 1, box.width - 2, box.height - 2);
+      ctx.rect(stage.left + 1, stage.top, stage.width - 2, stage.height);
       ctx.clip();
 
-      // Cień podłogowy
+      // Cień podłogowy (identyczne proporcje jak w basket_demo.html)
       if (shadowScale > 0.05) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
         ctx.beginPath();
         ctx.ellipse(
           stage.left + (shadowX / 100) * sw,
-          stage.top + sh * 0.91,
+          stage.top + sh * 0.92,
           sw * 0.24 * shadowScale,
           sh * 0.045 * shadowScale,
           0,
@@ -306,8 +305,9 @@ export function createBasketAct(): DuckAct {
         ctx.fill();
       }
 
+      // Zachowaj dokładne proporcje SVG koszyka (120:92) i kaczki (64% szer. × 74% wys. sceny, object-fit: contain)!
       const basketW = sw * 0.44;
-      const basketH = sh * 0.42;
+      const basketH = basketW * (92 / 120);
       const basketCx = stage.left + (bx / 100) * sw;
       const basketCy = stage.top + (by / 100) * sh;
 
@@ -317,7 +317,7 @@ export function createBasketAct(): DuckAct {
       // 2. Kaczka (z miękkim przycięciem nóg w środku koszyka!)
       const img = getShowSprite(sprite);
       if (img) {
-        const duckSize = Math.min(sw * 0.72, sh * 0.84) * dscale;
+        const duckSize = Math.min(sw * 0.64, sh * 0.74) * dscale;
         const duckCx = stage.left + (dx / 100) * sw;
         const duckCy = stage.top + (dy / 100) * sh;
         ctx.save();
@@ -339,18 +339,18 @@ export function createBasketAct(): DuckAct {
       // 4. Dymek KWA!
       if (showQuack) {
         const qx = stage.left + sw * 0.56;
-        const qy = stage.top + sh * 0.16;
-        ctx.font = '700 11px "Space Mono", monospace';
-        const tw = ctx.measureText(quackText).width + 12;
+        const qy = stage.top + sh * 0.14;
+        ctx.font = '700 12px "Space Mono", monospace';
+        const tw = ctx.measureText(quackText).width + 14;
         ctx.fillStyle = '#1b1927';
         ctx.strokeStyle = '#d97a32';
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(qx - tw / 2, qy - 10, tw, 18);
-        ctx.strokeRect(qx - tw / 2, qy - 10, tw, 18);
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(qx - tw / 2, qy - 10, tw, 20);
+        ctx.strokeRect(qx - tw / 2, qy - 10, tw, 20);
         ctx.fillStyle = '#ffad5c';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(quackText, qx, qy - 1);
+        ctx.fillText(quackText, qx, qy);
       }
 
       ctx.restore();

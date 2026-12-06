@@ -22,7 +22,7 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
       accessibilityLabel="Naczelny Złomiarz"
       onPress={onPress}
       style={({ hovered }: { hovered?: boolean }) => [st.box, { borderTopColor: c.line, backgroundColor: open || hovered ? c.panel : c.bg }]}>
-      <View style={st.hud}>
+      <View testID="duck-window-hud" style={st.hud}>
         <Txt bold caps size={16} color={c.accent}>Naczelny Złomiarz</Txt>
         <View style={st.live}>
           <View style={[st.dot, { backgroundColor: statusColor }]} />
@@ -38,7 +38,7 @@ export function DuckWindow({ open, onPress, showHud }: { open: boolean; onPress:
           <DuckChatter mode="idle" size={220} />
         )}
       </View>
-      <View style={[st.say, { borderColor: c.line2, backgroundColor: c.bg }]}>
+      <View testID="duck-window-say" style={[st.say, { borderColor: c.line2, backgroundColor: c.bg }]}>
         <Txt size={14} color={c.muted} numberOfLines={1}>{sayText}</Txt>
       </View>
     </Pressable>

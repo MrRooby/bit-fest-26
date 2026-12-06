@@ -343,18 +343,17 @@ export function createFireAct(): DuckAct {
         return { done: true, hud: { hideIdleDuck: false } };
       }
 
-      const vw = layout.vw;
       const vh = layout.vh;
       const main = layout.mainPane;
 
-      // Wyznacz rzeczywisty obszar zdjęcia pierwszego widocznego ogłoszenia na Markecie!
+      // Wyznacz rzeczywisty obszar zdjęcia i wiersza pierwszego widocznego ogłoszenia na Markecie!
       const photo = layout.topPhoto ?? {
         left: main.left + 32,
         top: main.top + 135,
-        width: Math.min(260, main.width * 0.25),
-        height: 150,
-        right: main.left + 32 + Math.min(260, main.width * 0.25),
-        bottom: main.top + 285,
+        width: Math.min(280, main.width * 0.25),
+        height: 180,
+        right: main.left + 32 + Math.min(280, main.width * 0.25),
+        bottom: main.top + 315,
       };
       const row = layout.topRow ?? {
         left: photo.left,
@@ -365,11 +364,18 @@ export function createFireAct(): DuckAct {
         bottom: photo.bottom,
       };
 
-      const fireBaseY = photo.top + photo.height * 0.78;
-      const fireGridX0 = clamp((photo.left / vw) * GW, 3, GW - 24);
-      const fireGridX1 = clamp((photo.right / vw) * GW, fireGridX0 + 8, GW - 4);
+      // Lokalna siatka Stable Fluids 16:9 zakotwiczona 1:1 względem karty ogłoszenia (identyczne proporcje jak w fire_extinguisher_demo.html!)
+      const U = clamp(row.height / 120, 0.85, 1.85);
+      const boxW = 768 * U;
+      const boxH = 432 * U;
+      const boxLeft = photo.left - 24 * U;
+      const boxTop = photo.top - 110 * U;
+
+      const fireBaseY = photo.top + photo.height * 0.74;
+      const fireGridX0 = clamp(((photo.left - boxLeft) / boxW) * GW, 4, GW - 32);
+      const fireGridX1 = clamp(((photo.right - boxLeft) / boxW) * GW, fireGridX0 + 12, GW - 12);
       const fireGridMidX = (fireGridX0 + fireGridX1) * 0.5;
-      const fireGridY = clamp((fireBaseY / vh) * GH, 10, GH - 6);
+      const fireGridY = clamp(((fireBaseY - boxTop) / boxH) * GH, 16, GH - 8);
 
       // 1. Krzywa pożaru: delikatny zapłon -> nagły flashover -> szybkie gaszenie CO2
       let fireStrength = 0;
@@ -393,9 +399,9 @@ export function createFireAct(): DuckAct {
             sparks.push({
               x: photo.left + Math.random() * photo.width,
               y: photo.top + photo.height * (0.4 + Math.random() * 0.45),
-              vx: (Math.random() - 0.5) * 140,
-              vy: -80 - Math.random() * 140,
-              size: 1.8 + Math.random() * 2.6,
+              vx: (Math.random() - 0.5) * 140 * U,
+              vy: (-80 - Math.random() * 140) * U,
+              size: (1.8 + Math.random() * 2.6) * U,
               life: 0.9 + Math.random() * 0.5,
             });
           }
@@ -415,11 +421,11 @@ export function createFireAct(): DuckAct {
           addBlob(v, fx, fireGridY, 2.2, -0.32 * fireStrength * pulse);
           if (Math.random() < 0.14 * fireStrength) {
             sparks.push({
-              x: photo.left + photo.width * 0.5 + (Math.random() - 0.5) * 26,
-              y: fireBaseY - Math.random() * 14,
-              vx: (Math.random() - 0.5) * 20,
-              vy: -24 - Math.random() * 28,
-              size: 1.3 + Math.random() * 1.2,
+              x: photo.left + photo.width * 0.5 + (Math.random() - 0.5) * 26 * U,
+              y: fireBaseY - Math.random() * 14 * U,
+              vx: (Math.random() - 0.5) * 20 * U,
+              vy: (-24 - Math.random() * 28) * U,
+              size: (1.3 + Math.random() * 1.2) * U,
               life: 0.45 + Math.random() * 0.3,
             });
           }
@@ -437,9 +443,9 @@ export function createFireAct(): DuckAct {
             sparks.push({
               x: photo.left + Math.random() * photo.width,
               y: photo.top + photo.height * (0.45 + Math.random() * 0.4),
-              vx: (Math.random() - 0.5) * 65,
-              vy: -55 - Math.random() * 95,
-              size: 1.6 + Math.random() * 2.4,
+              vx: (Math.random() - 0.5) * 65 * U,
+              vy: (-55 - Math.random() * 95) * U,
+              size: (1.6 + Math.random() * 2.4) * U,
               life: 0.78 + Math.random() * 0.55,
             });
           }
@@ -451,11 +457,11 @@ export function createFireAct(): DuckAct {
         addBlob(v, wx, fireGridY, 2.6, -0.14 * coolFade);
       }
 
-      // 2. Choreografia Agenta Kaczki na linii pierwszego ogłoszenia
-      const duckSize = clamp(row.height * 0.92, 128, 178);
-      const standX = Math.min(main.right - duckSize * 0.5, photo.right + duckSize * 0.95);
-      const standY = row.top + row.height * 0.54;
-      const offRightX = main.right + duckSize * 0.9;
+      // 2. Choreografia Agenta Kaczki 1:1 proporcje z fire_extinguisher_demo.html (kaczka 1.38× wys. karty, gaśnica 56% kaczki!)
+      const duckSize = clamp(row.height * 1.38, 165, Math.min(245, main.width * 0.28));
+      const standX = Math.min(main.right - duckSize * 0.52, photo.right + duckSize * 0.6);
+      const standY = row.top + row.height * 0.48;
+      const offRightX = main.right + duckSize * 0.85;
 
       let duckX = offRightX;
       let duckY = standY;
@@ -478,7 +484,7 @@ export function createFireAct(): DuckAct {
         const p = easeOut((t - 3.6) / 1.15);
         duckX = lerp(offRightX, standX, p);
         const runP = t * 21;
-        duckY = standY - Math.abs(Math.sin(runP)) * 18;
+        duckY = standY - Math.abs(Math.sin(runP)) * 16 * U;
         drot = -9 + Math.sin(runP) * 4.5;
         extRot = -6 + Math.sin(runP) * 5;
         sprite = agentWalks[Math.floor(t * 16) % 4];
@@ -488,25 +494,25 @@ export function createFireAct(): DuckAct {
         alertActive = true;
         const sp = (t - 4.75) / 2.0;
         const sweep = Math.sin(sp * Math.PI * 4.2);
-        duckX = standX + (Math.random() - 0.5) * 8 + Math.sin(sp * Math.PI) * 14;
-        duckY = standY + (Math.random() - 0.5) * 6;
+        duckX = standX + (Math.random() - 0.5) * 6 * U + Math.sin(sp * Math.PI) * 12 * U;
+        duckY = standY + (Math.random() - 0.5) * 5 * U;
         drot = 5 + sweep * 2.5;
         extRot = sweep * 14;
         sprite = 'agent_push';
         callout = 'PSSSSSSHH!!';
         say = 'GASZĘ CO2! PSSSSSHH!!';
 
-        const nozzleX = duckX - duckSize * 0.44;
-        const nozzleY = duckY + duckSize * 0.02 + sweep * 14;
-        const nx = clamp((nozzleX / vw) * GW, 2, GW - 3);
-        const ny = clamp((nozzleY / vh) * GH, 2, GH - 3);
+        const nozzleX = duckX - duckSize * 0.42;
+        const nozzleY = duckY + duckSize * 0.1 + sweep * 14 * U;
+        const nx = clamp(((nozzleX - boxLeft) / boxW) * GW, 2, GW - 3);
+        const ny = clamp(((nozzleY - boxTop) / boxH) * GH, 2, GH - 3);
         const jetAngle = sweep * 0.24;
 
         addBlob(u, nx, ny, 3.6, -4.85);
         addBlob(v, nx, ny, 3.6, Math.sin(jetAngle) * 1.35);
         addBlob(foam, nx, ny, 3.8, 3.15);
 
-        const hitX = clamp(nx - 11.5, 2, GW - 3);
+        const hitX = clamp(lerp(fireGridMidX, nx, 0.35), 2, GW - 3);
         const hitY = clamp(ny + sweep * 2.6, 2, GH - 3);
         addBlob(u, hitX, hitY, 4.8, -2.4);
         addBlob(v, hitX, hitY, 4.8, (Math.random() - 0.5) * 1.9);
@@ -514,11 +520,11 @@ export function createFireAct(): DuckAct {
 
         for (let m = 0; m < 6; m++) {
           mistDrops.push({
-            x: nozzleX + (Math.random() - 0.5) * 10,
-            y: nozzleY + (Math.random() - 0.5) * 10,
-            vx: -540 - Math.random() * 280,
-            vy: sweep * 130 + (Math.random() - 0.5) * 110,
-            r: 3.5 + Math.random() * 4.5,
+            x: nozzleX + (Math.random() - 0.5) * 10 * U,
+            y: nozzleY + (Math.random() - 0.5) * 10 * U,
+            vx: (-520 - Math.random() * 260) * U,
+            vy: (sweep * 120 + (Math.random() - 0.5) * 100) * U,
+            r: (3.2 + Math.random() * 4.2) * U,
             life: 0.52 + Math.random() * 0.35,
           });
         }
@@ -526,7 +532,7 @@ export function createFireAct(): DuckAct {
         duckX = standX;
         const q = (t - 6.75) % 0.62;
         const talk = q > 0.12 && q < 0.38;
-        duckY = standY - (talk ? 6 : 0);
+        duckY = standY - (talk ? 6 * U : 0);
         extRot = 24;
         sprite = talk ? 'agent_talk' : 'agent_idle';
         callout = 'KWA! UGASZONE!';
@@ -535,7 +541,7 @@ export function createFireAct(): DuckAct {
         const p = easeInOut((t - 9.0) / 1.9);
         duckX = lerp(standX, offRightX, clamp(p, 0, 1));
         const runP = t * 12;
-        duckY = standY - Math.abs(Math.sin(runP)) * 12;
+        duckY = standY - Math.abs(Math.sin(runP)) * 12 * U;
         drot = 6 + Math.sin(runP) * 3;
         extRot = 12;
         sprite = agentWalks[Math.floor(t * 10) % 4];
@@ -544,7 +550,7 @@ export function createFireAct(): DuckAct {
 
       stepFluid(Math.min(0.022, dt));
 
-      // Renderowanie na głównym oknie Marketu (klipowane do mainPane, żeby Agent nie wchodził na panel boczny!)
+      // Renderowanie na głównym oknie Marketu (klipowane do mainPane!)
       ctx.save();
       ctx.beginPath();
       ctx.rect(main.left, 0, main.width, vh);
@@ -569,7 +575,7 @@ export function createFireAct(): DuckAct {
         ctx.fillRect(row.left, row.top - 40, row.width, row.height + 60);
       }
 
-      // 2. Agent Kaczka z czerwoną gaśnicą
+      // 2. Agent Kaczka z czerwoną gaśnicą (dokładna proporcja 56% kaczki jak w fire_extinguisher_demo.html!)
       if (duckX < main.right + duckSize * 0.65) {
         const dImg = getShowSprite(sprite);
         if (dImg) {
@@ -579,13 +585,13 @@ export function createFireAct(): DuckAct {
           ctx.drawImage(dImg, -duckSize / 2, -duckSize / 2, duckSize, duckSize);
           ctx.restore();
         }
-        drawExtinguisher(ctx, duckX - duckSize * 0.06, duckY + duckSize * 0.16, duckSize / 170, extRot);
+        drawExtinguisher(ctx, duckX - duckSize * 0.03, duckY + duckSize * 0.19, (duckSize * 0.56) / 120, extRot);
 
         if (callout) {
           ctx.font = '700 12px "Space Mono", monospace';
           const tw = ctx.measureText(callout).width + 16;
           const bx = duckX;
-          const by = duckY - duckSize * 0.56;
+          const by = duckY - duckSize * 0.52;
           ctx.fillStyle = '#14131e';
           ctx.strokeStyle = '#ff963f';
           ctx.lineWidth = 1.4;
@@ -598,7 +604,7 @@ export function createFireAct(): DuckAct {
         }
       }
 
-      // 3. Stable Fluids ogień + sadza + kłęby CO2
+      // 3. Stable Fluids ogień + sadza + kłęby CO2 rysowane w lokalnym boksie 16:9 nad zdjęciem ogłoszenia!
       if (offCanvas && offCtx && offImg) {
         const pxData = offImg.data;
         for (let i = 0; i < SIZE; i++) {
@@ -646,7 +652,7 @@ export function createFireAct(): DuckAct {
         }
         offCtx.putImageData(offImg, 0, 0);
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(offCanvas, 0, 0, vw, vh);
+        ctx.drawImage(offCanvas, boxLeft, boxTop, boxW, boxH);
       }
 
       // 4. Iskry żaru + smugi CO2
@@ -654,11 +660,11 @@ export function createFireAct(): DuckAct {
       ctx.globalCompositeOperation = 'lighter';
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
-        const gx = clamp(((sp.x / vw) * GW) | 0, 1, GW - 2);
-        const gy = clamp(((sp.y / vh) * GH) | 0, 1, GH - 2);
+        const gx = clamp((((sp.x - boxLeft) / boxW) * GW) | 0, 1, GW - 2);
+        const gy = clamp((((sp.y - boxTop) / boxH) * GH) | 0, 1, GH - 2);
         const idx = IX(gx, gy);
-        sp.vx += u[idx] * 95 * dt;
-        sp.vy += (v[idx] * 95 - 12) * dt;
+        sp.vx += u[idx] * 95 * U * dt;
+        sp.vy += (v[idx] * 95 - 12) * U * dt;
         sp.x += sp.vx * dt;
         sp.y += sp.vy * dt;
         sp.life -= dt * 1.35;
