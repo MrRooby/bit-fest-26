@@ -172,6 +172,7 @@ export const EN_WORDS: Record<string, string> = {
   'urządzenie': 'device',
   'z zamkniętymi': 'with closed',
 
+  'Opis usterki / Komponent': 'Fault / Component description',
   'szt.': 'pcs',
   'zł': 'PLN',
 };
