@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="164" viewBox="0 0 1280 164" role="img" aria-label="Odwiedź repozytorium HardAware: https://github.com/MrRooby/bit-fest-26">
+  <defs>
+    <radialGradient id="ctaGlow" cx="72%" cy="50%" r="65%">
+      <stop offset="0" stop-color="#FF963F" stop-opacity="0.18"/>
+      <stop offset="0.55" stop-color="#73B4F1" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#FF963F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="164" rx="14" fill="#13151C"/>
+
+  <!-- Siatka tła jak w głównym banerze HardAware -->
+  <g stroke="#E2D2B9" stroke-opacity="0.045" stroke-width="1">
+    <path d="M40 0V164M80 0V164M120 0V164M160 0V164M200 0V164M240 0V164M280 0V164M320 0V164M360 0V164M400 0V164M440 0V164M480 0V164M520 0V164M560 0V164M600 0V164M640 0V164M680 0V164M720 0V164M760 0V164M800 0V164M840 0V164M880 0V164M920 0V164M960 0V164M1000 0V164M1040 0V164M1080 0V164M1120 0V164M1160 0V164M1200 0V164M1240 0V164"/>
+    <path d="M0 40H1280M0 80H1280M0 120H1280"/>
+  </g>
+
+  <rect width="1280" height="164" rx="14" fill="url(#ctaGlow)"/>
+  <rect x="1" y="1" width="1278" height="162" rx="13" fill="none" stroke="#FF963F" stroke-opacity="0.6" stroke-width="2"/>
+
+  <!-- Akcent lewej krawędzi (notice style z aplikacji) -->
+  <rect x="14" y="24" width="4" height="116" fill="#FF963F"/>
+
+  <!-- Ramka ikony GitHub w stylu kafelka aplikacji -->
+  <rect x="38" y="32" width="100" height="100" fill="#20232E" stroke="#FF963F" stroke-width="2"/>
+  <g transform="translate(58 52) scale(2.5)" fill="#FF963F">
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+  </g>
+
+  <!-- Status + duży adres URL pod rzutnik -->
+  <circle cx="170" cy="43" r="5" fill="#9DC875"/>
+  <text x="184" y="48" fill="#9DC875" font-family="'Space Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="700" letter-spacing="2">REPOZYTORIUM PROJEKTU · OPEN SOURCE · BIT-FEST 2026</text>
+
+  <text x="164" y="96" font-family="'Space Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="40" font-weight="700" letter-spacing="0.4">
+    <tspan fill="#C2B6A5">github.com/</tspan><tspan fill="#FF963F">MrRooby/bit-fest-26</tspan>
+  </text>
+
+  <text x="166" y="129" fill="#E2D2B9" font-family="'Space Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" letter-spacing="0.4">Kod źródłowy · Dema PC &amp; Mobile · Android APK · Zostaw gwiazdkę ★</text>
+
+  <!-- Przycisk CTA w stylu przycisków HardAware -->
+  <rect x="966" y="42" width="276" height="80" fill="#FF963F"/>
+  <rect x="970" y="46" width="268" height="72" fill="none" stroke="#13151C" stroke-opacity="0.22" stroke-width="1"/>
+  <text x="1104" y="89" text-anchor="middle" fill="#13151C" font-family="'Space Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="700" letter-spacing="1.4">ODWIEDŹ REPO ↗</text>
+</svg>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Bimity",
+    "name": "HardAware",
     "slug": "bimity",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -32,7 +32,7 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "Bimity",
+      "name": "HardAware",
       "backgroundColor": "#13151c",
       "themeColor": "#13151c"
     },

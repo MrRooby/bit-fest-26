@@ -8,6 +8,7 @@
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
+import { Platform } from 'react-native';
 
 import { MIN_FREE_DISK_BYTES } from './config';
 import type { PhotoBucket } from './types';
@@ -21,11 +22,13 @@ function bucketDir(bucket: PhotoBucket): Directory {
 }
 
 export function hasEnoughFreeSpace(): boolean {
+  if (Platform.OS === 'web') return true;
   return Paths.availableDiskSpace >= MIN_FREE_DISK_BYTES;
 }
 
 /** Przenosi plik (np. wynik obróbki z cache) do katalogu `bucket`. Zwraca nowy URI i rozmiar. */
 export function persistPhoto(tempUri: string, bucket: PhotoBucket): { uri: string; sizeBytes: number } {
+  if (Platform.OS === 'web') return { uri: tempUri, sizeBytes: 0 };
   if (!hasEnoughFreeSpace()) {
     throw new StorageError('Za mało miejsca na telefonie, żeby zapisać zdjęcie.');
   }
@@ -40,6 +43,7 @@ export function persistPhoto(tempUri: string, bucket: PhotoBucket): { uri: strin
 }
 
 export function deletePhoto(uri: string): void {
+  if (Platform.OS === 'web') return;
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
@@ -50,10 +54,12 @@ export function deletePhoto(uri: string): void {
 
 /** Usuwa plik źródłowy z pickera, jeśli leży w cache aplikacji (nie dotykamy plików spoza aplikacji). */
 export function deleteIfInCache(uri: string): void {
+  if (Platform.OS === 'web') return;
   if (uri.startsWith(Paths.cache.uri)) deletePhoto(uri);
 }
 
 export function photoExists(uri: string): boolean {
+  if (Platform.OS === 'web') return uri.length > 0;
   try {
     return new File(uri).exists;
   } catch {
@@ -66,6 +72,7 @@ export function photoExists(uri: string): boolean {
  * Warstwa wywołująca (SQLite skanów, kolejka uploadu) podaje listę plików, które wciąż są potrzebne.
  */
 export function cleanupOrphans(bucket: PhotoBucket, keepUris: Iterable<string>): number {
+  if (Platform.OS === 'web') return 0;
   const keep = new Set(keepUris);
   let removed = 0;
   for (const entry of bucketDir(bucket).list()) {

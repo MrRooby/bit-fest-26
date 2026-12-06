@@ -196,3 +196,26 @@ describe('recoverPendingCapture', () => {
     expect(recovered?.result.kind).toBe('ok');
   });
 });
+
+describe('photoStore na webie', () => {
+  it('omija operacje na systemie plików i zwraca tymczasowe URI z sizeBytes 0', () => {
+    const { Platform } = jest.requireActual<typeof import('react-native')>('react-native');
+    const originalOs = Platform.OS;
+    Platform.OS = 'web';
+    try {
+      const actualStore = jest.requireActual<typeof import('../photoStore')>('../photoStore');
+      expect(actualStore.hasEnoughFreeSpace()).toBe(true);
+      expect(actualStore.persistPhoto('blob:http://localhost/photo.jpg', 'identification_scans')).toEqual({
+        uri: 'blob:http://localhost/photo.jpg',
+        sizeBytes: 0,
+      });
+      expect(actualStore.photoExists('blob:http://localhost/photo.jpg')).toBe(true);
+      expect(actualStore.photoExists('')).toBe(false);
+      expect(() => actualStore.deletePhoto('blob:http://localhost/photo.jpg')).not.toThrow();
+      expect(() => actualStore.deleteIfInCache('blob:http://localhost/photo.jpg')).not.toThrow();
+      expect(actualStore.cleanupOrphans('identification_scans', [])).toBe(0);
+    } finally {
+      Platform.OS = originalOs;
+    }
+  });
+});

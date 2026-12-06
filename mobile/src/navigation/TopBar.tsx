@@ -55,7 +55,7 @@ export function TopBar({ wide = false }: { wide?: boolean }) {
           hitSlop={6}
           style={({ pressed }) => pressed && { opacity: 0.7 }}
         >
-          <BrandMark height={wide ? 22 : 16} gap={wide ? 8 : 5} accentColor={colors.accent} textColor={colors.text} />
+          <BrandMark height={wide ? 25 : 18} gap={wide ? 9 : 6} accentColor={colors.accent} textColor={colors.text} />
         </Pressable>
       </View>
       <View style={styles.side}>
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 32,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingBottom: 12,
     borderBottomWidth: 1,
   },
